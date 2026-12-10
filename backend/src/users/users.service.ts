@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { SupabaseService } from '../supabase/supabase.service.js';
 
 export interface UserProfile {
@@ -15,11 +17,34 @@ export interface UserProfile {
 }
 
 export class BusinessClaimDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   userId?: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
   businessName: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
   contactPerson: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
   whatsappNumber: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   socialMediaLink?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   placeId?: string;
 }
 

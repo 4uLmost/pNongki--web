@@ -1,14 +1,26 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { SupabaseModule } from './supabase/supabase.module.js';
-import { PlacesModule } from './places/places.module.js';
 import { FeedsModule } from './feeds/feeds.module.js';
+import { GamificationModule } from './gamification/gamification.module.js';
+import { PlacesModule } from './places/places.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
 import { RewardsModule } from './rewards/rewards.module.js';
+import { SupabaseModule } from './supabase/supabase.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', 'backend/.env'],
+    }),
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
+    PrismaModule,
+    GamificationModule,
     SupabaseModule,
     PlacesModule,
     FeedsModule,
@@ -16,6 +28,12 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}
