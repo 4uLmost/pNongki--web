@@ -2,16 +2,19 @@ import React from 'react';
 
 export default function AuthHeader({ onNavigate }) {
   return (
-    <div className="flex items-center justify-between w-full">
+    <div className="flex items-center justify-between gap-3 w-full">
       <button
         type="button"
         onClick={() => onNavigate && onNavigate('beranda')}
-        className="flex items-center group cursor-pointer text-left focus:outline-none"
+        className="flex items-center min-h-11 px-1 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface"
+        aria-label="Kembali ke beranda pNongki!"
       >
         <img
           src="/pNongki-Logo.png"
           alt="pNongki!"
-          className="h-9 sm:h-10 w-auto object-contain transition-transform group-hover:scale-105"
+          width={120}
+          height={40}
+          className="h-9 sm:h-10 w-auto object-contain"
         />
       </button>
 
@@ -19,9 +22,9 @@ export default function AuthHeader({ onNavigate }) {
         <button
           type="button"
           onClick={() => onNavigate('beranda')}
-          className="inline-flex items-center gap-2 text-xs font-bold text-on-surface bg-surface-card hover:bg-surface-container-high px-4 py-2.5 rounded-2xl border border-border-hairline shadow-xs transition-all cursor-pointer group active:scale-95"
+          className="inline-flex items-center gap-2 min-h-11 text-xs sm:text-sm font-bold text-on-surface bg-surface-card hover:bg-surface-container-high px-4 py-2.5 rounded-2xl border border-border-hairline shadow-xs transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface"
         >
-          <span className="material-symbols-outlined text-[18px] text-charcoal-subtle transition-transform group-hover:-translate-x-1">
+          <span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">
             arrow_back
           </span>
           <span>Kembali ke Beranda</span>
@@ -30,4 +33,3 @@ export default function AuthHeader({ onNavigate }) {
     </div>
   );
 }
-

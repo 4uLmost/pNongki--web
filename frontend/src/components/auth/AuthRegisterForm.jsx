@@ -5,6 +5,10 @@ export default function AuthRegisterForm({
   setFullName,
   regEmail,
   setRegEmail,
+  campus,
+  setCampus,
+  phoneNumber,
+  setPhoneNumber,
   regPassword,
   setRegPassword,
   confirmPassword,
@@ -17,157 +21,184 @@ export default function AuthRegisterForm({
   setAgreeTerms,
   isLoading,
   handleRegisterSubmit,
-  handleGoogleAuth,
 }) {
   return (
-    <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+    <form onSubmit={handleRegisterSubmit} aria-labelledby="auth-form-heading" className="space-y-3.5">
       <div>
-        <label className="block text-xs font-bold text-on-surface mb-1">
-          Nama Lengkap <span className="text-error">*</span>
+        <label htmlFor="register-fullname" className="block text-xs font-bold text-on-surface mb-1">
+          Nama Lengkap <span className="text-error" aria-hidden="true">*</span>
         </label>
         <input
+          id="register-fullname"
+          name="fullName"
           type="text"
+          autoComplete="name"
+          enterKeyHint="next"
           required
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          placeholder="Contoh: Farhan Ramadhan"
-          className="w-full px-4 py-2.5 rounded-2xl bg-surface-container-low border border-border-hairline text-xs text-on-surface placeholder:text-charcoal-subtle/70 focus:outline-none focus:ring-2 focus:ring-on-surface/30 transition-all"
+          placeholder="Nama lengkap Anda"
+          className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
         />
       </div>
 
       <div>
-        <label className="block text-xs font-bold text-on-surface mb-1">
-          Email <span className="text-error">*</span>
+        <label htmlFor="register-email" className="block text-xs font-bold text-on-surface mb-1">
+          Alamat Email <span className="text-error" aria-hidden="true">*</span>
         </label>
         <input
+          id="register-email"
+          name="email"
           type="email"
+          autoComplete="username"
+          spellCheck={false}
+          autoCapitalize="none"
+          enterKeyHint="next"
           required
           value={regEmail}
           onChange={(e) => setRegEmail(e.target.value)}
-          placeholder="nama@gmail.com"
-          className="w-full px-4 py-2.5 rounded-2xl bg-surface-container-low border border-border-hairline text-xs text-on-surface placeholder:text-charcoal-subtle/70 focus:outline-none focus:ring-2 focus:ring-on-surface/30 transition-all"
+          placeholder="email@kampus.ac.id"
+          className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
         />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-bold text-on-surface mb-1">
-            Kata Sandi <span className="text-error">*</span>
+          <label htmlFor="register-campus" className="block text-xs font-bold text-on-surface mb-1">
+            Kampus / Instansi
           </label>
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              required
-              minLength={6}
-              value={regPassword}
-              onChange={(e) => setRegPassword(e.target.value)}
-              placeholder="Min. 6 karakter"
-              className="w-full pl-3 pr-9 py-2.5 rounded-2xl bg-surface-container-low border border-border-hairline text-xs text-on-surface placeholder:text-charcoal-subtle/70 focus:outline-none focus:ring-2 focus:ring-on-surface/30 transition-all"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-charcoal-subtle hover:text-on-surface cursor-pointer p-1"
-            >
-              <span className="material-symbols-outlined text-[16px]">
-                {showPassword ? 'visibility_off' : 'visibility'}
-              </span>
-            </button>
-          </div>
+          <input
+            id="register-campus"
+            name="campus"
+            type="text"
+            autoComplete="organization"
+            enterKeyHint="next"
+            value={campus}
+            onChange={(e) => setCampus(e.target.value)}
+            placeholder="Nama kampus Anda"
+            className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
+          />
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-on-surface mb-1">
-            Konfirmasi Kata Sandi <span className="text-error">*</span>
+          <label htmlFor="register-phone" className="block text-xs font-bold text-on-surface mb-1">
+            Nomor Telepon
           </label>
-          <div className="relative">
-            <input
-              type={showConfirmPassword ? 'text' : 'password'}
-              required
-              minLength={6}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Ulangi kata sandi"
-              className="w-full pl-3 pr-9 py-2.5 rounded-2xl bg-surface-container-low border border-border-hairline text-xs text-on-surface placeholder:text-charcoal-subtle/70 focus:outline-none focus:ring-2 focus:ring-on-surface/30 transition-all"
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword((prev) => !prev)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-charcoal-subtle hover:text-on-surface cursor-pointer p-1"
-            >
-              <span className="material-symbols-outlined text-[16px]">
-                {showConfirmPassword ? 'visibility_off' : 'visibility'}
-              </span>
-            </button>
-          </div>
+          <input
+            id="register-phone"
+            name="phoneNumber"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            enterKeyHint="next"
+            value={phoneNumber}
+            onChange={(e) => setPhoneNumber(e.target.value)}
+            placeholder="08xx-xxxx-xxxx"
+            className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
+          />
         </div>
       </div>
 
-      <div className="pt-1">
-        <label className="flex items-start gap-2 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={agreeTerms}
-            onChange={(e) => setAgreeTerms(e.target.checked)}
-            className="w-4 h-4 mt-0.5 rounded text-primary accent-primary cursor-pointer"
-          />
-          <span className="text-[11px] text-charcoal-subtle leading-tight">
-            Saya menyetujui Pedoman Komunitas dan Syarat Ketentuan pNongki! untuk
-            berpartisipasi di direktori kafe &amp; Feeds.
-          </span>
+      <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="register-password" className="block text-xs font-bold text-on-surface mb-1">
+              Kata Sandi <span className="text-error" aria-hidden="true">*</span>
+            </label>
+            <div className="relative">
+              <input
+                id="register-password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                enterKeyHint="next"
+                required
+                minLength={8}
+                aria-describedby="register-password-hint"
+                value={regPassword}
+                onChange={(e) => setRegPassword(e.target.value)}
+                placeholder="Min. 8 karakter"
+                className="w-full min-h-12 pl-3.5 pr-12 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-pressed={showPassword}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-on-surface"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {showPassword ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="register-confirm-password"
+              className="block text-xs font-bold text-on-surface mb-1"
+            >
+              Konfirmasi Kata Sandi <span className="text-error" aria-hidden="true">*</span>
+            </label>
+            <div className="relative">
+              <input
+                id="register-confirm-password"
+                name="confirmPassword"
+                type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                enterKeyHint="done"
+                required
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Ulangi kata sandi"
+                className="w-full min-h-12 pl-3.5 pr-12 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-pressed={showConfirmPassword}
+                aria-label={
+                  showConfirmPassword
+                    ? 'Sembunyikan konfirmasi kata sandi'
+                    : 'Tampilkan konfirmasi kata sandi'
+                }
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-on-surface"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {showConfirmPassword ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <p id="register-password-hint" className="text-xs text-charcoal-subtle mt-1.5">
+          Kata sandi minimal 8 karakter.
+        </p>
+      </div>
+
+      <div className="flex items-start gap-2.5 pt-1">
+        <input
+          id="register-terms"
+          name="agreeTerms"
+          type="checkbox"
+          checked={agreeTerms}
+          onChange={(e) => setAgreeTerms(e.target.checked)}
+          className="w-4 h-4 mt-1 rounded accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface"
+        />
+        <label htmlFor="register-terms" className="text-xs text-on-surface-variant leading-relaxed select-none">
+          Saya menyetujui Pedoman Komunitas pNongki! untuk berpartisipasi di direktori tempat dan Feeds.
         </label>
       </div>
 
       <button
         type="submit"
         disabled={isLoading}
-        className="w-full py-3 rounded-2xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-extrabold text-xs shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 mt-2"
+        className="w-full min-h-12 py-3 px-6 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-sm shadow-sm transition-colors flex items-center justify-center active:scale-[0.99] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface mt-2"
       >
-        {isLoading ? (
-          <span>Mendaftarkan akun...</span>
-        ) : (
-          <>
-            <span>Buat Akun Sekarang</span>
-            <span className="material-symbols-outlined text-[18px]">how_to_reg</span>
-          </>
-        )}
-      </button>
-
-      <div className="relative flex py-1.5 items-center">
-        <div className="flex-grow border-t border-border-hairline"></div>
-        <span className="flex-shrink mx-3 text-[11px] uppercase tracking-wider text-charcoal-subtle font-bold">
-          atau
-        </span>
-        <div className="flex-grow border-t border-border-hairline"></div>
-      </div>
-
-      <button
-        type="button"
-        onClick={handleGoogleAuth}
-        disabled={isLoading}
-        className="w-full py-2.5 rounded-2xl border border-border-hairline bg-surface-card hover:bg-surface-container text-on-surface font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-2xs active:scale-95"
-      >
-        <svg className="w-4 h-4" viewBox="0 0 24 24">
-          <path
-            fill="#4285F4"
-            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-          />
-          <path
-            fill="#34A853"
-            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-          />
-          <path
-            fill="#FBBC05"
-            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-          />
-          <path
-            fill="#EA4335"
-            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-          />
-        </svg>
-        <span>Daftar dengan Akun Google</span>
+        {isLoading ? 'Mendaftarkan akun...' : 'Buat Akun Mahasiswa'}
       </button>
     </form>
   );
 }
-

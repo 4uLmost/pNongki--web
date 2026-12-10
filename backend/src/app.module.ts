@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { FeedsModule } from './feeds/feeds.module.js';
 import { GamificationModule } from './gamification/gamification.module.js';
 import { PlacesModule } from './places/places.module.js';
@@ -21,6 +22,7 @@ import { UsersModule } from './users/users.module.js';
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
     PrismaModule,
     GamificationModule,
+    AuthModule,
     SupabaseModule,
     PlacesModule,
     FeedsModule,

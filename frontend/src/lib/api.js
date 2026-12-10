@@ -6,32 +6,245 @@
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:3000/api';
 
+const ACCESS_TOKEN_KEY = 'pnongki_access_token';
+const REFRESH_TOKEN_KEY = 'pnongki_refresh_token';
+const AUTH_USER_KEY = 'pnongki_auth_user';
+const AUTH_PUBLIC_ENDPOINTS = new Set(['/auth/login', '/auth/register', '/auth/refresh']);
+
+const authListeners = new Set();
+let activeRefreshPromise = null;
+
+function readStorageItem(key) {
+  try {
+    return localStorage.getItem(key) ?? sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function resolveTargetStorage(rememberMe) {
+  if (rememberMe === false) return sessionStorage;
+  if (rememberMe === true) return localStorage;
+  try {
+    if (sessionStorage.getItem(REFRESH_TOKEN_KEY) || sessionStorage.getItem(ACCESS_TOKEN_KEY)) {
+      return sessionStorage;
+    }
+  } catch {}
+  return localStorage;
+}
+
+export function normalizeAuthUser(rawUser) {
+  if (!rawUser || rawUser.isDemo) return null;
+  const fullName = rawUser.fullName || rawUser.full_name || rawUser.name || '';
+  const roleCode = String(rawUser.roleCode || rawUser.role || 'MAHASISWA').toUpperCase();
+  const role = roleCode.toLowerCase();
+  const phoneNumber = rawUser.phoneNumber ?? rawUser.phone ?? '';
+  const avatarUrl = rawUser.avatarUrl ?? rawUser.avatar_url ?? null;
+
+  return {
+    id: rawUser.id,
+    email: rawUser.email,
+    name: fullName,
+    full_name: fullName,
+    fullName,
+    role,
+    roleCode,
+    campus: rawUser.campus || '',
+    phone: phoneNumber,
+    phoneNumber,
+    avatar_url: avatarUrl,
+    avatarUrl,
+    xpPoints: Number(rawUser.xpPoints ?? 0),
+    pointsBalance: Number(rawUser.pointsBalance ?? 0),
+    badgeId: rawUser.badgeId || rawUser.badge?.id || null,
+    badge: rawUser.badge || null,
+    isActive: rawUser.isActive ?? true,
+    createdAt: rawUser.createdAt || null,
+  };
+}
+
+export function getStoredAccessToken() {
+  return readStorageItem(ACCESS_TOKEN_KEY);
+}
+
+export function getStoredRefreshToken() {
+  return readStorageItem(REFRESH_TOKEN_KEY);
+}
+
+export function getStoredAuthUser() {
+  const hasToken = Boolean(getStoredAccessToken() || getStoredRefreshToken());
+  const raw = readStorageItem(AUTH_USER_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!hasToken || parsed?.isDemo) {
+      clearAuthSession();
+      return null;
+    }
+    return normalizeAuthUser(parsed);
+  } catch {
+    clearAuthSession();
+    return null;
+  }
+}
+
+function notifyAuthListeners(user) {
+  for (const listener of authListeners) {
+    try {
+      listener(user);
+    } catch {}
+  }
+}
+
+export function subscribeAuthChange(listener) {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+export function clearAuthSession() {
+  try {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
+    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+    sessionStorage.removeItem(AUTH_USER_KEY);
+  } catch {}
+}
+
+export function saveAuthSession({ accessToken, refreshToken, user, rememberMe } = {}) {
+  const targetStorage = resolveTargetStorage(rememberMe);
+  const otherStorage = targetStorage === localStorage ? sessionStorage : localStorage;
+  const normalizedUser = normalizeAuthUser(user);
+
+  try {
+    otherStorage.removeItem(ACCESS_TOKEN_KEY);
+    otherStorage.removeItem(REFRESH_TOKEN_KEY);
+    otherStorage.removeItem(AUTH_USER_KEY);
+
+    if (accessToken) targetStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+    if (refreshToken) targetStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    if (normalizedUser) targetStorage.setItem(AUTH_USER_KEY, JSON.stringify(normalizedUser));
+  } catch {}
+
+  return normalizedUser;
+}
+
+export function updateStoredAuthUser(user) {
+  const normalizedUser = normalizeAuthUser(user);
+  if (!normalizedUser) return null;
+  const targetStorage = resolveTargetStorage(undefined);
+  try {
+    targetStorage.setItem(AUTH_USER_KEY, JSON.stringify(normalizedUser));
+  } catch {}
+  return normalizedUser;
+}
+
+function extractErrorMessage(errorData, fallbackMessage) {
+  if (!errorData || !errorData.message) return fallbackMessage;
+  if (Array.isArray(errorData.message)) {
+    return errorData.message.filter(Boolean).join(', ') || fallbackMessage;
+  }
+  return String(errorData.message);
+}
+
+async function refreshAccessToken() {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise;
+  }
+
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) {
+    clearAuthSession();
+    notifyAuthListeners(null);
+    throw new Error('Sesi Anda telah berakhir. Silakan masuk kembali.');
+  }
+
+  activeRefreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+
+      if (!response.ok) {
+        clearAuthSession();
+        notifyAuthListeners(null);
+        throw new Error('Sesi Anda telah berakhir. Silakan masuk kembali.');
+      }
+
+      const data = await response.json();
+      const normalizedUser = saveAuthSession({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        user: data.user,
+      });
+      notifyAuthListeners(normalizedUser);
+      return data.accessToken;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
+}
+
 async function request(endpoint, options = {}) {
+  const { skipAuth = false, _retry = false, timeout = 7000, headers: customHeaders = {}, ...fetchOptions } = options;
   const url = `${API_BASE_URL}${endpoint}`;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), options.timeout || 7000);
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  const accessToken = skipAuth ? null : getStoredAccessToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...customHeaders,
+  };
 
   const config = {
-    signal: options.signal || controller.signal,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-    ...options,
+    ...fetchOptions,
+    signal: fetchOptions.signal || controller.signal,
+    headers,
   };
 
   try {
     const response = await fetch(url, config);
     clearTimeout(timeoutId);
+
+    if (
+      response.status === 401 &&
+      !skipAuth &&
+      !_retry &&
+      !AUTH_PUBLIC_ENDPOINTS.has(endpoint) &&
+      getStoredRefreshToken()
+    ) {
+      const nextAccessToken = await refreshAccessToken();
+      return request(endpoint, {
+        ...options,
+        _retry: true,
+        headers: {
+          ...customHeaders,
+          Authorization: `Bearer ${nextAccessToken}`,
+        },
+      });
+    }
+
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || `HTTP ${response.status} saat menghubungi ${endpoint}`);
+      const error = new Error(
+        extractErrorMessage(errorData, `HTTP ${response.status} saat menghubungi ${endpoint}`),
+      );
+      error.status = response.status;
+      throw error;
     }
+
     return await response.json();
   } catch (err) {
     clearTimeout(timeoutId);
     if (err.name === 'AbortError') {
-      throw new Error(`Permintaan ke backend API melebihi batas waktu (timeout). Pastikan server backend sedang berjalan.`);
+      throw new Error('Permintaan ke backend API melebihi batas waktu (timeout). Pastikan server backend sedang berjalan.');
     }
     if (err.message && err.message.includes('Failed to fetch')) {
       throw new Error('Tidak dapat terhubung ke server backend API pNongki. Pastikan server backend berjalan di http://localhost:3000.');
@@ -148,10 +361,50 @@ function mapDbPlaceToUi(item) {
 export const api = {
   async checkHealth() {
     try {
-      return await request('/health');
+      return await request('/health', { skipAuth: true });
     } catch {
       return { connected: false, status: 'offline' };
     }
+  },
+
+  async register({ email, password, fullName, campus, phoneNumber }) {
+    return await request('/auth/register', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({
+        email,
+        password,
+        fullName,
+        ...(campus ? { campus } : {}),
+        ...(phoneNumber ? { phoneNumber } : {}),
+      }),
+    });
+  },
+
+  async login({ email, password }) {
+    return await request('/auth/login', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email, password }),
+    });
+  },
+
+  async refreshSession(refreshToken) {
+    return await request('/auth/refresh', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ refreshToken }),
+    });
+  },
+
+  async logout() {
+    return await request('/auth/logout', {
+      method: 'POST',
+    });
+  },
+
+  async getMe() {
+    return await request('/auth/me');
   },
 
   async getPlaces({ query = '', category = 'all', sort = 'default' } = {}) {
