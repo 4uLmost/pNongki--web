@@ -25,7 +25,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 @Injectable()
 export class InputSanitizationPipe implements PipeTransform {
-  transform(value: unknown, _metadata: ArgumentMetadata): unknown {
+  transform(value: unknown, metadata: ArgumentMetadata): unknown {
+    if (metadata.type === 'custom' || Buffer.isBuffer(value)) {
+      return value;
+    }
     return this.sanitizeValue(value);
   }
 

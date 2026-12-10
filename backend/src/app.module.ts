@@ -11,6 +11,7 @@ import { PlacesModule } from './places/places.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RewardsModule } from './rewards/rewards.module.js';
 import { SupabaseModule } from './supabase/supabase.module.js';
+import { UploadModule } from './upload/upload.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -23,6 +24,7 @@ import { UsersModule } from './users/users.module.js';
     PrismaModule,
     GamificationModule,
     AuthModule,
+    UploadModule,
     SupabaseModule,
     PlacesModule,
     FeedsModule,

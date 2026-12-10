@@ -45,4 +45,12 @@ describe('InputSanitizationPipe', () => {
       refreshToken: '  tok.<raw>  ',
     });
   });
+
+  it('bypasses custom decorator values and binary Buffer payloads', () => {
+    const fileBuffer = Buffer.from('<svg>binary</svg>');
+    const customUser = { sub: 'user-1', role: 'MAHASISWA', note: ' <b>raw</b> ' };
+
+    expect(pipe.transform(fileBuffer, { type: 'body' })).toBe(fileBuffer);
+    expect(pipe.transform(customUser, { type: 'custom' })).toBe(customUser);
+  });
 });

@@ -4,7 +4,11 @@
  * Arsitektur Single Point of Entry: Client -> Backend NestJS -> Supabase Database.
  */
 
-const API_BASE_URL = import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:3000/api';
+const API_BASE_URL = import.meta.env?.VITE_BACKEND_API_URL || 'http://localhost:3000/api';
+
+export const MAX_IMAGE_UPLOAD_BYTES = 2 * 1024 * 1024;
+export const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_IMAGE_EXTENSION_PATTERN = /\.(jpe?g|png|webp)$/i;
 
 const ACCESS_TOKEN_KEY = 'pnongki_access_token';
 const REFRESH_TOKEN_KEY = 'pnongki_refresh_token';
@@ -190,15 +194,43 @@ async function refreshAccessToken() {
   return activeRefreshPromise;
 }
 
+export function validateImageFile(file) {
+  if (!file) {
+    throw new Error('Berkas gambar wajib dipilih.');
+  }
+
+  const mimeType = String(file.type || '').trim().toLowerCase();
+  const normalizedMime = mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
+  const fileName = String(file.name || '').trim();
+  const hasAllowedMime = ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime);
+  const hasAllowedExt = ALLOWED_IMAGE_EXTENSION_PATTERN.test(fileName);
+
+  if (!hasAllowedMime && !hasAllowedExt) {
+    throw new Error('Format berkas tidak valid. Gunakan gambar JPG, JPEG, PNG, atau WEBP.');
+  }
+  if (hasAllowedExt && normalizedMime && !hasAllowedMime) {
+    throw new Error('Format berkas tidak valid. Gunakan gambar JPG, JPEG, PNG, atau WEBP.');
+  }
+  if (typeof file.size !== 'number' || file.size <= 0) {
+    throw new Error('Berkas gambar kosong atau tidak dapat dibaca.');
+  }
+  if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    throw new Error('Ukuran berkas maksimal 2 MB.');
+  }
+
+  return file;
+}
+
 async function request(endpoint, options = {}) {
   const { skipAuth = false, _retry = false, timeout = 7000, headers: customHeaders = {}, ...fetchOptions } = options;
   const url = `${API_BASE_URL}${endpoint}`;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
 
+  const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
   const accessToken = skipAuth ? null : getStoredAccessToken();
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...customHeaders,
   };
@@ -405,6 +437,29 @@ export const api = {
 
   async getMe() {
     return await request('/auth/me');
+  },
+
+  async uploadImage(file, { folder = 'general', timeout = 20000, signal } = {}) {
+    validateImageFile(file);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const params = new URLSearchParams();
+    if (folder) params.append('folder', folder);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+
+    return await request(`/upload${qs}`, {
+      method: 'POST',
+      body: formData,
+      timeout,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  async uploadImages(files, options = {}) {
+    const fileList = Array.from(files || []).filter(Boolean);
+    if (fileList.length === 0) return [];
+    return await Promise.all(fileList.map((file) => this.uploadImage(file, options)));
   },
 
   async getPlaces({ query = '', category = 'all', sort = 'default' } = {}) {
