@@ -12,10 +12,13 @@ import ExploreSearchBar from '../components/explore/ExploreSearchBar';
 import ExploreFilterSidebar from '../components/explore/ExploreFilterSidebar';
 import ExplorePlaceCard from '../components/explore/ExplorePlaceCard';
 import ExplorePagination from '../components/explore/ExplorePagination';
+import ExploreViewModeToolbar from '../components/explore/ExploreViewModeToolbar';
+import InteractiveSpotsMap from '../components/map/InteractiveSpotsMap';
 
 export { isPlaceNew, isPlaceTrending, isPlacePartner };
 
 const ITEMS_PER_PAGE = 6;
+const VALID_VIEW_MODES = ['list', 'split', 'map'];
 
 export default function ExplorePage({
   places = [],
@@ -104,6 +107,19 @@ export default function ExplorePage({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(propLoadError || null);
   const [reloadTick, setReloadTick] = useState(0);
+
+  const [viewMode, setViewMode] = useState(() => {
+    if (savedState && VALID_VIEW_MODES.includes(savedState.viewMode)) {
+      return savedState.viewMode;
+    }
+    if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
+      return 'split';
+    }
+    return 'list';
+  });
+  const [mapPlaces, setMapPlaces] = useState([]);
+  const [isMapLoading, setIsMapLoading] = useState(false);
+  const [hoveredPlaceId, setHoveredPlaceId] = useState(null);
 
   const prevInitialQuery = useRef(initialQuery);
   const prevInitialCategory = useRef(initialCategory);
@@ -268,6 +284,65 @@ export default function ExplorePage({
   ]);
 
   useEffect(() => {
+    if (viewMode === 'list') return;
+
+    const controller = new AbortController();
+    let isCancelled = false;
+
+    const loadMapSpots = async () => {
+      setIsMapLoading(true);
+      try {
+        const result = await api.getPlacesCatalog({
+          page: 1,
+          limit: 100,
+          query: activeQuery,
+          category: selectedCategory,
+          facilities: selectedFacilities,
+          minRating: minRating !== 'all' ? Number(minRating) : undefined,
+          openNow: openNowOnly ? true : undefined,
+          open24Hours: open24HoursOnly ? true : undefined,
+          lat: userLocation.latitude,
+          lng: userLocation.longitude,
+          radiusKm: maxDistance < 25 ? maxDistance : undefined,
+          sort: sortMode,
+          signal: controller.signal,
+        });
+
+        if (!isCancelled) {
+          setMapPlaces(Array.isArray(result.data) ? result.data : []);
+        }
+      } catch (err) {
+        if (isCancelled || err.name === 'AbortError') return;
+        console.warn('Gagal memuat marker peta Explore:', err);
+      } finally {
+        if (!isCancelled) {
+          setIsMapLoading(false);
+        }
+      }
+    };
+
+    loadMapSpots();
+
+    return () => {
+      isCancelled = true;
+      controller.abort();
+    };
+  }, [
+    viewMode,
+    activeQuery,
+    selectedCategory,
+    selectedFacilities,
+    minRating,
+    openNowOnly,
+    open24HoursOnly,
+    userLocation.latitude,
+    userLocation.longitude,
+    maxDistance,
+    sortMode,
+    reloadTick,
+  ]);
+
+  useEffect(() => {
     try {
       const stateToSave = {
         currentPageNum,
@@ -278,6 +353,7 @@ export default function ExplorePage({
         selectedFacilities,
         minRating,
         maxDistance,
+        viewMode,
       };
       const existing = getSavedExploreState();
       if (existing && typeof existing.scrollY === 'number') {
@@ -294,6 +370,7 @@ export default function ExplorePage({
     selectedFacilities,
     minRating,
     maxDistance,
+    viewMode,
   ]);
 
   useEffect(() => {
@@ -352,6 +429,7 @@ export default function ExplorePage({
           selectedFacilities,
           minRating,
           maxDistance,
+          viewMode,
           scrollY: currentScroll,
         }),
       );
@@ -462,6 +540,18 @@ export default function ExplorePage({
   const startIndex = totalItems === 0 ? 0 : (safeCurrentPage - 1) * ITEMS_PER_PAGE;
   const endIndex = totalItems === 0 ? 0 : Math.min(startIndex + paginatedPlaces.length, totalItems);
 
+  const activePageIds = useMemo(() => {
+    if (viewMode !== 'split') return null;
+    return new Set(paginatedPlaces.map((p) => String(p.id)));
+  }, [viewMode, paginatedPlaces]);
+
+  const effectiveMapPlaces = useMemo(() => {
+    if (mapPlaces.length > 0 || isMapLoading || totalItems === 0) {
+      return mapPlaces;
+    }
+    return paginatedPlaces;
+  }, [mapPlaces, isMapLoading, totalItems, paginatedPlaces]);
+
   const leftSidebarRef = useRef(null);
 
   useEffect(() => {
@@ -555,74 +645,210 @@ export default function ExplorePage({
             setMaxDistance={handleMaxDistanceChange}
           />
 
-          <div className="flex-1 flex flex-col gap-5 w-full min-w-0">
-            {isLoading ? (
-              <div className="bg-surface-card rounded-3xl p-16 text-center border border-border-hairline flex flex-col items-center justify-center min-h-[420px]">
-                <span className="material-symbols-outlined text-[38px] text-primary animate-spin mb-3">
-                  progress_activity
-                </span>
-                <p className="text-sm font-bold text-on-surface">Menyaring Tempat...</p>
-                <p className="text-xs text-charcoal-subtle mt-1">
-                  Memuat daftar spot nongkrong sesuai kriteria Anda
-                </p>
-              </div>
-            ) : loadError ? (
-              <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-error/40 flex flex-col items-center justify-center min-h-[400px]">
-                <div className="w-14 h-14 rounded-2xl bg-error/10 text-error flex items-center justify-center mb-3">
-                  <span className="material-symbols-outlined text-[32px]">wifi_off</span>
-                </div>
-                <h3 className="font-bold text-base text-on-surface">Oops! Terjadi Kesalahan</h3>
-                <p className="text-xs text-charcoal-subtle mt-1.5 max-w-sm mx-auto leading-relaxed">
-                  {loadError}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleRetry}
-                  className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-white hover:bg-primary-hover text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 inline-flex items-center gap-1.5"
-                >
-                  <span className="material-symbols-outlined text-[16px]">refresh</span>
-                  <span>Coba Lagi</span>
-                </button>
-              </div>
-            ) : paginatedPlaces.length === 0 ? (
-              <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-border-hairline min-h-[380px] flex flex-col items-center justify-center">
-                <div className="w-14 h-14 rounded-2xl bg-surface-container flex items-center justify-center mb-3 text-charcoal-subtle">
-                  <span className="material-symbols-outlined text-[32px]">search_off</span>
-                </div>
-                <h3 className="font-bold text-base text-on-surface">Tidak Ada Spot yang Sesuai</h3>
-                <p className="text-xs text-charcoal-subtle mt-1 max-w-sm mx-auto leading-relaxed">
-                  Coba ubah kata kunci pencarian, kurangi pilihan fasilitas, atau perbesar radius jarak.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleRequestReset}
-                  className="mt-4 px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface text-xs font-bold hover:bg-black transition-colors cursor-pointer active:scale-95 shadow-xs"
-                >
-                  Reset Semua Filter
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {paginatedPlaces.map((place) => (
-                  <ExplorePlaceCard
-                    key={place.id}
-                    place={place}
-                    isFav={Array.isArray(favorites) && favorites.some((favId) => String(favId) === String(place.id))}
-                    onToggleFavorite={onToggleFavorite}
-                    onSelectPlaceWithState={handleSelectPlaceWithState}
-                  />
-                ))}
-              </div>
-            )}
-
-            <ExplorePagination
+          <div className="flex-1 flex flex-col gap-4 w-full min-w-0">
+            <ExploreViewModeToolbar
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
               totalItems={totalItems}
-              startIndex={startIndex}
-              endIndex={endIndex}
-              safeCurrentPage={safeCurrentPage}
-              totalPages={totalPages}
-              onPageChange={(page) => setCurrentPageNum(page)}
+              isLoading={isLoading}
+              radiusKm={maxDistance < 25 ? maxDistance : null}
             />
+
+            <div id="explore-results-region">
+              {viewMode === 'list' ? (
+                <div className="flex flex-col gap-5">
+                  {isLoading ? (
+                    <div className="bg-surface-card rounded-3xl p-16 text-center border border-border-hairline flex flex-col items-center justify-center min-h-[420px]">
+                      <span className="material-symbols-outlined text-[38px] text-primary animate-spin mb-3">
+                        progress_activity
+                      </span>
+                      <p className="text-sm font-bold text-on-surface">Menyaring Tempat...</p>
+                      <p className="text-xs text-charcoal-subtle mt-1">
+                        Memuat daftar spot nongkrong sesuai kriteria Anda
+                      </p>
+                    </div>
+                  ) : loadError ? (
+                    <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-error/40 flex flex-col items-center justify-center min-h-[400px]">
+                      <div className="w-14 h-14 rounded-2xl bg-error/10 text-error flex items-center justify-center mb-3">
+                        <span className="material-symbols-outlined text-[32px]">wifi_off</span>
+                      </div>
+                      <h3 className="font-bold text-base text-on-surface">Oops! Terjadi Kesalahan</h3>
+                      <p className="text-xs text-charcoal-subtle mt-1.5 max-w-sm mx-auto leading-relaxed">
+                        {loadError}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleRetry}
+                        className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-white hover:bg-primary-hover text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 inline-flex items-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">refresh</span>
+                        <span>Coba Lagi</span>
+                      </button>
+                    </div>
+                  ) : paginatedPlaces.length === 0 ? (
+                    <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-border-hairline min-h-[380px] flex flex-col items-center justify-center">
+                      <div className="w-14 h-14 rounded-2xl bg-surface-container flex items-center justify-center mb-3 text-charcoal-subtle">
+                        <span className="material-symbols-outlined text-[32px]">search_off</span>
+                      </div>
+                      <h3 className="font-bold text-base text-on-surface">Tidak Ada Spot yang Sesuai</h3>
+                      <p className="text-xs text-charcoal-subtle mt-1 max-w-sm mx-auto leading-relaxed">
+                        Coba ubah kata kunci pencarian, kurangi pilihan fasilitas, atau perbesar radius jarak.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleRequestReset}
+                        className="mt-4 px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface text-xs font-bold hover:bg-black transition-colors cursor-pointer active:scale-95 shadow-xs"
+                      >
+                        Reset Semua Filter
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {paginatedPlaces.map((place) => (
+                        <ExplorePlaceCard
+                          key={place.id}
+                          place={place}
+                          isFav={Array.isArray(favorites) && favorites.some((favId) => String(favId) === String(place.id))}
+                          onToggleFavorite={onToggleFavorite}
+                          onSelectPlaceWithState={handleSelectPlaceWithState}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  <ExplorePagination
+                    totalItems={totalItems}
+                    startIndex={startIndex}
+                    endIndex={endIndex}
+                    safeCurrentPage={safeCurrentPage}
+                    totalPages={totalPages}
+                    onPageChange={(page) => setCurrentPageNum(page)}
+                  />
+                </div>
+              ) : (
+                <div
+                  className={
+                    viewMode === 'split'
+                      ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
+                      : 'block'
+                  }
+                >
+                  {viewMode === 'split' && (
+                    <div className="order-2 xl:order-1 xl:col-span-6 flex flex-col gap-4 min-w-0">
+                      {isLoading ? (
+                        <div className="bg-surface-card rounded-3xl p-16 text-center border border-border-hairline flex flex-col items-center justify-center min-h-[420px]">
+                          <span className="material-symbols-outlined text-[38px] text-primary animate-spin mb-3">
+                            progress_activity
+                          </span>
+                          <p className="text-sm font-bold text-on-surface">Menyaring Tempat...</p>
+                          <p className="text-xs text-charcoal-subtle mt-1">
+                            Memuat daftar spot nongkrong sesuai kriteria Anda
+                          </p>
+                        </div>
+                      ) : loadError ? (
+                        <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-error/40 flex flex-col items-center justify-center min-h-[400px]">
+                          <div className="w-14 h-14 rounded-2xl bg-error/10 text-error flex items-center justify-center mb-3">
+                            <span className="material-symbols-outlined text-[32px]">wifi_off</span>
+                          </div>
+                          <h3 className="font-bold text-base text-on-surface">Oops! Terjadi Kesalahan</h3>
+                          <p className="text-xs text-charcoal-subtle mt-1.5 max-w-sm mx-auto leading-relaxed">
+                            {loadError}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleRetry}
+                            className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-white hover:bg-primary-hover text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 inline-flex items-center gap-1.5"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">refresh</span>
+                            <span>Coba Lagi</span>
+                          </button>
+                        </div>
+                      ) : paginatedPlaces.length === 0 ? (
+                        <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-border-hairline min-h-[380px] flex flex-col items-center justify-center">
+                          <div className="w-14 h-14 rounded-2xl bg-surface-container flex items-center justify-center mb-3 text-charcoal-subtle">
+                            <span className="material-symbols-outlined text-[32px]">search_off</span>
+                          </div>
+                          <h3 className="font-bold text-base text-on-surface">Tidak Ada Spot yang Sesuai</h3>
+                          <p className="text-xs text-charcoal-subtle mt-1 max-w-sm mx-auto leading-relaxed">
+                            Coba ubah kata kunci pencarian, kurangi pilihan fasilitas, atau perbesar radius jarak.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleRequestReset}
+                            className="mt-4 px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface text-xs font-bold hover:bg-black transition-colors cursor-pointer active:scale-95 shadow-xs"
+                          >
+                            Reset Semua Filter
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
+                          {paginatedPlaces.map((place) => (
+                            <ExplorePlaceCard
+                              key={place.id}
+                              place={place}
+                              isFav={Array.isArray(favorites) && favorites.some((favId) => String(favId) === String(place.id))}
+                              onToggleFavorite={onToggleFavorite}
+                              onSelectPlaceWithState={handleSelectPlaceWithState}
+                              isHighlighted={String(hoveredPlaceId ?? '') === String(place.id)}
+                              onHoverChange={setHoveredPlaceId}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      <ExplorePagination
+                        totalItems={totalItems}
+                        startIndex={startIndex}
+                        endIndex={endIndex}
+                        safeCurrentPage={safeCurrentPage}
+                        totalPages={totalPages}
+                        onPageChange={(page) => setCurrentPageNum(page)}
+                      />
+                    </div>
+                  )}
+
+                  {viewMode === 'map' && loadError ? (
+                    <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-error/40 flex flex-col items-center justify-center min-h-[420px]">
+                      <div className="w-14 h-14 rounded-2xl bg-error/10 text-error flex items-center justify-center mb-3">
+                        <span className="material-symbols-outlined text-[32px]">wifi_off</span>
+                      </div>
+                      <h3 className="font-bold text-base text-on-surface">Oops! Terjadi Kesalahan</h3>
+                      <p className="text-xs text-charcoal-subtle mt-1.5 max-w-sm mx-auto leading-relaxed">
+                        {loadError}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleRetry}
+                        className="mt-4 px-5 py-2.5 rounded-xl bg-primary text-white hover:bg-primary-hover text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 inline-flex items-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">refresh</span>
+                        <span>Coba Lagi</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      className={
+                        viewMode === 'split'
+                          ? 'order-1 xl:order-2 xl:col-span-6 w-full h-[340px] sm:h-[380px] xl:h-[calc(100dvh-11.5rem)] xl:min-h-[500px] xl:max-h-[760px] xl:sticky xl:top-[156px]'
+                          : 'w-full h-[calc(100dvh-14rem)] min-h-[460px] sm:min-h-[540px] max-h-[820px]'
+                      }
+                    >
+                      <InteractiveSpotsMap
+                        places={effectiveMapPlaces}
+                        activePageIds={activePageIds}
+                        hoveredPlaceId={hoveredPlaceId}
+                        userLocation={userLocation}
+                        radiusKm={maxDistance < 25 ? maxDistance : null}
+                        viewMode={viewMode}
+                        isLoading={isMapLoading}
+                        onSelectPlace={handleSelectPlaceWithState}
+                        onResetFilters={handleRequestReset}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </section>

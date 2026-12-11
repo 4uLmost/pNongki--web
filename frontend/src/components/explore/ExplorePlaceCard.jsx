@@ -5,11 +5,19 @@ export default function ExplorePlaceCard({
   isFav,
   onToggleFavorite,
   onSelectPlaceWithState,
+  isHighlighted = false,
+  onHoverChange,
 }) {
   return (
     <article
       onClick={() => onSelectPlaceWithState(place)}
-      className="group rounded-3xl bg-surface-card border border-border-hairline hover:border-outline-variant/80 transition-all p-4 flex flex-col justify-between cursor-pointer shadow-[0_1px_4px_rgba(0,0,0,0.02)] hover:shadow-md"
+      onMouseEnter={() => onHoverChange?.(place.id)}
+      onMouseLeave={() => onHoverChange?.(null)}
+      className={`group rounded-3xl bg-surface-card border transition-all p-4 flex flex-col justify-between cursor-pointer shadow-[0_1px_4px_rgba(0,0,0,0.02)] hover:shadow-md ${
+        isHighlighted
+          ? 'border-primary ring-1 ring-primary/30'
+          : 'border-border-hairline hover:border-outline-variant/80'
+      }`}
     >
       <div>
         <div className="relative w-full h-48 rounded-2xl overflow-hidden bg-surface-container mb-3.5">
