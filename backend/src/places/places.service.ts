@@ -1,5 +1,32 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import {
+  PartnershipStatus,
+  PlaceStatus,
+  Prisma,
+} from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseService } from '../supabase/supabase.service.js';
+import { QueryPlacesDto } from './dto/query-places.dto.js';
+import {
+  CATALOG_CACHE_TTL_MS,
+  DEFAULT_ORIGIN_LAT,
+  DEFAULT_ORIGIN_LNG,
+  calculateHaversineKm,
+  isPlace24Hours,
+  isPlaceNew,
+  isPlaceOpenNow,
+  isPlaceTrending,
+  mapCategoryToPrismaEnum,
+  matchesFacilities,
+  matchesSearchQuery,
+  normalizeCategoryFilter,
+} from './places.utils.js';
 
 export interface PlaceItem {
   id: string;
@@ -50,82 +77,363 @@ export function normalizePlaceCategory(
   return 'nongkrong';
 }
 
+export interface PublicPlaceItem {
+  id: string;
+  slug: string | null;
+  name: string;
+  category: string;
+  address: string;
+  city: string;
+  latitude: number;
+  longitude: number;
+  coverImageUrl: string;
+  cover_image_url: string;
+  imageUrl: string;
+  rating: number;
+  reviewCount: number;
+  review_count: number;
+  priceRange: string;
+  price_range: string;
+  openStatus: string;
+  open_status: string;
+  isOpenNow: boolean;
+  is24Hours: boolean;
+  distanceKm: number;
+  facilities: string[];
+  recommendedMenu: string;
+  recommended_menu: string;
+  bookingUrl: string | null;
+  booking_url: string | null;
+  isPartner: boolean;
+  is_partner: boolean;
+  partnershipStatus: string;
+  partnership_status: string;
+  status: string;
+  description: string;
+  openingHours: unknown;
+  opening_hours: unknown;
+  menus: unknown[];
+  menuImages: string[];
+  menu_images: string[];
+  venuePhotos: string[];
+  venue_photos: string[];
+  contactPhone: string | null;
+  contact_phone: string | null;
+  instagram: string | null;
+  addedById: string | null;
+  added_by: string | null;
+  ownerId: string | null;
+  owner_id: string | null;
+  createdAt: string;
+  created_at: string;
+}
+
+export interface PaginatedPlacesResponse {
+  data: PublicPlaceItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNextPage: boolean;
+    hasPrevPage: boolean;
+    origin: {
+      latitude: number;
+      longitude: number;
+      isDefault: boolean;
+    };
+  };
+}
+
 @Injectable()
 export class PlacesService {
   private readonly logger = new Logger(PlacesService.name);
+  private catalogCacheVersion = 0;
 
-  constructor(private readonly supabaseService: SupabaseService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(SupabaseService) private readonly supabaseService: SupabaseService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
 
-  async findAll(query?: string, category?: string, sort?: string): Promise<PlaceItem[]> {
-    const client = this.supabaseService.getAdminClient();
-    let dbQuery = client
-      .from('places')
-      .select('*, place_details(*)')
-      .eq('status', 'approved');
+  invalidateCatalogCache(): void {
+    this.catalogCacheVersion += 1;
+  }
 
-    if (category && category !== 'all') {
-      const dbCat = normalizePlaceCategory(category);
-      dbQuery = dbQuery.eq('category', dbCat);
-    }
-    if (query && query.trim() !== '') {
-      dbQuery = dbQuery.ilike('name', `%${query.trim()}%`);
-    }
-
-    const { data, error } = await dbQuery;
-
-    if (error) {
-      this.logger.error(`Error querying places from Supabase: ${error.message}`);
-      throw new Error(`Database error: ${error.message}`);
+  async findAll(dto: QueryPlacesDto = {}): Promise<PaginatedPlacesResponse> {
+    if ((dto.lat !== undefined) !== (dto.lng !== undefined)) {
+      throw new BadRequestException('Parameter lat dan lng harus dikirim bersamaan.');
     }
 
-    if (!Array.isArray(data)) {
-      return [];
+    const page = dto.page ?? 1;
+    const limit = dto.limit ?? 12;
+    const originLat = dto.lat ?? DEFAULT_ORIGIN_LAT;
+    const originLng = dto.lng ?? DEFAULT_ORIGIN_LNG;
+    const isDefaultOrigin = dto.lat === undefined;
+    const normalizedCategory = normalizeCategoryFilter(dto.category);
+    const normalizedQuery = (dto.query || '').trim();
+    const normalizedCity = (dto.city || '').trim();
+    const normalizedFacilities = Array.isArray(dto.facilities)
+      ? [...dto.facilities].map((f) => f.trim()).filter(Boolean)
+      : [];
+    const sort =
+      dto.sort && dto.sort !== 'default' ? dto.sort : 'distance';
+
+    const cacheKey = `places:catalog:v${this.catalogCacheVersion}:${JSON.stringify({
+      page,
+      limit,
+      query: normalizedQuery.toLowerCase(),
+      category: normalizedCategory,
+      facilities: normalizedFacilities.map((f) => f.toLowerCase()).sort(),
+      minRating: dto.minRating ?? null,
+      openNow: dto.openNow ?? null,
+      open24Hours: dto.open24Hours ?? null,
+      lat: Number(originLat.toFixed(4)),
+      lng: Number(originLng.toFixed(4)),
+      radiusKm: dto.radiusKm ?? null,
+      city: normalizedCity.toLowerCase(),
+      sort,
+    })}`;
+
+    const cached = await this.cacheManager.get<PaginatedPlacesResponse>(cacheKey);
+    if (cached) {
+      return cached;
     }
 
-    const mapped = data.map((item: any) => {
-      const details = Array.isArray(item.place_details)
-        ? item.place_details[0]
-        : item.place_details;
-      return {
-        id: item.id,
-        name: item.name,
-        category: item.category,
-        address: item.address,
-        city: item.city || 'Bandung',
-        latitude: item.latitude,
-        longitude: item.longitude,
-        cover_image_url: item.cover_image_url,
-        imageUrl: item.cover_image_url,
-        rating: Number(item.rating) || 0,
-        review_count: item.review_count || 0,
-        price_range: item.price_range || '',
-        open_status: item.open_status || '',
-        distanceKm: Number(item.distanceKm) || 1.2,
-        status: item.status || 'approved',
-        facilities: details?.facilities || [],
-        recommended_menu: details?.recommended_menu || '',
-        booking_url: details?.booking_url || null,
-        is_partner: Boolean(item.is_partner) && item.partnership_status === 'approved',
-        partnership_status: item.partnership_status || 'none',
-        description: details?.description || '',
-        opening_hours: details?.opening_hours || null,
-        menus: details?.menus || [],
-        menu_images: details?.menu_images || [],
-        venue_photos: details?.venue_photos || [],
-        contact_phone: details?.contact_phone || null,
-        instagram: details?.instagram || null,
-        added_by: item.added_by || null,
-        owner_id: item.owner_id || item.added_by || null,
-      };
+    const where: Prisma.PlaceWhereInput = {
+      status: PlaceStatus.APPROVED,
+    };
+
+    const prismaCategory = mapCategoryToPrismaEnum(normalizedCategory);
+    if (prismaCategory) {
+      where.category = prismaCategory;
+    } else if (normalizedCategory === 'partnership') {
+      where.isPartner = true;
+      where.partnershipStatus = PartnershipStatus.APPROVED;
+    }
+
+    if (dto.minRating !== undefined) {
+      where.rating = { gte: dto.minRating };
+    }
+
+    if (normalizedCity) {
+      where.city = { contains: normalizedCity, mode: 'insensitive' };
+    }
+
+    const rows = await this.prisma.place.findMany({
+      where,
+      include: { detail: true },
     });
 
-    if (sort === 'rating') {
-      mapped.sort((a, b) => b.rating - a.rating);
-    } else if (sort === 'distance') {
-      mapped.sort((a, b) => (a.distanceKm || 0) - (b.distanceKm || 0));
-    }
+    const mapped = rows
+      .filter((place) => place.status === PlaceStatus.APPROVED)
+      .map((place) => {
+        const detail = place.detail;
+        const facilities = Array.isArray(detail?.facilities)
+          ? detail.facilities
+          : [];
+        const openStatus = place.openStatus || '';
+        const openingHours = detail?.openingHours ?? null;
+        const isPartner =
+          Boolean(place.isPartner) &&
+          place.partnershipStatus === PartnershipStatus.APPROVED;
+        const coverImageUrl = place.coverImageUrl || '';
+        const priceRange = place.priceRange || '';
+        const recommendedMenu = detail?.recommendedMenu || '';
+        const bookingUrl = detail?.bookingUrl ?? null;
+        const menus = Array.isArray(detail?.menus) ? detail.menus : [];
+        const menuImages = Array.isArray(detail?.menuImages)
+          ? detail.menuImages
+          : [];
+        const venuePhotos = Array.isArray(detail?.venuePhotos)
+          ? detail.venuePhotos
+          : [];
+        const contactPhone = detail?.contactPhone ?? null;
+        const instagram = detail?.instagram ?? null;
+        const createdAtIso =
+          place.createdAt instanceof Date
+            ? place.createdAt.toISOString()
+            : new Date(place.createdAt).toISOString();
+        const distanceKm = calculateHaversineKm(
+          originLat,
+          originLng,
+          place.latitude,
+          place.longitude,
+        );
+        const categoryLower = String(place.category).toLowerCase();
+        const statusLower = String(place.status).toLowerCase();
+        const partnershipLower = String(place.partnershipStatus).toLowerCase();
 
-    return mapped;
+        return {
+          createdAtDate:
+            place.createdAt instanceof Date
+              ? place.createdAt
+              : new Date(place.createdAt),
+          item: {
+            id: place.id,
+            slug: place.slug ?? null,
+            name: place.name,
+            category: categoryLower,
+            address: place.address,
+            city: place.city,
+            latitude: place.latitude,
+            longitude: place.longitude,
+            coverImageUrl,
+            cover_image_url: coverImageUrl,
+            imageUrl: coverImageUrl,
+            rating: Number(place.rating) || 0,
+            reviewCount: Number(place.reviewCount) || 0,
+            review_count: Number(place.reviewCount) || 0,
+            priceRange,
+            price_range: priceRange,
+            openStatus,
+            open_status: openStatus,
+            isOpenNow: isPlaceOpenNow(openStatus, openingHours),
+            is24Hours: isPlace24Hours(openStatus),
+            distanceKm,
+            facilities,
+            recommendedMenu,
+            recommended_menu: recommendedMenu,
+            bookingUrl,
+            booking_url: bookingUrl,
+            isPartner,
+            is_partner: isPartner,
+            partnershipStatus: partnershipLower,
+            partnership_status: partnershipLower,
+            status: statusLower,
+            description: detail?.description || '',
+            openingHours,
+            opening_hours: openingHours,
+            menus,
+            menuImages,
+            menu_images: menuImages,
+            venuePhotos,
+            venue_photos: venuePhotos,
+            contactPhone,
+            contact_phone: contactPhone,
+            instagram,
+            addedById: place.addedById ?? null,
+            added_by: place.addedById ?? null,
+            ownerId: place.ownerId ?? place.addedById ?? null,
+            owner_id: place.ownerId ?? place.addedById ?? null,
+            createdAt: createdAtIso,
+            created_at: createdAtIso,
+          } satisfies PublicPlaceItem,
+        };
+      })
+      .filter(({ item, createdAtDate }) => {
+        if (
+          normalizedQuery &&
+          !matchesSearchQuery(
+            {
+              name: item.name,
+              address: item.address,
+              city: item.city,
+              description: item.description,
+              recommendedMenu: item.recommendedMenu,
+              facilities: item.facilities,
+            },
+            normalizedQuery,
+          )
+        ) {
+          return false;
+        }
+
+        if (
+          (normalizedCategory === 'baru-ditambahkan' ||
+            normalizedCategory === 'baru') &&
+          !isPlaceNew(createdAtDate)
+        ) {
+          return false;
+        }
+
+        if (
+          normalizedCategory === 'trending' &&
+          !isPlaceTrending(item.rating, item.reviewCount)
+        ) {
+          return false;
+        }
+
+        if (
+          normalizedFacilities.length > 0 &&
+          !matchesFacilities(item.facilities, normalizedFacilities)
+        ) {
+          return false;
+        }
+
+        if (dto.openNow === true && !item.isOpenNow) {
+          return false;
+        }
+        if (dto.openNow === false && item.isOpenNow) {
+          return false;
+        }
+
+        if (dto.open24Hours === true && !item.is24Hours) {
+          return false;
+        }
+        if (dto.open24Hours === false && item.is24Hours) {
+          return false;
+        }
+
+        if (dto.radiusKm !== undefined && item.distanceKm > dto.radiusKm) {
+          return false;
+        }
+
+        return true;
+      });
+
+    mapped.sort((a, b) => {
+      if (sort === 'rating') {
+        return (
+          b.item.rating - a.item.rating ||
+          b.item.reviewCount - a.item.reviewCount ||
+          a.item.distanceKm - b.item.distanceKm
+        );
+      }
+      if (sort === 'newest') {
+        return (
+          b.createdAtDate.getTime() - a.createdAtDate.getTime() ||
+          a.item.distanceKm - b.item.distanceKm
+        );
+      }
+      if (sort === 'popular') {
+        const scoreB = b.item.rating * 100 + b.item.reviewCount;
+        const scoreA = a.item.rating * 100 + a.item.reviewCount;
+        return scoreB - scoreA || a.item.distanceKm - b.item.distanceKm;
+      }
+      return (
+        a.item.distanceKm - b.item.distanceKm ||
+        b.item.rating - a.item.rating ||
+        a.item.name.localeCompare(b.item.name)
+      );
+    });
+
+    const total = mapped.length;
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+    const startIndex = (page - 1) * limit;
+    const pagedData = mapped
+      .slice(startIndex, startIndex + limit)
+      .map((entry) => entry.item);
+
+    const response: PaginatedPlacesResponse = {
+      data: pagedData,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1 && totalPages > 0,
+        origin: {
+          latitude: originLat,
+          longitude: originLng,
+          isDefault: isDefaultOrigin,
+        },
+      },
+    };
+
+    await this.cacheManager.set(cacheKey, response, CATALOG_CACHE_TTL_MS);
+    return response;
   }
 
   async findOne(id: string): Promise<PlaceItem | null> {
@@ -144,6 +452,7 @@ export class PlacesService {
       ? data.place_details[0]
       : data.place_details;
 
+    this.invalidateCatalogCache();
     return {
       id: data.id,
       name: data.name,
@@ -260,6 +569,7 @@ export class PlacesService {
       }
     }
 
+    this.invalidateCatalogCache();
     const createdPlace = await this.findOne(data.id);
     if (createdPlace) {
       return createdPlace;
@@ -378,6 +688,7 @@ export class PlacesService {
       }
     }
 
+    this.invalidateCatalogCache();
     return this.findOne(placeId);
   }
 
@@ -520,6 +831,7 @@ export class PlacesService {
       }
     }
 
+    this.invalidateCatalogCache();
     return this.findOne(placeId);
   }
 
@@ -583,6 +895,7 @@ export class PlacesService {
       }
     }
 
+    this.invalidateCatalogCache();
     return { success: true, roleReverted };
   }
 
@@ -633,6 +946,7 @@ export class PlacesService {
       }
     }
 
+    this.invalidateCatalogCache();
     return { success: true, roleReverted };
   }
 
@@ -706,6 +1020,7 @@ export class PlacesService {
       throw new Error(`Gagal update status tempat: ${error.message}`);
     }
 
+    this.invalidateCatalogCache();
     return this.findOne(placeId);
   }
 
@@ -775,6 +1090,7 @@ export class PlacesService {
         .eq('id', placeId);
     }
 
+    this.invalidateCatalogCache();
     return {
       id: data.id,
       placeId: data.place_id,

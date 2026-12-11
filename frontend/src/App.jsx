@@ -20,6 +20,8 @@ import PartnershipPage from './pages/PartnershipPage';
 import OwnerDashboardPage from './pages/OwnerDashboardPage';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
+import { LocationProvider } from './context/LocationProvider';
+import { useLocation } from './context/useLocation';
 import { api } from './lib/api';
 
 const VALID_PAGES = ['beranda', 'explore', 'detail', 'tambah-tempat', 'feeds', 'profile', 'admin', 'login', 'register', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
@@ -73,6 +75,8 @@ function saveStoredSet(key, set) {
 
 function AppContent() {
   const { user, logout } = useAuth();
+  const { location: userLocation, setLocation: setUserLocation } = useLocation();
+  const currentCity = userLocation.label;
   const [currentPage, setCurrentPage] = useState(getInitialPage);
   const [places, setPlaces] = useState([]);
   const [isPlacesLoading, setIsPlacesLoading] = useState(true);
@@ -84,7 +88,6 @@ function AppContent() {
   const [notificationDrawerOpen, setNotificationDrawerOpen] = useState(false);
   const [selectedPlaceForModal, setSelectedPlaceForModal] = useState(null);
   const [inviteModalPlace, setInviteModalPlace] = useState(null);
-  const [currentCity, setCurrentCity] = useState('Dago, Bandung (Otomatis GPS)');
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [authAlertOpen, setAuthAlertOpen] = useState(false);
   const [partnershipModalOpen, setPartnershipModalOpen] = useState(false);
@@ -98,11 +101,15 @@ function AppContent() {
   });
 
   // Fungsi pengambil data tempat dari Database / API (mendukung Retry / Coba Lagi)
-  const loadPlaces = async () => {
+  const loadPlaces = useCallback(async () => {
     setIsPlacesLoading(true);
     setPlacesError(null);
     try {
-      const remotePlaces = await api.getPlaces();
+      const remotePlaces = await api.getPlaces({
+        limit: 50,
+        lat: userLocation.latitude,
+        lng: userLocation.longitude,
+      });
       if (Array.isArray(remotePlaces) && remotePlaces.length > 0) {
         setPlaces(remotePlaces);
         setSelectedPlace((prev) => {
@@ -126,7 +133,7 @@ function AppContent() {
     } finally {
       setIsPlacesLoading(false);
     }
-  };
+  }, [userLocation.latitude, userLocation.longitude]);
 
   // Check Backend NestJS API integration & load initial data
   useEffect(() => {
@@ -146,12 +153,14 @@ function AppContent() {
         setBackendStatus({ connected: false, message: 'Backend NestJS Offline (Mode Supabase Cloud)' });
       });
 
-    loadPlaces();
-
     return () => {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    loadPlaces();
+  }, [loadPlaces]);
 
   // Sinkronkan halaman aktif ke localStorage dan URL hash agar saat refresh tetap di halaman terakhir
   useEffect(() => {
@@ -726,8 +735,8 @@ function AppContent() {
       <LocationModal
         isOpen={locationModalOpen}
         onClose={() => setLocationModalOpen(false)}
-        currentCity={currentCity}
-        onSelectCity={(city) => setCurrentCity(city)}
+        userLocation={userLocation}
+        onSelectLocation={setUserLocation}
       />
 
       {/* 9. AUTH REQUIRED ALERT MODAL */}
@@ -750,7 +759,9 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <LocationProvider>
+        <AppContent />
+      </LocationProvider>
     </AuthProvider>
   );
 }

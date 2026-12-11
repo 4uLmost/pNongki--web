@@ -1,5 +1,6 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { api } from '../lib/api';
+import { useLocation } from '../context/useLocation';
 import {
   isPlaceNew,
   isPlaceTrending,
@@ -14,103 +15,10 @@ import ExplorePagination from '../components/explore/ExplorePagination';
 
 export { isPlaceNew, isPlaceTrending, isPlacePartner };
 
-const FACILITY_KEYWORD_MAP = {
-  'WiFi Kencang': ['wifi', 'wi-fi', 'internet', 'koneksi'],
-  'Stopkontak / Colokan': ['stopkontak', 'colokan', 'listrik', 'stop kontak', 'power'],
-  'Kursi Ergonomis': ['kursi', 'ergonomis', 'sofa', 'tempat duduk', 'duduk', 'nyaman'],
-  'Outdoor Area': ['outdoor', 'terbuka', 'rooftop', 'smoking', 'halaman'],
-  'Parkir Luas': ['parkir', 'parking', 'motor', 'mobil', 'kendaraan'],
-};
-
-function placeMatchesFacility(place, facilityFilterId) {
-  const keywords = FACILITY_KEYWORD_MAP[facilityFilterId] || [facilityFilterId.toLowerCase()];
-  const list = [
-    ...(Array.isArray(place.facilities) ? place.facilities : []),
-    ...(Array.isArray(place.badges) ? place.badges : []),
-    place.name || '',
-    place.description || '',
-  ];
-  const combinedText = list.join(' ').toLowerCase().replace(/[-_/]/g, ' ');
-  return keywords.some((kw) => {
-    const cleanKw = kw.toLowerCase().replace(/[-_/]/g, ' ');
-    return combinedText.includes(cleanKw);
-  });
-}
-
-function checkPlaceIsOpenNow(place) {
-  const text = (place.openStatus || place.openingHours || place.open_status || '').toLowerCase();
-  if (
-    text.includes('24 jam') ||
-    text.includes('24jam') ||
-    text.includes('24 hours') ||
-    text.includes('00:00 - 24:00') ||
-    text.includes('00:00 - 00:00')
-  ) {
-    return true;
-  }
-  const match = text.match(/(\d{1,2})[:.](\d{2})\s*[-–s/d]+\s*(\d{1,2})[:.](\d{2})/);
-  if (!match) return true;
-
-  const openMinutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
-  const closeMinutes = parseInt(match[3], 10) * 60 + parseInt(match[4], 10);
-
-  const now = new Date();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-  if (closeMinutes > openMinutes) {
-    return currentMinutes >= openMinutes && currentMinutes <= closeMinutes;
-  } else {
-    return currentMinutes >= openMinutes || currentMinutes <= closeMinutes;
-  }
-}
-
-function checkPlaceIs24Hours(place) {
-  const text = (place.openStatus || place.openingHours || place.open_status || '').toLowerCase();
-  return (
-    text.includes('24 jam') ||
-    text.includes('24jam') ||
-    text.includes('24 hours') ||
-    text.includes('00:00 - 24:00') ||
-    text.includes('00:00 - 00:00')
-  );
-}
-
-function getCityCoords(cityName) {
-  if (!cityName) return { lat: -6.8797, lng: 107.6168 };
-  const lower = cityName.toLowerCase();
-  if (lower.includes('soreang') || lower.includes('ciwidey')) return { lat: -7.0305, lng: 107.5186 };
-  if (lower.includes('bojongsoang') || lower.includes('telkom')) return { lat: -6.9745, lng: 107.6322 };
-  if (lower.includes('dayeuhkolot')) return { lat: -6.9856, lng: 107.6231 };
-  if (lower.includes('buahbatu')) return { lat: -6.9452, lng: 107.6385 };
-  if (lower.includes('braga') || lower.includes('asia afrika')) return { lat: -6.9215, lng: 107.6111 };
-  if (lower.includes('riau') || lower.includes('citarum')) return { lat: -6.9083, lng: 107.6214 };
-  if (lower.includes('sukajadi') || lower.includes('setiabudi')) return { lat: -6.8789, lng: 107.5982 };
-  if (lower.includes('lembang') || lower.includes('parongpong')) return { lat: -6.8188, lng: 107.6186 };
-  if (lower.includes('padalarang')) return { lat: -6.8378, lng: 107.4789 };
-  if (lower.includes('cimahi')) return { lat: -6.8841, lng: 107.5413 };
-  if (lower.includes('pangalengan')) return { lat: -7.1752, lng: 107.5684 };
-  if (lower.includes('dipatiukur')) return { lat: -6.8926, lng: 107.6174 };
-  return { lat: -6.8797, lng: 107.6168 };
-}
-
-function calculateDistanceKm(lat1, lon1, lat2, lon2) {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return 1.2;
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return parseFloat((R * c).toFixed(1));
-}
+const ITEMS_PER_PAGE = 6;
 
 export default function ExplorePage({
   places = [],
-  isLoading: propIsLoading = false,
   loadError: propLoadError = null,
   onRetry: propOnRetry,
   favorites = [],
@@ -121,10 +29,16 @@ export default function ExplorePage({
   initialCategory = 'all',
   initialQuery = '',
 }) {
+  const { location: userLocation } = useLocation();
   const savedState = useMemo(() => getSavedExploreState(), []);
   const hasExplicitPropFilter = Boolean(initialQuery || (initialCategory && initialCategory !== 'all'));
 
   const [searchQuery, setSearchQuery] = useState(() => {
+    if (initialQuery) return initialQuery;
+    if (savedState && savedState.searchQuery !== undefined) return savedState.searchQuery;
+    return '';
+  });
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(() => {
     if (initialQuery) return initialQuery;
     if (savedState && savedState.searchQuery !== undefined) return savedState.searchQuery;
     return '';
@@ -178,12 +92,18 @@ export default function ExplorePage({
     return 1;
   });
 
-  const [backendPlaces, setBackendPlaces] = useState(places);
-  const [isLoading, setIsLoading] = useState(propIsLoading || false);
+  const [paginatedPlaces, setPaginatedPlaces] = useState([]);
+  const [catalogMeta, setCatalogMeta] = useState({
+    page: 1,
+    limit: ITEMS_PER_PAGE,
+    total: 0,
+    totalPages: 0,
+    hasNextPage: false,
+    hasPrevPage: false,
+  });
+  const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(propLoadError || null);
-  const [isFilterLoading, setIsFilterLoading] = useState(false);
-
-  const ITEMS_PER_PAGE = 6;
+  const [reloadTick, setReloadTick] = useState(0);
 
   const prevInitialQuery = useRef(initialQuery);
   const prevInitialCategory = useRef(initialCategory);
@@ -192,6 +112,7 @@ export default function ExplorePage({
     if (prevInitialQuery.current !== initialQuery) {
       prevInitialQuery.current = initialQuery;
       setSearchQuery(initialQuery || '');
+      setDebouncedSearchQuery(initialQuery || '');
       setCurrentPageNum(1);
     }
   }, [initialQuery]);
@@ -204,20 +125,147 @@ export default function ExplorePage({
     }
   }, [initialCategory]);
 
-  const isFirstRender = useRef(true);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const handleSearchQueryChange = useCallback((value) => {
+    setSearchQuery(value);
+    setCurrentPageNum(1);
+  }, []);
+
+  const handleCategoryChange = useCallback((categoryId) => {
+    setSelectedCategory(categoryId);
+    setCurrentPageNum(1);
+  }, []);
+
+  const handleOpenNowChange = useCallback((checked) => {
+    setOpenNowOnly(checked);
+    setCurrentPageNum(1);
+  }, []);
+
+  const handleOpen24HoursChange = useCallback((checked) => {
+    setOpen24HoursOnly(checked);
+    setCurrentPageNum(1);
+  }, []);
+
+  const handleMinRatingChange = useCallback((ratingValue) => {
+    setMinRating(ratingValue);
+    setCurrentPageNum(1);
+  }, []);
+
+  const handleMaxDistanceChange = useCallback((distanceValue) => {
+    setMaxDistance(distanceValue);
+    setCurrentPageNum(1);
+  }, []);
+
+  const toggleFacility = useCallback((facility) => {
+    setSelectedFacilities((prev) =>
+      prev.includes(facility) ? prev.filter((f) => f !== facility) : [...prev, facility],
+    );
+    setCurrentPageNum(1);
+  }, []);
+
+  const prevLocationCoords = useRef(`${userLocation.latitude},${userLocation.longitude}`);
+  useEffect(() => {
+    const nextCoords = `${userLocation.latitude},${userLocation.longitude}`;
+    if (prevLocationCoords.current !== nextCoords) {
+      prevLocationCoords.current = nextCoords;
+      setCurrentPageNum(1);
+    }
+  }, [userLocation.latitude, userLocation.longitude]);
+
+  const activeQuery =
+    debouncedSearchQuery.trim().length >= 2 ? debouncedSearchQuery.trim() : '';
+
+  const sortMode = useMemo(() => {
+    if (selectedCategory === 'baru-ditambahkan' || selectedCategory === 'baru') {
+      return 'newest';
+    }
+    if (selectedCategory === 'trending') {
+      return 'popular';
+    }
+    return 'distance';
+  }, [selectedCategory]);
 
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    setCurrentPageNum(1);
-    setIsFilterLoading(true);
-    const timer = setTimeout(() => {
-      setIsFilterLoading(false);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory, openNowOnly, open24HoursOnly, selectedFacilities, minRating, maxDistance]);
+    const controller = new AbortController();
+    let isCancelled = false;
+
+    const loadCatalog = async () => {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const result = await api.getPlacesCatalog({
+          page: currentPageNum,
+          limit: ITEMS_PER_PAGE,
+          query: activeQuery,
+          category: selectedCategory,
+          facilities: selectedFacilities,
+          minRating: minRating !== 'all' ? Number(minRating) : undefined,
+          openNow: openNowOnly ? true : undefined,
+          open24Hours: open24HoursOnly ? true : undefined,
+          lat: userLocation.latitude,
+          lng: userLocation.longitude,
+          radiusKm: maxDistance < 25 ? maxDistance : undefined,
+          sort: sortMode,
+          signal: controller.signal,
+        });
+
+        if (isCancelled) return;
+        const meta = result.meta || {};
+        if (meta.totalPages > 0 && currentPageNum > meta.totalPages) {
+          setCurrentPageNum(1);
+          return;
+        }
+
+        setPaginatedPlaces(Array.isArray(result.data) ? result.data : []);
+        setCatalogMeta({
+          page: meta.page || currentPageNum,
+          limit: meta.limit || ITEMS_PER_PAGE,
+          total: meta.total ?? 0,
+          totalPages: meta.totalPages ?? 0,
+          hasNextPage: Boolean(meta.hasNextPage),
+          hasPrevPage: Boolean(meta.hasPrevPage),
+        });
+      } catch (err) {
+        if (isCancelled || err.name === 'AbortError') return;
+        console.warn('Gagal memuat katalog Explore dari backend:', err);
+        setPaginatedPlaces([]);
+        setLoadError(
+          err.message ||
+            'Gagal memuat daftar tempat dari server database. Silakan periksa koneksi internet Anda.',
+        );
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadCatalog();
+
+    return () => {
+      isCancelled = true;
+      controller.abort();
+    };
+  }, [
+    currentPageNum,
+    activeQuery,
+    selectedCategory,
+    selectedFacilities,
+    minRating,
+    openNowOnly,
+    open24HoursOnly,
+    userLocation.latitude,
+    userLocation.longitude,
+    maxDistance,
+    sortMode,
+    reloadTick,
+  ]);
 
   useEffect(() => {
     try {
@@ -237,7 +285,16 @@ export default function ExplorePage({
       }
       sessionStorage.setItem(EXPLORE_STATE_KEY, JSON.stringify(stateToSave));
     } catch {}
-  }, [currentPageNum, searchQuery, selectedCategory, openNowOnly, open24HoursOnly, selectedFacilities, minRating, maxDistance]);
+  }, [
+    currentPageNum,
+    searchQuery,
+    selectedCategory,
+    openNowOnly,
+    open24HoursOnly,
+    selectedFacilities,
+    minRating,
+    maxDistance,
+  ]);
 
   useEffect(() => {
     let scrollTimeout;
@@ -268,7 +325,7 @@ export default function ExplorePage({
     if (hasRestoredScroll.current) return;
     const saved = getSavedExploreState();
     if (saved && typeof saved.scrollY === 'number' && saved.scrollY > 0) {
-      if (!isLoading && backendPlaces.length > 0) {
+      if (!isLoading && paginatedPlaces.length > 0) {
         hasRestoredScroll.current = true;
         const timer = setTimeout(() => {
           window.scrollTo({
@@ -279,7 +336,7 @@ export default function ExplorePage({
         return () => clearTimeout(timer);
       }
     }
-  }, [isLoading, backendPlaces.length]);
+  }, [isLoading, paginatedPlaces.length]);
 
   const handleSelectPlaceWithState = (place) => {
     try {
@@ -296,7 +353,7 @@ export default function ExplorePage({
           minRating,
           maxDistance,
           scrollY: currentScroll,
-        })
+        }),
       );
     } catch {}
     if (onSelectPlace) {
@@ -304,58 +361,16 @@ export default function ExplorePage({
     }
   };
 
-  const fetchPlacesData = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const data = await api.getPlaces();
-      if (Array.isArray(data) && data.length > 0) {
-        setBackendPlaces(data);
-      } else {
-        setBackendPlaces([]);
-      }
-    } catch (err) {
-      console.warn('Gagal memuat tempat dari backend di Explore:', err);
-      setBackendPlaces([]);
-      setLoadError('Gagal memuat daftar tempat dari server database. Silakan periksa koneksi internet Anda.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleRetry = () => {
     if (propOnRetry) propOnRetry();
-    fetchPlacesData();
+    setReloadTick((prev) => prev + 1);
   };
 
-  useEffect(() => {
-    if (Array.isArray(places) && places.length > 0) {
-      setBackendPlaces(places);
-      setLoadError(null);
-    }
-  }, [places]);
-
-  useEffect(() => {
-    if (propLoadError) {
-      setLoadError(propLoadError);
-    }
-  }, [propLoadError]);
-
-  useEffect(() => {
-    if (propIsLoading !== undefined) {
-      setIsLoading(propIsLoading);
-    }
-  }, [propIsLoading]);
-
-  useEffect(() => {
-    if (!places || places.length === 0) {
-      fetchPlacesData();
-    }
-  }, []);
-
   const { spotCategories, specialCategories } = useMemo(() => {
+    const sourcePlaces =
+      Array.isArray(places) && places.length > 0 ? places : paginatedPlaces;
     const counts = {
-      all: backendPlaces.length,
+      all: sourcePlaces.length,
       'baru-ditambahkan': 0,
       trending: 0,
       partnership: 0,
@@ -365,7 +380,7 @@ export default function ExplorePage({
       'fasilitas-umum': 0,
     };
 
-    backendPlaces.forEach((p) => {
+    sourcePlaces.forEach((p) => {
       if (!p) return;
       const key = (p.categoryKey || p.category || '').toLowerCase();
       if (key.includes('nugas') || key.includes('co-working')) counts.nugas++;
@@ -393,13 +408,7 @@ export default function ExplorePage({
     ];
 
     return { spotCategories: spot, specialCategories: special };
-  }, [backendPlaces]);
-
-  const toggleFacility = (facility) => {
-    setSelectedFacilities((prev) =>
-      prev.includes(facility) ? prev.filter((f) => f !== facility) : [...prev, facility]
-    );
-  };
+  }, [places, paginatedPlaces]);
 
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
 
@@ -413,18 +422,19 @@ export default function ExplorePage({
       minRating !== 'all' ||
       maxDistance < 25
     );
-  }, [searchQuery, selectedCategory, openNowOnly, open24HoursOnly, selectedFacilities, minRating, maxDistance]);
-
-  const handleRequestReset = () => {
-    if (isAnyFilterActive) {
-      setIsResetConfirmOpen(true);
-    } else {
-      performReset();
-    }
-  };
+  }, [
+    searchQuery,
+    selectedCategory,
+    openNowOnly,
+    open24HoursOnly,
+    selectedFacilities,
+    minRating,
+    maxDistance,
+  ]);
 
   const performReset = () => {
     setSearchQuery('');
+    setDebouncedSearchQuery('');
     setSelectedCategory('all');
     setOpenNowOnly(false);
     setOpen24HoursOnly(false);
@@ -438,99 +448,19 @@ export default function ExplorePage({
     } catch {}
   };
 
-  const userCoords = useMemo(() => getCityCoords(currentCity), [currentCity]);
-
-  const filteredPlaces = useMemo(() => {
-    const filtered = backendPlaces.filter((place) => {
-      if (!place) return false;
-      if (place.status && place.status !== 'approved') return false;
-
-      // Hitung jarak dinamis berdasarkan lokasi/kota aktif pengguna
-      const dist = calculateDistanceKm(userCoords.lat, userCoords.lng, place.latitude, place.longitude);
-      place.distanceKm = dist;
-      place.location = `${dist} km dari Anda • ${place.city || place.address || 'Bandung'}`;
-
-      if (searchQuery.trim().length >= 2) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesName = (place.name || '').toLowerCase().includes(q);
-        const matchesLoc = (place.location || place.city || place.address || '').toLowerCase().includes(q);
-        const matchesAddr = (place.address || '').toLowerCase().includes(q);
-        const matchesBadges = Array.isArray(place.badges) && place.badges.some((b) => typeof b === 'string' && b.toLowerCase().includes(q));
-        if (!matchesName && !matchesLoc && !matchesAddr && !matchesBadges) return false;
-      }
-
-      if (selectedCategory !== 'all') {
-        if (selectedCategory === 'baru-ditambahkan' || selectedCategory === 'baru') {
-          if (!isPlaceNew(place)) return false;
-        } else if (selectedCategory === 'trending') {
-          if (!isPlaceTrending(place)) return false;
-        } else if (selectedCategory === 'partnership') {
-          if (!isPlacePartner(place)) return false;
-        } else {
-          const targetCat = selectedCategory.toLowerCase().replace('-', '_');
-          const placeCat = (place.categoryKey || place.category || '').toLowerCase().replace('-', '_');
-          const isMatch =
-            placeCat.includes(targetCat) ||
-            targetCat.includes(placeCat) ||
-            (targetCat.includes('fasilitas') && (placeCat.includes('fasilitas') || placeCat.includes('publik')));
-          if (!isMatch) return false;
-        }
-      }
-
-      if (openNowOnly && !checkPlaceIsOpenNow(place)) {
-        return false;
-      }
-
-      if (open24HoursOnly && !checkPlaceIs24Hours(place)) {
-        return false;
-      }
-
-      if (selectedFacilities.length > 0) {
-        const hasAllFacilities = selectedFacilities.every((facId) => placeMatchesFacility(place, facId));
-        if (!hasAllFacilities) return false;
-      }
-
-      if (minRating === '4.0' && Number(place.rating || 0) < 4.0) return false;
-      if (minRating === '4.5' && Number(place.rating || 0) < 4.5) return false;
-
-      if (maxDistance < 25 && place.distanceKm && Number(place.distanceKm) > maxDistance) {
-        return false;
-      }
-
-      return true;
-    });
-
-    if (selectedCategory === 'baru-ditambahkan' || selectedCategory === 'baru') {
-      return [...filtered].sort((a, b) => {
-        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-        return timeB - timeA;
-      });
+  const handleRequestReset = () => {
+    if (isAnyFilterActive) {
+      setIsResetConfirmOpen(true);
+    } else {
+      performReset();
     }
+  };
 
-    if (selectedCategory === 'trending') {
-      return [...filtered].sort((a, b) => {
-        const revA = Number(a.reviewCount || a.reviewsCount || a.review_count || 0);
-        const revB = Number(b.reviewCount || b.reviewsCount || b.review_count || 0);
-        const ratA = Number(a.rating || 0);
-        const ratB = Number(b.rating || 0);
-        return (ratB * 100 + revB) - (ratA * 100 + revA);
-      });
-    }
-
-    // Default: Urutkan berdasarkan jarak terdekat dari pengguna (Haversine)
-    return [...filtered].sort((a, b) => (Number(a.distanceKm) || 0) - (Number(b.distanceKm) || 0));
-  }, [backendPlaces, searchQuery, selectedCategory, openNowOnly, open24HoursOnly, selectedFacilities, minRating, maxDistance, userCoords]);
-
-  const totalItems = filteredPlaces.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-  const safeCurrentPage = Math.min(Math.max(1, currentPageNum), totalPages);
-  const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
-  const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, totalItems);
-
-  const paginatedPlaces = useMemo(() => {
-    return filteredPlaces.slice(startIndex, endIndex);
-  }, [filteredPlaces, startIndex, endIndex]);
+  const totalItems = catalogMeta.total;
+  const totalPages = Math.max(1, catalogMeta.totalPages || 1);
+  const safeCurrentPage = Math.min(Math.max(1, catalogMeta.page || currentPageNum), totalPages);
+  const startIndex = totalItems === 0 ? 0 : (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+  const endIndex = totalItems === 0 ? 0 : Math.min(startIndex + paginatedPlaces.length, totalItems);
 
   const leftSidebarRef = useRef(null);
 
@@ -593,14 +523,14 @@ export default function ExplorePage({
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleScroll);
     };
-  }, [filteredPlaces, selectedCategory, selectedFacilities]);
+  }, [paginatedPlaces, selectedCategory, selectedFacilities]);
 
   return (
     <div className="w-full flex-1 flex flex-col bg-surface antialiased selection:bg-primary-container selection:text-on-primary-fixed">
       <ExploreSearchBar
         searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        currentCity={currentCity}
+        setSearchQuery={handleSearchQueryChange}
+        currentCity={currentCity || userLocation.label}
         onOpenLocationModal={onOpenLocationModal}
       />
 
@@ -612,21 +542,21 @@ export default function ExplorePage({
             spotCategories={spotCategories}
             specialCategories={specialCategories}
             selectedCategory={selectedCategory}
-            setSelectedCategory={setSelectedCategory}
+            setSelectedCategory={handleCategoryChange}
             openNowOnly={openNowOnly}
-            setOpenNowOnly={setOpenNowOnly}
+            setOpenNowOnly={handleOpenNowChange}
             open24HoursOnly={open24HoursOnly}
-            setOpen24HoursOnly={setOpen24HoursOnly}
+            setOpen24HoursOnly={handleOpen24HoursChange}
             selectedFacilities={selectedFacilities}
             toggleFacility={toggleFacility}
             minRating={minRating}
-            setMinRating={setMinRating}
+            setMinRating={handleMinRatingChange}
             maxDistance={maxDistance}
-            setMaxDistance={setMaxDistance}
+            setMaxDistance={handleMaxDistanceChange}
           />
 
           <div className="flex-1 flex flex-col gap-5 w-full min-w-0">
-            {isLoading || isFilterLoading ? (
+            {isLoading ? (
               <div className="bg-surface-card rounded-3xl p-16 text-center border border-border-hairline flex flex-col items-center justify-center min-h-[420px]">
                 <span className="material-symbols-outlined text-[38px] text-primary animate-spin mb-3">
                   progress_activity
@@ -654,7 +584,7 @@ export default function ExplorePage({
                   <span>Coba Lagi</span>
                 </button>
               </div>
-            ) : filteredPlaces.length === 0 ? (
+            ) : paginatedPlaces.length === 0 ? (
               <div className="bg-surface-card rounded-3xl p-12 text-center border border-dashed border-border-hairline min-h-[380px] flex flex-col items-center justify-center">
                 <div className="w-14 h-14 rounded-2xl bg-surface-container flex items-center justify-center mb-3 text-charcoal-subtle">
                   <span className="material-symbols-outlined text-[32px]">search_off</span>
@@ -697,7 +627,6 @@ export default function ExplorePage({
         </div>
       </section>
 
-      {/* Confirmation Dialog: Reset Filter (Memenuhi Rubrik Penilaian UTS) */}
       {isResetConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="w-full max-w-sm bg-surface-card border border-border-hairline rounded-3xl p-6 shadow-xl flex flex-col items-center text-center">

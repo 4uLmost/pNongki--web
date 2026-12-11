@@ -1,17 +1,42 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
-import { PlacesService, PlaceItem } from './places.service.js';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { QueryPlacesDto } from './dto/query-places.dto.js';
+import {
+  type PaginatedPlacesResponse,
+  type PlaceItem,
+  PlacesService,
+} from './places.service.js';
 
+@ApiTags('Places')
 @Controller('places')
 export class PlacesController {
-  constructor(private readonly placesService: PlacesService) {}
+  constructor(
+    @Inject(PlacesService) private readonly placesService: PlacesService,
+  ) {}
 
   @Get()
+  @ApiOperation({
+    summary:
+      'Daftar tempat publik (APPROVED) dengan paginasi, filter, dan jarak Haversine',
+  })
+  @ApiOkResponse({
+    description:
+      'Daftar tempat terpaginasi beserta metadata halaman dan koordinat asal Haversine',
+  })
   async getPlaces(
-    @Query('query') query?: string,
-    @Query('category') category?: string,
-    @Query('sort') sort?: string,
-  ): Promise<PlaceItem[]> {
-    return this.placesService.findAll(query, category, sort);
+    @Query() query: QueryPlacesDto,
+  ): Promise<PaginatedPlacesResponse> {
+    return this.placesService.findAll(query);
   }
 
   @Get('my')

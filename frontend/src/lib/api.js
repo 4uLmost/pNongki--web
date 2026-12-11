@@ -225,7 +225,22 @@ async function request(endpoint, options = {}) {
   const { skipAuth = false, _retry = false, timeout = 7000, headers: customHeaders = {}, ...fetchOptions } = options;
   const url = `${API_BASE_URL}${endpoint}`;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  let timedOut = false;
+  const externalSignal = fetchOptions.signal;
+  const handleExternalAbort = () => controller.abort();
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', handleExternalAbort, { once: true });
+    }
+  }
+
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeout);
 
   const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
   const accessToken = skipAuth ? null : getStoredAccessToken();
@@ -237,13 +252,14 @@ async function request(endpoint, options = {}) {
 
   const config = {
     ...fetchOptions,
-    signal: fetchOptions.signal || controller.signal,
+    signal: controller.signal,
     headers,
   };
 
   try {
     const response = await fetch(url, config);
     clearTimeout(timeoutId);
+    if (externalSignal) externalSignal.removeEventListener('abort', handleExternalAbort);
 
     if (
       response.status === 401 &&
@@ -275,7 +291,11 @@ async function request(endpoint, options = {}) {
     return await response.json();
   } catch (err) {
     clearTimeout(timeoutId);
+    if (externalSignal) externalSignal.removeEventListener('abort', handleExternalAbort);
     if (err.name === 'AbortError') {
+      if (externalSignal?.aborted && !timedOut) {
+        throw err;
+      }
       throw new Error('Permintaan ke backend API melebihi batas waktu (timeout). Pastikan server backend sedang berjalan.');
     }
     if (err.message && err.message.includes('Failed to fetch')) {
@@ -287,8 +307,9 @@ async function request(endpoint, options = {}) {
 
 function mapDbPlaceToUi(item) {
   if (!item) return null;
-  const details = Array.isArray(item.place_details) ? item.place_details[0] : item.place_details;
+  const details = item.detail || (Array.isArray(item.place_details) ? item.place_details[0] : item.place_details);
   const img =
+    item.coverImageUrl ||
     item.cover_image_url ||
     item.imageUrl ||
     'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80';
@@ -319,11 +340,53 @@ function mapDbPlaceToUi(item) {
       ? item.badges
       : facilitiesList.slice(0, 3);
 
-  const locString = item.city
-    ? `1.2 km dari Anda • ${item.city}`
-    : item.address
-    ? `1.2 km dari Anda • ${item.address}`
-    : '1.2 km dari Anda • Bandung';
+  const numericDistance =
+    item.distanceKm !== undefined && item.distanceKm !== null && Number.isFinite(Number(item.distanceKm))
+      ? Number(item.distanceKm)
+      : null;
+
+  const cityLabel = item.city || item.address || 'Bandung';
+  const locString =
+    numericDistance !== null
+      ? `${numericDistance.toFixed(1)} km dari Anda • ${cityLabel}`
+      : cityLabel;
+
+  const openStatusText = item.openStatus || item.open_status || '';
+  const priceText = item.priceRange || item.price_range || item.price || '';
+  const partnershipStatus = String(
+    item.partnershipStatus || item.partnership_status || 'none',
+  ).toLowerCase();
+  const status = String(item.status || 'approved').toLowerCase();
+  const isPartner =
+    Boolean(item.isPartner ?? item.is_partner) && partnershipStatus === 'approved';
+  const reviewCount = Number(item.reviewCount ?? item.review_count ?? 0);
+  const recommendedMenu =
+    details?.recommendedMenu ||
+    details?.recommended_menu ||
+    item.recommendedMenu ||
+    item.recommended_menu ||
+    '';
+  const bookingUrl = details?.bookingUrl ?? details?.booking_url ?? item.bookingUrl ?? item.booking_url ?? null;
+  const openingHours = details?.openingHours ?? details?.opening_hours ?? item.openingHours ?? item.opening_hours ?? null;
+  const menuImages = Array.isArray(details?.menuImages)
+    ? details.menuImages
+    : Array.isArray(details?.menu_images)
+    ? details.menu_images
+    : Array.isArray(item.menuImages)
+    ? item.menuImages
+    : Array.isArray(item.menu_images)
+    ? item.menu_images
+    : [];
+  const venuePhotos = Array.isArray(details?.venuePhotos)
+    ? details.venuePhotos
+    : Array.isArray(details?.venue_photos)
+    ? details.venue_photos
+    : Array.isArray(item.venuePhotos)
+    ? item.venuePhotos
+    : Array.isArray(item.venue_photos)
+    ? item.venue_photos
+    : [];
+  const contactPhone = details?.contactPhone ?? details?.contact_phone ?? item.contactPhone ?? item.contact_phone ?? null;
 
   return {
     id: String(item.id || `place-${Date.now()}`),
@@ -334,21 +397,24 @@ function mapDbPlaceToUi(item) {
     location: locString,
     city: item.city || 'Bandung',
     address: item.address || '',
-    latitude: Number(item.latitude) || -6.89,
-    longitude: Number(item.longitude) || 107.61,
+    latitude: Number(item.latitude) || -6.8915,
+    longitude: Number(item.longitude) || 107.6107,
     cover_image_url: img,
     image: img,
     imageUrl: img,
     rating: Number(item.rating) || 0,
-    reviewCount: Number(item.review_count || item.reviewCount || 0),
-    reviewsCount: Number(item.review_count || item.reviewCount || 0),
-    price: item.price_range || item.price || '',
-    priceRange: item.price_range || item.price || '',
-    openStatus: item.open_status || item.openStatus || '',
-    openingHours: item.open_status || item.openingHours || '',
-    isOpenNow: true,
-    is24Hours: (item.open_status || '').toLowerCase().includes('24 jam'),
-    distanceKm: Number(item.distanceKm) || 1.2,
+    reviewCount,
+    reviewsCount: reviewCount,
+    price: priceText,
+    priceRange: priceText,
+    openStatus: openStatusText,
+    openingHours: openStatusText,
+    isOpenNow: item.isOpenNow !== undefined ? Boolean(item.isOpenNow) : true,
+    is24Hours:
+      item.is24Hours !== undefined
+        ? Boolean(item.is24Hours)
+        : openStatusText.toLowerCase().includes('24 jam'),
+    distanceKm: numericDistance,
     badges: badgesList,
     facilities: facilitiesList,
     featureBadges: facilitiesList.slice(0, 2).map((fac) => ({
@@ -357,36 +423,21 @@ function mapDbPlaceToUi(item) {
       isPrimary: true,
     })),
     capacityInfo: { label: 'Kapasitas', value: 'Tempat Tersedia', isHighlight: true },
-    recommendedMenu:
-      details?.recommended_menu ||
-      item.recommended_menu ||
-      item.recommendedMenu ||
-      '',
-    booking_url: details?.booking_url || item.booking_url || null,
-    is_partner: Boolean(item.is_partner) && item.partnership_status === 'approved',
-    partnership_status: item.partnership_status || 'none',
-    added_by: item.added_by || item.owner_id || null,
-    owner_id: item.owner_id || item.added_by || null,
-    description:
-      details?.description ||
-      item.description ||
-      '',
-    opening_hours: details?.opening_hours || item.opening_hours || null,
+    recommendedMenu,
+    booking_url: bookingUrl,
+    is_partner: isPartner,
+    partnership_status: partnershipStatus,
+    added_by: item.addedById || item.added_by || item.ownerId || item.owner_id || null,
+    owner_id: item.ownerId || item.owner_id || item.addedById || item.added_by || null,
+    description: details?.description || item.description || '',
+    opening_hours: openingHours,
     menus: Array.isArray(details?.menus) ? details.menus : Array.isArray(item.menus) ? item.menus : [],
-    menu_images: Array.isArray(details?.menu_images)
-      ? details.menu_images
-      : Array.isArray(item.menu_images)
-      ? item.menu_images
-      : [],
-    venue_photos: Array.isArray(details?.venue_photos)
-      ? details.venue_photos
-      : Array.isArray(item.venue_photos)
-      ? item.venue_photos
-      : [],
-    contact_phone: details?.contact_phone || item.contact_phone || null,
+    menu_images: menuImages,
+    venue_photos: venuePhotos,
+    contact_phone: contactPhone,
     instagram: details?.instagram || item.instagram || null,
-    status: item.status || 'approved',
-    created_at: item.created_at || null,
+    status,
+    created_at: item.createdAt || item.created_at || null,
   };
 }
 
@@ -462,18 +513,86 @@ export const api = {
     return await Promise.all(fileList.map((file) => this.uploadImage(file, options)));
   },
 
-  async getPlaces({ query = '', category = 'all', sort = 'default' } = {}) {
+  async getPlacesCatalog({
+    page = 1,
+    limit = 12,
+    query = '',
+    category = 'all',
+    facilities = [],
+    minRating,
+    openNow,
+    open24Hours,
+    lat,
+    lng,
+    radiusKm,
+    city,
+    sort = 'distance',
+    signal,
+  } = {}) {
     const params = new URLSearchParams();
-    if (query) params.append('query', query);
+    if (page) params.append('page', String(page));
+    if (limit) params.append('limit', String(limit));
+    if (query && String(query).trim()) params.append('query', String(query).trim());
     if (category && category !== 'all') params.append('category', category);
+    if (Array.isArray(facilities) && facilities.length > 0) {
+      params.append('facilities', facilities.join(','));
+    }
+    if (minRating !== undefined && minRating !== null && minRating !== 'all') {
+      params.append('minRating', String(minRating));
+    }
+    if (typeof openNow === 'boolean') params.append('openNow', String(openNow));
+    if (typeof open24Hours === 'boolean') params.append('open24Hours', String(open24Hours));
+    if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
+      params.append('lat', String(lat));
+      params.append('lng', String(lng));
+    }
+    if (typeof radiusKm === 'number' && Number.isFinite(radiusKm)) {
+      params.append('radiusKm', String(radiusKm));
+    }
+    if (city && String(city).trim()) params.append('city', String(city).trim());
     if (sort && sort !== 'default') params.append('sort', sort);
 
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const data = await request(`/places${qs}`);
-    if (Array.isArray(data)) {
-      return data.map(mapDbPlaceToUi).filter(Boolean);
+    const response = await request(`/places${qs}`, {
+      skipAuth: true,
+      ...(signal ? { signal } : {}),
+    });
+
+    if (Array.isArray(response)) {
+      const mapped = response.map(mapDbPlaceToUi).filter(Boolean);
+      return {
+        data: mapped,
+        meta: {
+          page: 1,
+          limit: mapped.length || limit,
+          total: mapped.length,
+          totalPages: mapped.length > 0 ? 1 : 0,
+          hasNextPage: false,
+          hasPrevPage: false,
+          origin: null,
+        },
+      };
     }
-    return [];
+
+    const rawItems = Array.isArray(response?.data) ? response.data : [];
+    const mapped = rawItems.map(mapDbPlaceToUi).filter(Boolean);
+    return {
+      data: mapped,
+      meta: response?.meta || {
+        page,
+        limit,
+        total: mapped.length,
+        totalPages: mapped.length > 0 ? 1 : 0,
+        hasNextPage: false,
+        hasPrevPage: false,
+        origin: null,
+      },
+    };
+  },
+
+  async getPlaces(options = {}) {
+    const result = await this.getPlacesCatalog({ limit: 50, ...options });
+    return result.data;
   },
 
   async getPlaceById(id) {

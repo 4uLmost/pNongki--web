@@ -24,7 +24,7 @@ export default function DetailPage({
   onToggleFavorite,
   onNavigate,
   onInviteClick,
-  currentCity = 'Dago, Bandung (Otomatis GPS)',
+  currentCity = 'Kampus ITB & Dago, Bandung',
 }) {
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
   const [isCarouselHovered, setIsCarouselHovered] = useState(false);

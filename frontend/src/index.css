@@ -45,6 +45,15 @@ body {
   color: #1a1c1b;
 }
 
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 @layer base {
   a[href],
   button:not(:disabled),
