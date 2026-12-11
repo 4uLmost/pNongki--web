@@ -17,26 +17,50 @@ export default function ExploreFilterSidebar({
   setMinRating,
   maxDistance,
   setMaxDistance,
+  onCollapse,
+  embedded = false,
 }) {
+  const wrapperClassName = embedded
+    ? 'w-full flex flex-col gap-5'
+    : 'w-full shrink-0 bg-surface-card border border-border-hairline rounded-2xl p-5 shadow-xs flex flex-col gap-5 transition-all';
+
   return (
-    <aside
-      ref={leftSidebarRef}
-      className="w-full lg:w-72 shrink-0 bg-surface-card border border-border-hairline rounded-2xl p-5 shadow-xs flex flex-col gap-5 transition-all"
-    >
-      <div className="flex items-center justify-between pb-3 border-b border-border-hairline">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-primary">tune</span>
-          <h3 className="font-extrabold text-sm text-on-surface">Filter Pencarian</h3>
+    <aside ref={leftSidebarRef} className={wrapperClassName}>
+      {!embedded && (
+        <div className="flex items-center justify-between pb-3 border-b border-border-hairline gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+              tune
+            </span>
+            <h3 className="font-extrabold text-sm text-on-surface truncate">Filter Pencarian</h3>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={resetFilters}
+              className="min-h-8 px-2 rounded-lg text-[11px] font-semibold text-charcoal-subtle hover:text-primary hover:bg-surface-container flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              type="button"
+            >
+              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                restart_alt
+              </span>
+              <span>Reset</span>
+            </button>
+            {onCollapse && (
+              <button
+                type="button"
+                onClick={onCollapse}
+                aria-label="Sembunyikan panel filter"
+                title="Sembunyikan Filter"
+                className="w-8 h-8 rounded-lg border border-border-hairline text-charcoal-subtle hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  chevron_left
+                </span>
+              </button>
+            )}
+          </div>
         </div>
-        <button
-          onClick={resetFilters}
-          className="text-[11px] font-semibold text-charcoal-subtle hover:text-primary flex items-center gap-1 transition-colors cursor-pointer"
-          type="button"
-        >
-          <span className="material-symbols-outlined text-[13px]">restart_alt</span>
-          Reset
-        </button>
-      </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <label className="text-xs font-extrabold uppercase tracking-wider text-[11px] text-charcoal-subtle">

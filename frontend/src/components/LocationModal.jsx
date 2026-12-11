@@ -5,27 +5,25 @@ import {
   buildLocationFromCoords,
   formatCoordinatesLabel,
 } from '../lib/location';
-import LocationMiniMap from './map/LocationMiniMap';
 
 function getGeolocationErrorMessage(error) {
   if (!error) {
-    return 'Gagal mendeteksi koordinat GPS perangkat. Pilih kawasan atau titik peta secara manual.';
+    return 'Gagal mendeteksi koordinat GPS perangkat. Pilih kawasan secara manual dari daftar di bawah.';
   }
   switch (error.code) {
     case 1:
       return 'Izin lokasi ditolak oleh browser. Aktifkan izin lokasi atau pilih area secara manual di bawah.';
     case 2:
-      return 'Sinyal posisi perangkat tidak tersedia saat ini. Gunakan daftar kawasan atau peta mini.';
+      return 'Sinyal posisi perangkat tidak tersedia saat ini. Gunakan daftar kawasan manual di bawah.';
     case 3:
       return 'Permintaan GPS melebihi batas waktu. Coba lagi atau pilih kawasan secara manual.';
     default:
-      return 'Geolokasi tidak tersedia pada perangkat ini. Pilih kawasan atau titik peta secara manual.';
+      return 'Geolokasi tidak tersedia pada perangkat ini. Pilih kawasan secara manual di bawah.';
   }
 }
 
 function getSourceBadgeLabel(source) {
   if (source === 'gps') return 'GPS Aktif';
-  if (source === 'map') return 'Titik Peta';
   if (source === 'area') return 'Kawasan Manual';
   return 'Default';
 }
@@ -39,14 +37,9 @@ export default function LocationModal({
   const dialogRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  const [activeTab, setActiveTab] = useState('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [isDetecting, setIsDetecting] = useState(false);
   const [gpsError, setGpsError] = useState('');
-  const [draftCoords, setDraftCoords] = useState({
-    latitude: userLocation?.latitude ?? DEFAULT_USER_LOCATION.latitude,
-    longitude: userLocation?.longitude ?? DEFAULT_USER_LOCATION.longitude,
-  });
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -113,7 +106,7 @@ export default function LocationModal({
 
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       setGpsError(
-        'Browser ini tidak mendukung API geolokasi. Pilih kawasan atau tentukan titik pada peta mini.',
+        'Browser ini tidak mendukung API geolokasi. Pilih kawasan secara manual dari daftar di bawah.',
       );
       return;
     }
@@ -155,32 +148,13 @@ export default function LocationModal({
     onClose();
   };
 
-  const handleConfirmMapPoint = () => {
-    const nextLocation = buildLocationFromCoords(
-      draftCoords.latitude,
-      draftCoords.longitude,
-      'map',
-    );
-    onSelectLocation?.(nextLocation);
-    onClose();
-  };
-
   const activeCoordsText = formatCoordinatesLabel(
     userLocation?.latitude,
     userLocation?.longitude,
   );
-  const draftCoordsText = formatCoordinatesLabel(
-    draftCoords.latitude,
-    draftCoords.longitude,
-  );
 
   const handleDialogClose = () => {
     setGpsError('');
-    setActiveTab('list');
-    setDraftCoords({
-      latitude: userLocation?.latitude ?? DEFAULT_USER_LOCATION.latitude,
-      longitude: userLocation?.longitude ?? DEFAULT_USER_LOCATION.longitude,
-    });
     onClose?.();
   };
 
@@ -271,155 +245,86 @@ export default function LocationModal({
           </div>
         )}
 
-        <div
-          role="tablist"
-          aria-label="Metode pilih lokasi manual"
-          className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-surface-container-low border border-border-hairline mb-3"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'list'}
-            onClick={() => setActiveTab('list')}
-            className={`min-h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'list'
-                ? 'bg-inverse-surface text-inverse-on-surface shadow-xs'
-                : 'text-charcoal-subtle hover:text-on-surface'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">
-              format_list_bulleted
+        <div className="flex flex-col flex-1 min-h-0">
+          <div className="relative mb-3">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 material-symbols-outlined text-[18px] text-charcoal-subtle">
+              search
             </span>
-            <span>Daftar Kawasan</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'map'}
-            onClick={() => setActiveTab('map')}
-            className={`min-h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'map'
-                ? 'bg-inverse-surface text-inverse-on-surface shadow-xs'
-                : 'text-charcoal-subtle hover:text-on-surface'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">map</span>
-            <span>Peta Mini</span>
-          </button>
-        </div>
-
-        {activeTab === 'list' ? (
-          <div className="flex flex-col flex-1 min-h-0">
-            <div className="relative mb-3">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 material-symbols-outlined text-[18px] text-charcoal-subtle">
-                search
-              </span>
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari area Bandung atau Malang..."
-                aria-label="Cari area kawasan"
-                className="w-full min-h-11 pl-10 pr-10 py-2.5 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-medium text-on-surface placeholder:text-charcoal-subtle focus:outline-none focus:border-primary focus:bg-surface-card transition-all"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Hapus pencarian kawasan"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-charcoal-subtle hover:text-on-surface cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">
-                    cancel
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar space-y-1.5 pr-1 max-h-[260px]">
-              {filteredLocations.length === 0 ? (
-                <div className="py-8 text-center text-xs text-charcoal-subtle">
-                  Area tidak ditemukan. Coba kata kunci lain atau pilih langsung lewat Peta Mini.
-                </div>
-              ) : (
-                filteredLocations.map((loc) => {
-                  const isSelected =
-                    Math.abs(
-                      Number(userLocation?.latitude) - loc.latitude,
-                    ) < 0.002 &&
-                    Math.abs(
-                      Number(userLocation?.longitude) - loc.longitude,
-                    ) < 0.002;
-                  return (
-                    <button
-                      key={loc.id}
-                      type="button"
-                      onClick={() => handleSelectPreset(loc)}
-                      className={`w-full min-h-11 p-2.5 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors border cursor-pointer ${
-                        isSelected
-                          ? 'bg-primary-container text-on-surface border-primary/30 font-bold'
-                          : 'bg-surface-container-low hover:bg-surface-container border-border-hairline text-on-surface'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`material-symbols-outlined text-[16px] shrink-0 ${
-                            isSelected ? 'text-primary' : 'text-charcoal-subtle'
-                          }`}
-                        >
-                          location_on
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate">{loc.label}</p>
-                          <p className="text-[11px] font-normal text-charcoal-subtle">
-                            {loc.region} ({loc.latitude.toFixed(3)},{' '}
-                            {loc.longitude.toFixed(3)})
-                          </p>
-                        </div>
-                      </div>
-                      {isSelected && (
-                        <span className="material-symbols-outlined text-[16px] text-primary shrink-0">
-                          check
-                        </span>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p className="text-xs text-charcoal-subtle">
-              Klik pada peta atau geser pin untuk menentukan titik acuan perhitungan jarak Explore.
-            </p>
-
-            {isOpen && (
-              <LocationMiniMap
-                latitude={draftCoords.latitude}
-                longitude={draftCoords.longitude}
-                onPick={setDraftCoords}
-              />
-            )}
-
-            <div className="flex items-center justify-between gap-3 bg-surface-container-low rounded-xl px-3.5 py-2.5 border border-border-hairline text-xs">
-              <div className="min-w-0">
-                <span className="text-charcoal-subtle">Titik terpilih: </span>
-                <span className="font-mono font-semibold text-on-surface">
-                  {draftCoordsText}
-                </span>
-              </div>
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari area Bandung atau Malang..."
+              aria-label="Cari area kawasan"
+              className="w-full min-h-11 pl-10 pr-10 py-2.5 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-medium text-on-surface placeholder:text-charcoal-subtle focus:outline-none focus:border-primary focus:bg-surface-card transition-all"
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={handleConfirmMapPoint}
-                className="min-h-10 px-4 py-2 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                onClick={() => setSearchQuery('')}
+                aria-label="Hapus pencarian kawasan"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-charcoal-subtle hover:text-on-surface cursor-pointer"
               >
-                Gunakan Titik Ini
+                <span className="material-symbols-outlined text-[16px]">
+                  cancel
+                </span>
               </button>
-            </div>
+            )}
           </div>
-        )}
+
+          <div className="flex-1 overflow-y-auto custom-scrollbar space-y-1.5 pr-1 max-h-[320px]">
+            {filteredLocations.length === 0 ? (
+              <div className="py-8 text-center text-xs text-charcoal-subtle">
+                Area tidak ditemukan. Coba kata kunci kawasan lain.
+              </div>
+            ) : (
+              filteredLocations.map((loc) => {
+                const isSelected =
+                  Math.abs(
+                    Number(userLocation?.latitude) - loc.latitude,
+                  ) < 0.002 &&
+                  Math.abs(
+                    Number(userLocation?.longitude) - loc.longitude,
+                  ) < 0.002;
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => handleSelectPreset(loc)}
+                    className={`w-full min-h-11 p-2.5 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors border cursor-pointer ${
+                      isSelected
+                        ? 'bg-primary-container text-on-surface border-primary/30 font-bold'
+                        : 'bg-surface-container-low hover:bg-surface-container border-border-hairline text-on-surface'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`material-symbols-outlined text-[16px] shrink-0 ${
+                          isSelected ? 'text-primary' : 'text-charcoal-subtle'
+                        }`}
+                      >
+                        location_on
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate">{loc.label}</p>
+                        <p className="text-[11px] font-normal text-charcoal-subtle">
+                          {loc.region} ({loc.latitude.toFixed(3)},{' '}
+                          {loc.longitude.toFixed(3)})
+                        </p>
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <span className="material-symbols-outlined text-[16px] text-primary shrink-0">
+                        check
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
       </div>
     </dialog>
   );

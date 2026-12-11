@@ -189,21 +189,41 @@ dialog::backdrop {
   outline-offset: 2px;
 }
 
-.pnongki-toolbar-btn {
-  min-block-size: 38px;
-  min-inline-size: 40px;
+.explore-catalog-container {
+  container: explore-catalog / inline-size;
 }
 
-@media (pointer: coarse) {
-  .pnongki-toolbar-btn {
-    min-block-size: 44px;
-    min-inline-size: 44px;
+.explore-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@container explore-catalog (inline-size >= 600px) {
+  .explore-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (forced-colors: active) {
-  .pnongki-toolbar-btn[aria-pressed='true'] {
-    border-color: Highlight;
-    color: HighlightText;
+@container explore-catalog (inline-size >= 960px) {
+  .explore-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+dialog.pnongki-side-drawer {
+  inset: 0;
+  width: 100%;
+  height: 100svh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+dialog.pnongki-side-drawer::backdrop {
+  background: rgba(26, 28, 27, 0.52);
 }
