@@ -211,19 +211,59 @@ dialog::backdrop {
   }
 }
 
-dialog.pnongki-side-drawer {
+dialog.pnongki-fullscreen-dialog {
   inset: 0;
   width: 100%;
-  height: 100svh;
+  height: 100dvh;
   max-width: none;
   max-height: none;
   margin: 0;
   padding: 0;
   border: 0;
-  background: transparent;
+  background: #ffffff;
   overflow: hidden;
 }
 
-dialog.pnongki-side-drawer::backdrop {
-  background: rgba(26, 28, 27, 0.52);
+dialog.pnongki-popup-dialog {
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  overflow: visible;
+}
+
+dialog.pnongki-popup-dialog::backdrop {
+  background: rgba(26, 28, 27, 0.48);
+}
+
+.pnongki-accordion summary {
+  list-style: none;
+}
+
+.pnongki-accordion summary::-webkit-details-marker {
+  display: none;
+}
+
+.pnongki-accordion[open] .pnongki-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pnongki-accordion-chevron {
+    transition: transform 0.2s ease;
+  }
+
+  .pnongki-accordion::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    transition: block-size 0.22s ease, content-visibility 0.22s ease;
+    transition-behavior: allow-discrete;
+  }
+
+  .pnongki-accordion:not([open])::details-content {
+    block-size: 0;
+  }
 }

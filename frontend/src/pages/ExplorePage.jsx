@@ -12,12 +12,15 @@ import ExploreSearchBar from '../components/explore/ExploreSearchBar';
 import ExploreFilterSidebar from '../components/explore/ExploreFilterSidebar';
 import ExplorePlaceCard from '../components/explore/ExplorePlaceCard';
 import ExplorePagination from '../components/explore/ExplorePagination';
-import ExploreSideDrawer from '../components/explore/ExploreSideDrawer';
+import ExploreSearchModal from '../components/explore/ExploreSearchModal';
+import ExploreAiModal from '../components/explore/ExploreAiModal';
+import ExploreMobileMapModal from '../components/explore/ExploreMobileMapModal';
 import InteractiveSpotsMap from '../components/map/InteractiveSpotsMap';
 
 export { isPlaceNew, isPlaceTrending, isPlacePartner };
 
 const ITEMS_PER_PAGE = 6;
+const VALID_SORT_OPTIONS = ['default', 'distance', 'rating', 'newest', 'popular'];
 
 export default function ExplorePage({
   places = [],
@@ -87,6 +90,13 @@ export default function ExplorePage({
     return 25;
   });
 
+  const [sortBy, setSortBy] = useState(() => {
+    if (!hasExplicitPropFilter && savedState && VALID_SORT_OPTIONS.includes(savedState.sortBy)) {
+      return savedState.sortBy;
+    }
+    return 'default';
+  });
+
   const [currentPageNum, setCurrentPageNum] = useState(() => {
     if (!hasExplicitPropFilter && savedState && typeof savedState.currentPageNum === 'number' && savedState.currentPageNum > 0) {
       return savedState.currentPageNum;
@@ -118,12 +128,26 @@ export default function ExplorePage({
     if (savedState && typeof savedState.isMapOpen === 'boolean') return savedState.isMapOpen;
     return typeof window !== 'undefined' ? window.innerWidth >= 1280 : true;
   });
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+  const [mobileFilterDraft, setMobileFilterDraft] = useState(null);
   const [isMobileMapOpen, setIsMobileMapOpen] = useState(false);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [mapPlaces, setMapPlaces] = useState([]);
   const [isMapLoading, setIsMapLoading] = useState(false);
   const [hoveredPlaceId, setHoveredPlaceId] = useState(null);
+  const mobileFilterDialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = mobileFilterDialogRef.current;
+    if (!dialog) return;
+    if (isMobileFilterOpen) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [isMobileFilterOpen]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -218,6 +242,9 @@ export default function ExplorePage({
     debouncedSearchQuery.trim().length >= 2 ? debouncedSearchQuery.trim() : '';
 
   const sortMode = useMemo(() => {
+    if (sortBy && sortBy !== 'default') {
+      return sortBy;
+    }
     if (selectedCategory === 'baru-ditambahkan' || selectedCategory === 'baru') {
       return 'newest';
     }
@@ -225,7 +252,7 @@ export default function ExplorePage({
       return 'popular';
     }
     return 'distance';
-  }, [selectedCategory]);
+  }, [sortBy, selectedCategory]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -375,6 +402,7 @@ export default function ExplorePage({
         selectedFacilities,
         minRating,
         maxDistance,
+        sortBy,
         ...(isDesktop ? { isFilterOpen, isMapOpen } : {}),
       };
       const existing = getSavedExploreState();
@@ -392,6 +420,7 @@ export default function ExplorePage({
     selectedFacilities,
     minRating,
     maxDistance,
+    sortBy,
     isDesktop,
     isFilterOpen,
     isMapOpen,
@@ -453,6 +482,7 @@ export default function ExplorePage({
           selectedFacilities,
           minRating,
           maxDistance,
+          sortBy,
           ...(isDesktop ? { isFilterOpen, isMapOpen } : {}),
           scrollY: currentScroll,
         }),
@@ -522,7 +552,8 @@ export default function ExplorePage({
       open24HoursOnly ||
       selectedFacilities.length > 0 ||
       minRating !== 'all' ||
-      maxDistance < 25
+      maxDistance < 25 ||
+      sortBy !== 'default'
     );
   }, [
     searchQuery,
@@ -532,6 +563,7 @@ export default function ExplorePage({
     selectedFacilities,
     minRating,
     maxDistance,
+    sortBy,
   ]);
 
   const performReset = () => {
@@ -543,6 +575,7 @@ export default function ExplorePage({
     setSelectedFacilities([]);
     setMinRating('all');
     setMaxDistance(25);
+    setSortBy('default');
     setCurrentPageNum(1);
     setIsResetConfirmOpen(false);
     try {
@@ -558,6 +591,45 @@ export default function ExplorePage({
     }
   };
 
+  const openMobileFilter = () => {
+    setMobileFilterDraft({
+      selectedCategory,
+      openNowOnly,
+      open24HoursOnly,
+      selectedFacilities: [...selectedFacilities],
+      minRating,
+      maxDistance,
+      sortBy,
+    });
+    setIsMobileFilterOpen(true);
+  };
+
+  const applyMobileFilterDraft = () => {
+    if (mobileFilterDraft) {
+      setSelectedCategory(mobileFilterDraft.selectedCategory);
+      setOpenNowOnly(mobileFilterDraft.openNowOnly);
+      setOpen24HoursOnly(mobileFilterDraft.open24HoursOnly);
+      setSelectedFacilities(mobileFilterDraft.selectedFacilities);
+      setMinRating(mobileFilterDraft.minRating);
+      setMaxDistance(mobileFilterDraft.maxDistance);
+      setSortBy(mobileFilterDraft.sortBy);
+      setCurrentPageNum(1);
+    }
+    setIsMobileFilterOpen(false);
+  };
+
+  const resetMobileFilterDraft = () => {
+    setMobileFilterDraft({
+      selectedCategory: 'all',
+      openNowOnly: false,
+      open24HoursOnly: false,
+      selectedFacilities: [],
+      minRating: 'all',
+      maxDistance: 25,
+      sortBy: 'default',
+    });
+  };
+
   const totalItems = catalogMeta.total;
   const totalPages = Math.max(1, catalogMeta.totalPages || 1);
   const safeCurrentPage = Math.min(Math.max(1, catalogMeta.page || currentPageNum), totalPages);
@@ -571,6 +643,7 @@ export default function ExplorePage({
     if (open24HoursOnly) count += 1;
     if (minRating !== 'all') count += 1;
     if (maxDistance < 25) count += 1;
+    if (sortBy !== 'default' && sortBy !== 'distance') count += 1;
     return count;
   }, [
     selectedFacilities.length,
@@ -579,6 +652,7 @@ export default function ExplorePage({
     open24HoursOnly,
     minRating,
     maxDistance,
+    sortBy,
   ]);
 
   const activePageIds = useMemo(() => {
@@ -599,9 +673,13 @@ export default function ExplorePage({
     <div className="w-full flex-1 flex flex-col bg-surface antialiased selection:bg-primary-container selection:text-on-primary-fixed">
       <ExploreSearchBar
         searchQuery={searchQuery}
-        setSearchQuery={handleSearchQueryChange}
-        currentCity={currentCity || userLocation.label}
-        onOpenLocationModal={onOpenLocationModal}
+        onClearSearch={() => handleSearchQueryChange('')}
+        onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenAi={() => setIsAiOpen(true)}
+        onOpenMobileFilter={openMobileFilter}
+        onOpenMobileMap={() => setIsMobileMapOpen(true)}
+        activeFilterCount={activeFilterCount}
+        totalItems={totalItems}
       />
 
       {isDesktop && !isFilterOpen && (
@@ -650,7 +728,7 @@ export default function ExplorePage({
         </button>
       )}
 
-      <section className="w-full flex-1 max-w-[1600px] mx-auto px-10 sm:px-12 lg:px-14 pt-4 md:pt-5 pb-8 min-h-[calc(100dvh-140px)]">
+      <section className="w-full flex-1 max-w-[1600px] mx-auto px-4 md:px-8 lg:px-14 pt-4 md:pt-5 pb-8 min-h-[calc(100dvh-140px)]">
         <div className="w-full flex items-start gap-5 relative">
           {isDesktop && isFilterOpen && (
             <div
@@ -674,6 +752,13 @@ export default function ExplorePage({
                   setMinRating={handleMinRatingChange}
                   maxDistance={maxDistance}
                   setMaxDistance={handleMaxDistanceChange}
+                  sortBy={sortMode}
+                  setSortBy={(nextSort) => {
+                    setSortBy(nextSort);
+                    setCurrentPageNum(1);
+                  }}
+                  userLocation={userLocation}
+                  onOpenLocationModal={onOpenLocationModal}
                   onCollapse={() => setIsFilterOpen(false)}
                 />
               </div>
@@ -871,148 +956,138 @@ export default function ExplorePage({
         </div>
       </section>
 
+      <ExploreSearchModal
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        initialQuery={searchQuery}
+        isDesktop={isDesktop}
+        userLocation={userLocation}
+        suggestedPlaces={places.length > 0 ? places : paginatedPlaces}
+        onSubmitQuery={(nextQuery) => {
+          setSearchQuery(nextQuery);
+          setDebouncedSearchQuery(nextQuery);
+          setCurrentPageNum(1);
+        }}
+        onSelectPlace={handleSelectPlaceWithState}
+      />
+
+      <ExploreAiModal
+        isOpen={isAiOpen}
+        onClose={() => setIsAiOpen(false)}
+        isDesktop={isDesktop}
+      />
+
       {!isDesktop && (
         <>
-          {!isMobileFilterOpen && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileMapOpen(false);
-                setIsMobileFilterOpen(true);
-              }}
-              aria-expanded={isMobileFilterOpen}
-              aria-controls="explore-filter-drawer"
-              aria-label="Buka panel filter"
-              className="fixed left-0 top-[52%] -translate-y-1/2 z-30 w-9 min-h-[60px] py-2.5 rounded-r-xl bg-inverse-surface text-inverse-on-surface border border-l-0 border-white/10 shadow-md flex flex-col items-center justify-center gap-1 hover:bg-black active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="material-symbols-outlined text-[17px] text-primary-container" aria-hidden="true">
-                tune
-              </span>
-              {activeFilterCount > 0 && (
-                <span className="min-w-[16px] px-1 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[9px] font-extrabold leading-none text-center">
-                  {activeFilterCount}
-                </span>
-              )}
-              <span className="material-symbols-outlined text-[13px] text-inverse-on-surface/80" aria-hidden="true">
-                chevron_right
-              </span>
-            </button>
-          )}
-
-          {!isMobileMapOpen && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileFilterOpen(false);
-                setIsMobileMapOpen(true);
-              }}
-              aria-expanded={isMobileMapOpen}
-              aria-controls="explore-map-drawer"
-              aria-label="Buka peta interaktif"
-              className="fixed right-0 top-[52%] -translate-y-1/2 z-30 w-9 min-h-[60px] py-2.5 rounded-l-xl bg-inverse-surface text-inverse-on-surface border border-r-0 border-white/10 shadow-md flex flex-col items-center justify-center gap-1 hover:bg-black active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="material-symbols-outlined text-[17px] text-primary-container" aria-hidden="true">
-                map
-              </span>
-              <span className="min-w-[16px] px-1 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[9px] font-extrabold leading-none text-center">
-                {totalItems}
-              </span>
-              <span className="material-symbols-outlined text-[13px] text-inverse-on-surface/80" aria-hidden="true">
-                chevron_left
-              </span>
-            </button>
-          )}
-
-          <ExploreSideDrawer
-            id="explore-filter-drawer"
-            side="left"
-            isOpen={isMobileFilterOpen}
+          <dialog
+            ref={mobileFilterDialogRef}
+            id="explore-mobile-filter-dialog"
+            aria-labelledby="explore-mobile-filter-title"
+            closedby="any"
             onClose={() => setIsMobileFilterOpen(false)}
-            title="Filter Pencarian"
-            subtitle={
-              activeFilterCount > 0 ? `${activeFilterCount} filter aktif` : 'Semua spot'
-            }
-            headerAction={
-              <button
-                type="button"
-                onClick={handleRequestReset}
-                className="min-h-9 px-2.5 rounded-lg text-xs font-semibold text-charcoal-subtle hover:text-primary hover:bg-surface-container inline-flex items-center gap-1 transition-colors"
-              >
-                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                  restart_alt
-                </span>
-                <span>Reset</span>
-              </button>
-            }
+            className="pnongki-fullscreen-dialog"
           >
-            <ExploreFilterSidebar
-              embedded={true}
-              resetFilters={handleRequestReset}
-              spotCategories={spotCategories}
-              specialCategories={specialCategories}
-              selectedCategory={selectedCategory}
-              setSelectedCategory={handleCategoryChange}
-              openNowOnly={openNowOnly}
-              setOpenNowOnly={handleOpenNowChange}
-              open24HoursOnly={open24HoursOnly}
-              setOpen24HoursOnly={handleOpen24HoursChange}
-              selectedFacilities={selectedFacilities}
-              toggleFacility={toggleFacility}
-              minRating={minRating}
-              setMinRating={handleMinRatingChange}
-              maxDistance={maxDistance}
-              setMaxDistance={handleMaxDistanceChange}
-            />
-          </ExploreSideDrawer>
+            {isMobileFilterOpen && mobileFilterDraft && (
+              <div className="w-full h-[100dvh] flex flex-col bg-surface-card text-on-surface overflow-hidden">
+                <div className="px-4 py-3.5 border-b border-border-hairline flex items-center justify-between gap-3 shrink-0">
+                  <h2 id="explore-mobile-filter-title" className="text-lg font-extrabold text-on-surface">
+                    Filters
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => mobileFilterDialogRef.current?.close()}
+                    aria-label="Tutup filter"
+                    className="min-w-11 min-h-11 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                </div>
 
-          <ExploreSideDrawer
-            id="explore-map-drawer"
-            side="right"
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar px-4 py-2">
+                  <ExploreFilterSidebar
+                    embedded={true}
+                    resetFilters={resetMobileFilterDraft}
+                    spotCategories={spotCategories}
+                    specialCategories={specialCategories}
+                    selectedCategory={mobileFilterDraft.selectedCategory}
+                    setSelectedCategory={(cat) =>
+                      setMobileFilterDraft((prev) => ({ ...prev, selectedCategory: cat }))
+                    }
+                    openNowOnly={mobileFilterDraft.openNowOnly}
+                    setOpenNowOnly={(val) =>
+                      setMobileFilterDraft((prev) => ({ ...prev, openNowOnly: val }))
+                    }
+                    open24HoursOnly={mobileFilterDraft.open24HoursOnly}
+                    setOpen24HoursOnly={(val) =>
+                      setMobileFilterDraft((prev) => ({ ...prev, open24HoursOnly: val }))
+                    }
+                    selectedFacilities={mobileFilterDraft.selectedFacilities}
+                    toggleFacility={(fac) =>
+                      setMobileFilterDraft((prev) => ({
+                        ...prev,
+                        selectedFacilities: prev.selectedFacilities.includes(fac)
+                          ? prev.selectedFacilities.filter((f) => f !== fac)
+                          : [...prev.selectedFacilities, fac],
+                      }))
+                    }
+                    minRating={mobileFilterDraft.minRating}
+                    setMinRating={(val) =>
+                      setMobileFilterDraft((prev) => ({ ...prev, minRating: val }))
+                    }
+                    maxDistance={mobileFilterDraft.maxDistance}
+                    setMaxDistance={(val) =>
+                      setMobileFilterDraft((prev) => ({ ...prev, maxDistance: val }))
+                    }
+                    sortBy={
+                      mobileFilterDraft.sortBy === 'default' ? 'distance' : mobileFilterDraft.sortBy
+                    }
+                    setSortBy={(val) =>
+                      setMobileFilterDraft((prev) => ({ ...prev, sortBy: val }))
+                    }
+                    userLocation={userLocation}
+                    onOpenLocationModal={onOpenLocationModal}
+                  />
+                </div>
+
+                <div className="px-4 py-3.5 border-t border-border-hairline bg-surface-card flex items-center justify-between gap-3 shrink-0 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
+                  <button
+                    type="button"
+                    onClick={resetMobileFilterDraft}
+                    className="min-h-11 px-3 rounded-xl text-sm font-bold text-on-surface underline underline-offset-4 hover:bg-surface-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={applyMobileFilterDraft}
+                    className="min-h-11 px-7 rounded-full bg-inverse-surface hover:bg-black text-inverse-on-surface text-sm font-extrabold shadow-xs active:scale-98 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Terapkan
+                  </button>
+                </div>
+              </div>
+            )}
+          </dialog>
+
+          <ExploreMobileMapModal
             isOpen={isMobileMapOpen}
             onClose={() => setIsMobileMapOpen(false)}
-            title="Peta Interaktif"
-            subtitle={`${totalItems} spot sesuai filter`}
-            bodyClassName="p-3 flex flex-col"
-          >
-            <div className="flex-1 min-h-0">
-              {isMobileMapOpen && (
-                loadError ? (
-                  <div className="w-full h-full bg-surface rounded-2xl border border-dashed border-error/40 p-6 text-center flex flex-col items-center justify-center">
-                    <span className="material-symbols-outlined text-[28px] text-error mb-2" aria-hidden="true">
-                      wifi_off
-                    </span>
-                    <p className="font-bold text-sm text-on-surface">Peta tidak dapat dimuat</p>
-                    <p className="text-xs text-charcoal-subtle mt-1">{loadError}</p>
-                    <button
-                      type="button"
-                      onClick={handleRetry}
-                      className="mt-3 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold"
-                    >
-                      Coba Lagi
-                    </button>
-                  </div>
-                ) : (
-                  <InteractiveSpotsMap
-                    places={effectiveMapPlaces}
-                    activePageIds={null}
-                    hoveredPlaceId={null}
-                    userLocation={userLocation}
-                    radiusKm={maxDistance < 25 ? maxDistance : null}
-                    viewMode="map"
-                    isLoading={isMapLoading}
-                    onSelectPlace={(place) => {
-                      setIsMobileMapOpen(false);
-                      handleSelectPlaceWithState(place);
-                    }}
-                    onResetFilters={() => {
-                      setIsMobileMapOpen(false);
-                      handleRequestReset();
-                    }}
-                  />
-                )
-              )}
-            </div>
-          </ExploreSideDrawer>
+            onOpenFilter={openMobileFilter}
+            places={effectiveMapPlaces}
+            totalItems={totalItems}
+            favorites={favorites}
+            onToggleFavorite={onToggleFavorite}
+            onSelectPlace={handleSelectPlaceWithState}
+            userLocation={userLocation}
+            radiusKm={maxDistance < 25 ? maxDistance : null}
+            activeFilterCount={activeFilterCount}
+            isLoading={isMapLoading || isLoading}
+            loadError={loadError}
+            onRetry={handleRetry}
+            onResetFilters={handleRequestReset}
+          />
         </>
       )}
 

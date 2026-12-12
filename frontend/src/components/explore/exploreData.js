@@ -32,6 +32,14 @@ export const isPlacePartner = (place) => {
 };
 
 export const EXPLORE_STATE_KEY = 'pnongki_explore_state';
+export const RECENT_PLACES_KEY = 'pnongki_recent_places_v1';
+
+export const SORT_OPTIONS = [
+  { id: 'distance', label: 'Terdekat' },
+  { id: 'rating', label: 'Rating Tertinggi' },
+  { id: 'newest', label: 'Terbaru' },
+  { id: 'popular', label: 'Terpopuler' },
+];
 
 export const getSavedExploreState = () => {
   try {
@@ -40,5 +48,49 @@ export const getSavedExploreState = () => {
   } catch {
     return null;
   }
+};
+
+export const getRecentPlaces = () => {
+  try {
+    const raw = localStorage.getItem(RECENT_PLACES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => item && item.id) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const recordRecentPlace = (place) => {
+  if (!place || !place.id) return [];
+  try {
+    const compact = {
+      id: String(place.id),
+      name: place.name || 'Spot Nongki',
+      category: place.category || 'NONGKRONG & CHILL',
+      city: place.city || 'Bandung',
+      address: place.address || '',
+      cover_image_url: place.cover_image_url || place.imageUrl || '',
+      imageUrl: place.imageUrl || place.cover_image_url || '',
+      rating: Number(place.rating) || 0,
+      distanceKm:
+        typeof place.distanceKm === 'number' && Number.isFinite(place.distanceKm)
+          ? place.distanceKm
+          : null,
+      price: place.price || place.priceRange || '',
+      is_partner: Boolean(place.is_partner || place.isPartner),
+    };
+    const existing = getRecentPlaces().filter((item) => String(item.id) !== compact.id);
+    const next = [compact, ...existing].slice(0, 6);
+    localStorage.setItem(RECENT_PLACES_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return [];
+  }
+};
+
+export const clearRecentPlaces = () => {
+  try {
+    localStorage.removeItem(RECENT_PLACES_KEY);
+  } catch {}
 };
 

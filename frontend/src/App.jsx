@@ -23,6 +23,7 @@ import { useAuth } from './context/useAuth';
 import { LocationProvider } from './context/LocationProvider';
 import { useLocation } from './context/useLocation';
 import { api } from './lib/api';
+import { recordRecentPlace } from './components/explore/exploreData';
 
 const VALID_PAGES = ['beranda', 'explore', 'detail', 'tambah-tempat', 'feeds', 'profile', 'admin', 'login', 'register', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
 
@@ -448,6 +449,7 @@ function AppContent() {
 
   // Handle direct place selection to open DetailPage
   const handleSelectPlace = (place) => {
+    recordRecentPlace(place);
     setSelectedPlace(place);
     if (place?.id) {
       try {

@@ -1,94 +1,108 @@
 import React from 'react';
 
 export default function ExploreSearchBar({
-  searchQuery,
-  setSearchQuery,
-  currentCity,
-  onOpenLocationModal,
+  searchQuery = '',
+  onClearSearch,
+  onOpenSearch,
+  onOpenAi,
+  onOpenMobileFilter,
+  onOpenMobileMap,
+  activeFilterCount = 0,
+  totalItems = 0,
 }) {
-  const isTooShort = searchQuery && searchQuery.trim().length === 1;
-  const hasInvalidChars = Boolean(searchQuery && /[<>{}\\]/.test(searchQuery));
+  const hasQuery = Boolean(searchQuery && searchQuery.trim());
 
   return (
     <div className="sticky top-16 lg:top-20 z-30 w-full border-b border-border-hairline bg-surface-card/95 backdrop-blur-md shadow-xs">
-      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex-1 flex items-center min-w-0">
-            <div
-              className={`w-full relative flex items-center bg-surface rounded-xl border transition-all shadow-xs ${
-                hasInvalidChars
-                  ? 'border-error ring-1 ring-error'
-                  : 'border-border-hairline focus-within:border-primary focus-within:ring-1 focus-within:ring-primary'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[20px] text-primary ml-3.5 shrink-0 pointer-events-none">
-                search
-              </span>
-              <input
-                className="w-full h-10 pl-3 pr-2 rounded-xl bg-transparent border-0 outline-none text-on-surface placeholder:text-charcoal-subtle text-xs sm:text-sm font-medium min-w-0"
-                placeholder="Cari kafe nugas, spot nongkrong, fasilitas publik, atau nama tempat..."
-                type="text"
-                maxLength={60}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-
-              {/* Status / Validasi Pill & Tombol Clear (Responsif di dalam input) */}
-              <div className="flex items-center gap-1.5 pr-3 shrink-0">
-                {hasInvalidChars ? (
-                  <span className="px-2 py-0.5 rounded-lg bg-error/10 text-error text-[11px] font-semibold flex items-center gap-1 shrink-0 animate-in fade-in">
-                    <span className="material-symbols-outlined text-[13px]">error</span>
-                    <span className="hidden xs:inline">Karakter tidak valid</span>
-                  </span>
-                ) : isTooShort ? (
-                  <span className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-600 text-[11px] font-medium flex items-center gap-1 shrink-0 animate-in fade-in">
-                    <span className="material-symbols-outlined text-[13px]">info</span>
-                    <span>Min. 2 karakter</span>
-                  </span>
-                ) : null}
-
-                {searchQuery.length > 40 && (
-                  <span className="text-[10px] text-charcoal-subtle font-mono hidden sm:inline">
-                    {searchQuery.length}/60
-                  </span>
-                )}
-
-                {searchQuery && (
-                  <button
-                    aria-label="Hapus pencarian"
-                    className="text-charcoal-subtle hover:text-on-surface transition-colors flex items-center cursor-pointer p-0.5"
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                  >
-                    <span className="material-symbols-outlined text-[16px]">cancel</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between sm:justify-start gap-2.5 shrink-0 bg-surface rounded-xl border border-border-hairline px-3 py-2 shadow-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="material-symbols-outlined text-[18px] text-primary shrink-0">
-                near_me
-              </span>
-              <span className="text-xs font-bold text-on-surface truncate max-w-[150px] sm:max-w-xs">
-                {currentCity}
-              </span>
-            </div>
+      <div className="max-w-[1600px] mx-auto px-4 md:px-8 lg:px-14 py-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex-1 min-w-0 flex items-center bg-surface rounded-2xl border border-border-hairline hover:border-outline-variant focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-colors shadow-xs">
             <button
               type="button"
-              onClick={onOpenLocationModal}
-              className="text-xs font-semibold text-primary hover:text-primary-hover transition-colors shrink-0 flex items-center gap-0.5 cursor-pointer ml-1"
-              title="Ubah Lokasi"
+              onClick={onOpenSearch}
+              aria-label={hasQuery ? `Ubah pencarian: ${searchQuery}` : 'Cari tempat nongkrong atau nugas'}
+              className="flex-1 min-w-0 min-h-11 px-3.5 py-2 flex items-center gap-2.5 text-left rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
             >
-              <span>Ubah</span>
-              <span className="material-symbols-outlined text-[14px]">expand_more</span>
+              <span
+                className="material-symbols-outlined text-[20px] text-primary shrink-0"
+                aria-hidden="true"
+              >
+                search
+              </span>
+              <span
+                className={`text-xs sm:text-sm truncate ${
+                  hasQuery ? 'font-bold text-on-surface' : 'font-medium text-charcoal-subtle'
+                }`}
+              >
+                {hasQuery
+                  ? searchQuery
+                  : 'Cari kafe nugas, spot nongkrong, atau fasilitas publik...'}
+              </span>
             </button>
+
+            {hasQuery && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                aria-label="Hapus kata kunci pencarian"
+                className="min-w-10 min-h-10 mr-1 rounded-xl flex items-center justify-center text-charcoal-subtle hover:text-on-surface hover:bg-surface-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shrink-0"
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenAi}
+            aria-label="Tanya AI"
+            title="Tanya AI"
+            className="shrink-0 min-w-11 min-h-11 px-3 sm:px-4 rounded-2xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-xs active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span
+              className="material-symbols-outlined text-[19px] text-primary-container"
+              aria-hidden="true"
+            >
+              assistant
+            </span>
+            <span className="hidden sm:inline">Tanya AI</span>
+          </button>
+        </div>
+
+        <div className="flex lg:hidden items-center justify-between gap-2.5 pt-2.5">
+          <button
+            type="button"
+            onClick={onOpenMobileFilter}
+            className="min-h-11 px-4 rounded-full border border-on-surface/25 bg-surface-card hover:bg-surface-container text-on-surface text-xs font-extrabold inline-flex items-center gap-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              tune
+            </span>
+            <span>
+              Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenMobileMap}
+            className="min-h-11 px-4 rounded-full bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-extrabold inline-flex items-center gap-2 shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span
+              className="material-symbols-outlined text-[17px] text-primary-container"
+              aria-hidden="true"
+            >
+              map
+            </span>
+            <span>Peta</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[10px] font-extrabold leading-none">
+              {totalItems}
+            </span>
+          </button>
         </div>
       </div>
     </div>
   );
 }
-

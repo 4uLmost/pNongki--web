@@ -663,20 +663,21 @@ export default function Navbar({
               className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
             >
               <span
-                className={`px-3 py-0.5 rounded-full flex items-center justify-center transition-colors ${
-                  item.active
-                    ? 'bg-primary-container text-on-primary-fixed'
-                    : 'text-charcoal-subtle'
+                className={`px-3 py-0.5 flex items-center justify-center transition-colors ${
+                  item.active ? 'text-primary' : 'text-charcoal-subtle'
                 }`}
               >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                <span
+                  className={`material-symbols-outlined text-[22px] ${item.active ? 'fill-1' : ''}`}
+                  aria-hidden="true"
+                >
                   {item.icon}
                 </span>
               </span>
               <span
                 className={
                   item.active
-                    ? 'font-extrabold text-on-surface'
+                    ? 'font-extrabold text-primary'
                     : 'font-semibold text-charcoal-subtle'
                 }
               >
