@@ -1,4 +1,10 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import {
+  DEFAULT_USER_LOCATION,
+  PRESET_LOCATIONS,
+  buildLocationFromCoords,
+  formatCoordinatesLabel,
+} from '../../lib/location';
 import { SORT_OPTIONS } from './exploreData';
 
 const FACILITY_ITEMS = [
@@ -14,6 +20,30 @@ const RATING_ITEMS = [
   { key: '4.0', label: '4.0+', star: true },
   { key: '4.5', label: '4.5+', star: true },
 ];
+
+function getGeolocationErrorMessage(error) {
+  if (!error) {
+    return 'Gagal membaca GPS perangkat. Pilih kawasan dari daftar di bawah.';
+  }
+  switch (error.code) {
+    case 1:
+      return 'Izin lokasi ditolak browser. Aktifkan izin lokasi atau pilih kawasan manual.';
+    case 2:
+      return 'Sinyal GPS tidak tersedia saat ini. Pilih kawasan manual di bawah.';
+    case 3:
+      return 'Permintaan GPS melebihi batas waktu. Coba lagi atau pilih kawasan manual.';
+    default:
+      return 'Geolokasi tidak didukung pada perangkat ini.';
+  }
+}
+
+function isSameCoords(locA, locB) {
+  if (!locA || !locB) return false;
+  return (
+    Math.abs(Number(locA.latitude) - Number(locB.latitude)) < 0.002 &&
+    Math.abs(Number(locA.longitude) - Number(locB.longitude)) < 0.002
+  );
+}
 
 function FilterAccordionGroup({ title, badgeText = '', defaultOpen = true, children }) {
   return (
@@ -68,47 +98,282 @@ export default function ExploreFilterSidebar({
   setMaxDistance,
   sortBy = 'distance',
   setSortBy,
-  userLocation,
-  onOpenLocationModal,
+  userLocation = DEFAULT_USER_LOCATION,
+  onSelectLocation,
   onCollapse,
   embedded = false,
 }) {
-  const activeLocationLabel = userLocation?.label || 'Kampus ITB & Dago, Bandung';
+  const [isLocationListExpanded, setIsLocationListExpanded] = useState(false);
+  const [locationSearch, setLocationSearch] = useState('');
+  const [isDetectingGps, setIsDetectingGps] = useState(false);
+  const [gpsError, setGpsError] = useState('');
 
-  const content = (
+  const isGpsSelected = userLocation?.source === 'gps';
+
+  const quickLocationPresets = useMemo(() => {
+    const base = PRESET_LOCATIONS.slice(0, 6);
+    if (isGpsSelected) return base;
+    const selectedPreset = PRESET_LOCATIONS.find((preset) =>
+      isSameCoords(userLocation, preset),
+    );
+    if (selectedPreset && !base.some((item) => item.id === selectedPreset.id)) {
+      return [selectedPreset, ...base.slice(0, 5)];
+    }
+    return base;
+  }, [userLocation, isGpsSelected]);
+
+  const filteredPresetLocations = useMemo(() => {
+    const q = locationSearch.trim().toLowerCase();
+    if (!q) return PRESET_LOCATIONS;
+    return PRESET_LOCATIONS.filter(
+      (loc) =>
+        loc.label.toLowerCase().includes(q) || loc.region.toLowerCase().includes(q),
+    );
+  }, [locationSearch]);
+
+  const handleSelectMyLocation = () => {
+    setGpsError('');
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setGpsError('Browser ini tidak mendukung deteksi GPS perangkat.');
+      return;
+    }
+
+    setIsDetectingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const nextLocation = buildLocationFromCoords(
+          position.coords.latitude,
+          position.coords.longitude,
+          'gps',
+          position.coords.accuracy,
+        );
+        setIsDetectingGps(false);
+        onSelectLocation?.(nextLocation);
+      },
+      (error) => {
+        setIsDetectingGps(false);
+        setGpsError(getGeolocationErrorMessage(error));
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000,
+      },
+    );
+  };
+
+  const handleSelectPreset = (preset) => {
+    setGpsError('');
+    onSelectLocation?.({
+      label: preset.label,
+      latitude: preset.latitude,
+      longitude: preset.longitude,
+      source: 'area',
+      accuracyMeters: null,
+    });
+  };
+
+  const activeCoordsText = formatCoordinatesLabel(
+    userLocation?.latitude,
+    userLocation?.longitude,
+  );
+
+  const locationAllView = (
+    <div className="flex flex-col gap-3 pb-2">
+      <button
+        type="button"
+        onClick={() => {
+          setIsLocationListExpanded(false);
+          setLocationSearch('');
+        }}
+        className="self-start min-h-10 pr-3 -ml-1 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+          chevron_left
+        </span>
+        <span>Semua filter</span>
+      </button>
+
+      <h4 className="text-lg font-extrabold text-on-surface">Lokasi</h4>
+
+      <div className="relative flex items-center">
+        <span
+          className="material-symbols-outlined text-[18px] text-charcoal-subtle absolute left-3.5 pointer-events-none"
+          aria-hidden="true"
+        >
+          search
+        </span>
+        <label htmlFor={embedded ? 'mobile-loc-search' : 'desktop-loc-search'} className="sr-only">
+          Cari kawasan Bandung atau Malang
+        </label>
+        <input
+          id={embedded ? 'mobile-loc-search' : 'desktop-loc-search'}
+          type="text"
+          value={locationSearch}
+          onChange={(e) => setLocationSearch(e.target.value)}
+          placeholder="Cari kawasan Bandung atau Malang..."
+          className="w-full min-h-11 pl-10 pr-9 rounded-full border border-outline-variant bg-surface-card text-xs font-medium text-on-surface placeholder:text-charcoal-subtle focus:outline-none focus:border-primary"
+        />
+        {locationSearch && (
+          <button
+            type="button"
+            onClick={() => setLocationSearch('')}
+            aria-label="Hapus pencarian lokasi"
+            className="absolute right-1.5 w-8 h-8 rounded-full flex items-center justify-center text-charcoal-subtle hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              close
+            </span>
+          </button>
+        )}
+      </div>
+
+      {gpsError && (
+        <p role="alert" className="text-xs font-semibold text-error">
+          {gpsError}
+        </p>
+      )}
+
+      <div className="flex flex-col divide-y divide-border-hairline/60">
+        <button
+          type="button"
+          onClick={handleSelectMyLocation}
+          disabled={isDetectingGps}
+          aria-pressed={isGpsSelected}
+          className="w-full min-h-12 py-2.5 px-1 flex items-center gap-3 text-left hover:bg-surface rounded-xl transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+        >
+          <span
+            className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+              isGpsSelected
+                ? 'bg-inverse-surface border-inverse-surface text-inverse-on-surface'
+                : 'border-outline bg-surface-card'
+            }`}
+            aria-hidden="true"
+          >
+            {isGpsSelected && (
+              <span className="material-symbols-outlined text-[14px]">check</span>
+            )}
+          </span>
+          <span
+            className={`material-symbols-outlined text-[18px] text-primary shrink-0 ${
+              isDetectingGps ? 'animate-spin' : ''
+            }`}
+            aria-hidden="true"
+          >
+            {isDetectingGps ? 'sync' : 'my_location'}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold text-on-surface">
+              {isDetectingGps ? 'Mendeteksi GPS...' : 'Lokasi Saya (GPS)'}
+            </p>
+            <p className="text-[11px] text-charcoal-subtle truncate">
+              {isGpsSelected
+                ? `${userLocation.label} (${activeCoordsText})`
+                : 'Gunakan koordinat GPS perangkat saat ini'}
+            </p>
+          </div>
+        </button>
+
+        {filteredPresetLocations.length === 0 ? (
+          <p className="py-6 text-center text-xs text-charcoal-subtle">
+            Kawasan tidak ditemukan. Coba kata kunci lain.
+          </p>
+        ) : (
+          filteredPresetLocations.map((loc) => {
+            const isSelected = !isGpsSelected && isSameCoords(userLocation, loc);
+            return (
+              <button
+                key={loc.id}
+                type="button"
+                onClick={() => handleSelectPreset(loc)}
+                aria-pressed={isSelected}
+                className="w-full min-h-12 py-2.5 px-1 flex items-center gap-3 text-left hover:bg-surface rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+              >
+                <span
+                  className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-inverse-surface border-inverse-surface text-inverse-on-surface'
+                      : 'border-outline bg-surface-card'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {isSelected && (
+                    <span className="material-symbols-outlined text-[14px]">check</span>
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-on-surface truncate">{loc.label}</p>
+                  <p className="text-[11px] text-charcoal-subtle truncate">{loc.region}</p>
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
+  const mainAccordions = (
     <div className="flex flex-col">
       <FilterAccordionGroup
         title="Lokasi & Radius"
         badgeText={maxDistance < 25 ? `< ${maxDistance} km` : ''}
       >
         <div className="flex flex-col gap-3">
-          <div className="rounded-2xl bg-surface border border-border-hairline p-3 flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleSelectMyLocation}
+              disabled={isDetectingGps}
+              aria-pressed={isGpsSelected}
+              className={getChipClassName(isGpsSelected, embedded)}
+            >
               <span
-                className="material-symbols-outlined text-[18px] text-primary shrink-0"
+                className={`material-symbols-outlined text-[15px] ${
+                  isDetectingGps
+                    ? 'animate-spin'
+                    : isGpsSelected
+                    ? 'text-primary-container'
+                    : 'text-primary'
+                }`}
                 aria-hidden="true"
               >
-                near_me
+                {isDetectingGps ? 'sync' : 'my_location'}
               </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-charcoal-subtle">Titik Acuan Jarak</p>
-                <p className="text-xs font-extrabold text-on-surface truncate">
-                  {activeLocationLabel}
-                </p>
-              </div>
-            </div>
-            {onOpenLocationModal && (
-              <button
-                type="button"
-                onClick={onOpenLocationModal}
-                className="min-h-9 px-3 rounded-full border border-outline-variant bg-surface-card hover:bg-primary-container text-on-surface text-xs font-bold shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Ubah
-              </button>
-            )}
+              <span>{isDetectingGps ? 'Membaca GPS...' : 'Lokasi Saya'}</span>
+            </button>
+
+            {quickLocationPresets.map((preset) => {
+              const isSelected = !isGpsSelected && isSameCoords(userLocation, preset);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectPreset(preset)}
+                  className={getChipClassName(isSelected, embedded)}
+                >
+                  <span>{preset.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex flex-col gap-1.5 px-0.5">
+          {gpsError && (
+            <p role="alert" className="text-[11px] font-semibold text-error">
+              {gpsError}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsLocationListExpanded(true)}
+            className="self-start min-h-9 px-1 text-xs font-extrabold text-on-surface hover:text-primary underline underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Tampilkan semua
+          </button>
+
+          <div className="flex flex-col gap-1.5 px-0.5 pt-1 border-t border-border-hairline/70">
             <div className="flex items-center justify-between text-xs">
               <label
                 htmlFor={embedded ? 'mobile-radius-range' : 'desktop-radius-range'}
@@ -293,8 +558,10 @@ export default function ExploreFilterSidebar({
     </div>
   );
 
+  const bodyContent = isLocationListExpanded ? locationAllView : mainAccordions;
+
   if (embedded) {
-    return content;
+    return bodyContent;
   }
 
   return (
@@ -330,7 +597,7 @@ export default function ExploreFilterSidebar({
         </div>
       </div>
 
-      {content}
+      {bodyContent}
     </aside>
   );
 }

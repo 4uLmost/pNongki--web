@@ -177,11 +177,12 @@ export default function InteractiveSpotsMap({
       computeMapFocusBounds({
         places: validPlaces,
         activePageIds,
+        highlightedPlaceIds: highlightedSet,
         userLocation: { latitude: originLat, longitude: originLng },
         radiusKm,
         viewMode,
       }),
-    [validPlaces, activePageIds, originLat, originLng, radiusKm, viewMode],
+    [validPlaces, activePageIds, highlightedSet, originLat, originLng, radiusKm, viewMode],
   );
 
   const boundsSignature = useMemo(() => {
@@ -189,8 +190,9 @@ export default function InteractiveSpotsMap({
       focusBounds.mode === 'bounds'
         ? focusBounds.points.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join('|')
         : focusBounds.center.map((n) => n.toFixed(4)).join(',');
-    return `${viewMode}:${focusBounds.mode}:${radiusKm ?? 'all'}:${originLat.toFixed(4)},${originLng.toFixed(4)}:${pointKey}`;
-  }, [focusBounds, viewMode, radiusKm, originLat, originLng]);
+    const highlightKey = Array.from(highlightedSet).sort().join(',');
+    return `${viewMode}:${focusBounds.mode}:${radiusKm ?? 'all'}:${originLat.toFixed(4)},${originLng.toFixed(4)}:${highlightKey}:${pointKey}`;
+  }, [focusBounds, highlightedSet, viewMode, radiusKm, originLat, originLng]);
 
   return (
     <div

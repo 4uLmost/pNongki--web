@@ -92,4 +92,20 @@ describe('mapPins utility', () => {
     assert.equal(emptyFocus.mode, 'center');
     assert.deepEqual(emptyFocus.center, [-7.95, 112.61]);
   });
+
+  it('prioritizes highlighted AI recommendation pins when highlightedPlaceIds is active', () => {
+    const spots = [
+      { id: '1', latitude: -6.89, longitude: 107.61 },
+      { id: '2', latitude: -6.91, longitude: 107.62 },
+      { id: '3', latitude: -7.96, longitude: 112.63 },
+    ];
+    const focus = computeMapFocusBounds({
+      places: spots,
+      highlightedPlaceIds: new Set(['3']),
+      userLocation: { latitude: -6.8915, longitude: 107.6107 },
+      viewMode: 'split',
+    });
+    assert.equal(focus.mode, 'center');
+    assert.deepEqual(focus.center, [-7.96, 112.63]);
+  });
 });

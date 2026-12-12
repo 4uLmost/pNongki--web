@@ -595,6 +595,49 @@ export const api = {
     return result.data;
   },
 
+  async recommendPlacesWithAi({ prompt, city, latitude, longitude, signal } = {}) {
+    const payload = { prompt };
+    if (city) payload.city = city;
+    if (latitude !== undefined && latitude !== null && longitude !== undefined && longitude !== null) {
+      payload.latitude = Number(latitude);
+      payload.longitude = Number(longitude);
+    }
+
+    const response = await request('/ai/recommend', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
+      timeoutMs: 20000,
+    });
+
+    const rawList = Array.isArray(response?.recommendations) ? response.recommendations : [];
+    const recommendations = rawList
+      .map((entry) => {
+        const mappedPlace = mapDbPlaceToUi(entry?.place);
+        if (!mappedPlace) return null;
+        return {
+          placeId: String(entry.placeId || mappedPlace.id),
+          matchScore: Number(entry.matchScore) || 0,
+          reason: entry.reason || '',
+          matchedHighlights: Array.isArray(entry.matchedHighlights) ? entry.matchedHighlights : [],
+          place: mappedPlace,
+        };
+      })
+      .filter(Boolean);
+
+    return {
+      prompt: response?.prompt || prompt,
+      summary: response?.summary || '',
+      recommendations,
+      meta: response?.meta || {
+        source: 'fallback',
+        model: 'gemini-2.5-flash',
+        cached: false,
+        totalCandidates: recommendations.length,
+      },
+    };
+  },
+
   async getPlaceById(id) {
     const place = await request(`/places/${id}`);
     if (!place) {

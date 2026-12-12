@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { api } from '../lib/api';
+import { DEFAULT_USER_LOCATION } from '../lib/location';
 import { useLocation } from '../context/useLocation';
 import {
   isPlaceNew,
@@ -29,12 +30,10 @@ export default function ExplorePage({
   favorites = [],
   onToggleFavorite,
   onSelectPlace,
-  currentCity,
-  onOpenLocationModal,
   initialCategory = 'all',
   initialQuery = '',
 }) {
-  const { location: userLocation } = useLocation();
+  const { location: userLocation, setLocation } = useLocation();
   const savedState = useMemo(() => getSavedExploreState(), []);
   const hasExplicitPropFilter = Boolean(initialQuery || (initialCategory && initialCategory !== 'all'));
 
@@ -137,7 +136,13 @@ export default function ExplorePage({
   const [mapPlaces, setMapPlaces] = useState([]);
   const [isMapLoading, setIsMapLoading] = useState(false);
   const [hoveredPlaceId, setHoveredPlaceId] = useState(null);
+  const [aiResult, setAiResult] = useState(null);
   const mobileFilterDialogRef = useRef(null);
+
+  const aiHighlightedIds = useMemo(
+    () => new Set((aiResult?.recommendations || []).map((rec) => String(rec.placeId))),
+    [aiResult],
+  );
 
   useEffect(() => {
     const dialog = mobileFilterDialogRef.current;
@@ -577,6 +582,7 @@ export default function ExplorePage({
     setMaxDistance(25);
     setSortBy('default');
     setCurrentPageNum(1);
+    setAiResult(null);
     setIsResetConfirmOpen(false);
     try {
       sessionStorage.removeItem(EXPLORE_STATE_KEY);
@@ -600,6 +606,7 @@ export default function ExplorePage({
       minRating,
       maxDistance,
       sortBy,
+      location: userLocation,
     });
     setIsMobileFilterOpen(true);
   };
@@ -613,6 +620,9 @@ export default function ExplorePage({
       setMinRating(mobileFilterDraft.minRating);
       setMaxDistance(mobileFilterDraft.maxDistance);
       setSortBy(mobileFilterDraft.sortBy);
+      if (mobileFilterDraft.location) {
+        setLocation(mobileFilterDraft.location);
+      }
       setCurrentPageNum(1);
     }
     setIsMobileFilterOpen(false);
@@ -627,6 +637,7 @@ export default function ExplorePage({
       minRating: 'all',
       maxDistance: 25,
       sortBy: 'default',
+      location: DEFAULT_USER_LOCATION,
     });
   };
 
@@ -758,7 +769,7 @@ export default function ExplorePage({
                     setCurrentPageNum(1);
                   }}
                   userLocation={userLocation}
-                  onOpenLocationModal={onOpenLocationModal}
+                  onSelectLocation={setLocation}
                   onCollapse={() => setIsFilterOpen(false)}
                 />
               </div>
@@ -780,6 +791,42 @@ export default function ExplorePage({
 
           {showCenterCatalog && (
             <div className="explore-catalog-container flex-1 flex flex-col gap-5 min-w-0">
+              {aiResult?.recommendations?.length > 0 && (
+                <div className="rounded-2xl bg-[#f4f7e4] border border-primary/25 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 flex items-start gap-2.5 flex-1">
+                    <span
+                      className="material-symbols-outlined text-[20px] text-primary-dark shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    >
+                      auto_awesome
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-primary-dark">
+                        Sorotan AI ({aiResult.recommendations.length} spot direkomendasikan)
+                      </p>
+                      <p className="text-xs text-charcoal-subtle line-clamp-2 mt-0.5">
+                        {aiResult.summary}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsAiOpen(true)}
+                      className="min-h-9 px-3.5 rounded-full bg-inverse-surface text-inverse-on-surface text-xs font-bold hover:bg-black transition-colors"
+                    >
+                      Lihat Hasil AI
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiResult(null)}
+                      className="min-h-9 px-3 rounded-full bg-surface-card border border-border-hairline text-xs font-bold text-on-surface hover:bg-surface-container transition-colors"
+                    >
+                      Hapus Sorotan
+                    </button>
+                  </div>
+                </div>
+              )}
               {isLoading ? (
                 <div className="bg-surface-card rounded-3xl p-16 text-center border border-border-hairline flex flex-col items-center justify-center min-h-[420px]">
                   <span className="material-symbols-outlined text-[38px] text-primary animate-spin mb-3">
@@ -834,7 +881,10 @@ export default function ExplorePage({
                       isFav={Array.isArray(favorites) && favorites.some((favId) => String(favId) === String(place.id))}
                       onToggleFavorite={onToggleFavorite}
                       onSelectPlaceWithState={handleSelectPlaceWithState}
-                      isHighlighted={isMapActive && String(hoveredPlaceId ?? '') === String(place.id)}
+                      isHighlighted={
+                        (isMapActive && String(hoveredPlaceId ?? '') === String(place.id)) ||
+                        aiHighlightedIds.has(String(place.id))
+                      }
                       onHoverChange={isMapActive ? setHoveredPlaceId : undefined}
                     />
                   ))}
@@ -942,6 +992,7 @@ export default function ExplorePage({
                     places={effectiveMapPlaces}
                     activePageIds={activePageIds}
                     hoveredPlaceId={hoveredPlaceId}
+                    highlightedPlaceIds={aiHighlightedIds}
                     userLocation={userLocation}
                     radiusKm={maxDistance < 25 ? maxDistance : null}
                     viewMode={isMapExpanded ? 'map' : 'split'}
@@ -975,6 +1026,17 @@ export default function ExplorePage({
         isOpen={isAiOpen}
         onClose={() => setIsAiOpen(false)}
         isDesktop={isDesktop}
+        userLocation={userLocation}
+        initialResult={aiResult}
+        onResultReady={setAiResult}
+        onSelectPlace={handleSelectPlaceWithState}
+        onShowOnMap={() => {
+          if (isDesktop) {
+            setIsMapOpen(true);
+          } else {
+            setIsMobileMapOpen(true);
+          }
+        }}
       />
 
       {!isDesktop && (
@@ -1046,8 +1108,10 @@ export default function ExplorePage({
                     setSortBy={(val) =>
                       setMobileFilterDraft((prev) => ({ ...prev, sortBy: val }))
                     }
-                    userLocation={userLocation}
-                    onOpenLocationModal={onOpenLocationModal}
+                    userLocation={mobileFilterDraft.location || userLocation}
+                    onSelectLocation={(nextLoc) =>
+                      setMobileFilterDraft((prev) => ({ ...prev, location: nextLoc }))
+                    }
                   />
                 </div>
 
@@ -1083,6 +1147,9 @@ export default function ExplorePage({
             userLocation={userLocation}
             radiusKm={maxDistance < 25 ? maxDistance : null}
             activeFilterCount={activeFilterCount}
+            highlightedPlaceIds={aiHighlightedIds}
+            aiSummary={aiResult?.summary || ''}
+            onClearAiHighlight={() => setAiResult(null)}
             isLoading={isMapLoading || isLoading}
             loadError={loadError}
             onRetry={handleRetry}

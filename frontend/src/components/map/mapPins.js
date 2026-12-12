@@ -108,6 +108,7 @@ function quickDistanceKm(lat1, lng1, lat2, lng2) {
 export function computeMapFocusBounds({
   places = [],
   activePageIds = null,
+  highlightedPlaceIds = null,
   userLocation = null,
   radiusKm = null,
   viewMode = 'split',
@@ -116,6 +117,28 @@ export function computeMapFocusBounds({
   const hasUser = hasValidCoordinates(userLocation);
   const userLat = hasUser ? Number(userLocation.latitude) : -6.8915;
   const userLng = hasUser ? Number(userLocation.longitude) : 107.6107;
+
+  if (highlightedPlaceIds && highlightedPlaceIds.size > 0 && validPlaces.length > 0) {
+    const highlightedSubset = validPlaces.filter((p) =>
+      highlightedPlaceIds.has(String(p.id)),
+    );
+    if (highlightedSubset.length === 1) {
+      return {
+        mode: 'center',
+        center: [
+          Number(highlightedSubset[0].latitude),
+          Number(highlightedSubset[0].longitude),
+        ],
+        zoom: 15,
+      };
+    }
+    if (highlightedSubset.length > 1) {
+      return {
+        mode: 'bounds',
+        points: highlightedSubset.map((p) => [Number(p.latitude), Number(p.longitude)]),
+      };
+    }
+  }
 
   if (typeof radiusKm === 'number' && radiusKm > 0 && radiusKm < 25 && hasUser) {
     return {

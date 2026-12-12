@@ -14,6 +14,9 @@ export default function ExploreMobileMapModal({
   userLocation,
   radiusKm = null,
   activeFilterCount = 0,
+  highlightedPlaceIds = null,
+  aiSummary = '',
+  onClearAiHighlight = null,
   isLoading = false,
   loadError = null,
   onRetry,
@@ -49,6 +52,7 @@ export default function ExploreMobileMapModal({
               places={places}
               activePageIds={null}
               hoveredPlaceId={null}
+              highlightedPlaceIds={highlightedPlaceIds}
               userLocation={userLocation}
               radiusKm={radiusKm}
               viewMode="map"
@@ -103,6 +107,33 @@ export default function ExploreMobileMapModal({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar px-4 py-4">
+            {highlightedPlaceIds?.size > 0 && aiSummary && (
+              <div className="mb-3 p-3 rounded-2xl bg-[#f4f7e4] border border-primary/25 flex items-start justify-between gap-2.5">
+                <div className="min-w-0 flex items-start gap-2">
+                  <span
+                    className="material-symbols-outlined text-[18px] text-primary-dark shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  >
+                    auto_awesome
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold text-primary-dark">
+                      Sorotan AI ({highlightedPlaceIds.size} tempat)
+                    </p>
+                    <p className="text-xs text-charcoal-subtle line-clamp-2 mt-0.5">{aiSummary}</p>
+                  </div>
+                </div>
+                {onClearAiHighlight && (
+                  <button
+                    type="button"
+                    onClick={onClearAiHighlight}
+                    className="shrink-0 px-2.5 py-1.5 rounded-full bg-surface-card border border-border-hairline text-[11px] font-bold text-on-surface hover:bg-surface-container"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+            )}
             <p className="text-xs font-bold text-charcoal-subtle mb-3">
               {isLoading ? 'Memuat daftar tempat...' : `${totalItems} spot sesuai filter`}
             </p>

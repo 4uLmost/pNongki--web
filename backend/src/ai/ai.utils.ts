@@ -1,0 +1,270 @@
+import type { PublicPlaceItem } from '../places/places.service.js';
+import { matchesFacilities } from '../places/places.utils.js';
+
+export const AI_CACHE_TTL_MS = 300_000;
+
+export interface RawAiRecommendationItem {
+  placeId?: unknown;
+  matchScore?: unknown;
+  reason?: unknown;
+  matchedHighlights?: unknown;
+}
+
+export interface GroundedAiRecommendation {
+  placeId: string;
+  matchScore: number;
+  reason: string;
+  matchedHighlights: string[];
+  place: PublicPlaceItem;
+}
+
+export interface CompactPlaceForPrompt {
+  placeId: string;
+  name: string;
+  category: string;
+  city: string;
+  address: string;
+  priceRange: string;
+  openStatus: string;
+  isOpenNow: boolean;
+  is24Hours: boolean;
+  isPartner: boolean;
+  rating: number;
+  reviewCount: number;
+  distanceKm: number;
+  facilities: string[];
+  recommendedMenu: string;
+  description: string;
+}
+
+export function normalizePromptCacheKey(
+  prompt: string,
+  city: string | undefined,
+  latitude: number,
+  longitude: number,
+): string {
+  const cleanPrompt = prompt
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+  const cleanCity = (city || '').trim().toLowerCase();
+  return `ai:recommend:${JSON.stringify({
+    p: cleanPrompt,
+    c: cleanCity,
+    lat: Number(latitude.toFixed(2)),
+    lng: Number(longitude.toFixed(2)),
+  })}`;
+}
+
+export function toCompactPromptCandidate(place: PublicPlaceItem): CompactPlaceForPrompt {
+  return {
+    placeId: place.id,
+    name: place.name,
+    category: place.category,
+    city: place.city,
+    address: place.address,
+    priceRange: place.priceRange,
+    openStatus: place.openStatus,
+    isOpenNow: place.isOpenNow,
+    is24Hours: place.is24Hours,
+    isPartner: place.isPartner,
+    rating: place.rating,
+    reviewCount: place.reviewCount,
+    distanceKm: place.distanceKm,
+    facilities: place.facilities.slice(0, 6),
+    recommendedMenu: place.recommendedMenu,
+    description: place.description.slice(0, 140),
+  };
+}
+
+export function validateAndHydrateAiRecommendations(
+  rawList: RawAiRecommendationItem[],
+  candidateMap: Map<string, PublicPlaceItem>,
+  limit = 5,
+): GroundedAiRecommendation[] {
+  if (!Array.isArray(rawList) || candidateMap.size === 0) {
+    return [];
+  }
+
+  const seenIds = new Set<string>();
+  const validated: GroundedAiRecommendation[] = [];
+
+  for (const entry of rawList) {
+    if (!entry || typeof entry.placeId !== 'string') continue;
+    const placeId = entry.placeId.trim();
+    if (!placeId || seenIds.has(placeId)) continue;
+
+    const realPlace = candidateMap.get(placeId);
+    if (!realPlace) continue;
+
+    seenIds.add(placeId);
+
+    const numericScore = Number(entry.matchScore);
+    const matchScore = Number.isFinite(numericScore)
+      ? Math.min(100, Math.max(0, Math.round(numericScore)))
+      : 85;
+
+    const reason =
+      typeof entry.reason === 'string' && entry.reason.trim().length > 0
+        ? entry.reason.trim().slice(0, 220)
+        : `Cocok dengan preferensi Anda di ${realPlace.city}.`;
+
+    const matchedHighlights = Array.isArray(entry.matchedHighlights)
+      ? entry.matchedHighlights
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map((item) => item.trim().slice(0, 48))
+          .slice(0, 3)
+      : realPlace.facilities.slice(0, 3);
+
+    validated.push({
+      placeId: realPlace.id,
+      matchScore,
+      reason,
+      matchedHighlights,
+      place: realPlace,
+    });
+
+    if (validated.length >= limit) break;
+  }
+
+  return validated;
+}
+
+const KEYWORD_GROUPS: Array<{
+  terms: string[];
+  facilityQuery?: string;
+  category?: string;
+  highlight: string;
+}> = [
+  { terms: ['wifi', 'wi-fi', 'internet', 'kencang'], facilityQuery: 'wifi kencang', highlight: 'WiFi Kencang' },
+  { terms: ['colokan', 'stopkontak', 'stop kontak', 'listrik', 'charger'], facilityQuery: 'stopkontak / colokan', highlight: 'Banyak Colokan' },
+  { terms: ['kursi', 'ergonomis', 'sofa', 'nyaman', 'tenang', 'fokus'], facilityQuery: 'kursi ergonomis', highlight: 'Nyaman untuk Nugas' },
+  { terms: ['outdoor', 'rooftop', 'taman', 'terbuka', 'sejuk', 'sore'], facilityQuery: 'outdoor area', highlight: 'Area Outdoor' },
+  { terms: ['parkir', 'mobil', 'motor'], facilityQuery: 'parkir luas', highlight: 'Parkir Luas' },
+  { terms: ['nugas', 'kerja', 'skripsi', 'laptop', 'belajar', 'coworking', 'meeting'], category: 'nugas', highlight: 'Spot Nugas & Kerja' },
+  { terms: ['nongkrong', 'chill', 'kopi', 'kafe', 'hangout', 'santai'], category: 'nongkrong', highlight: 'Suasana Nongkrong' },
+  { terms: ['olahraga', 'badminton', 'futsal', 'gym', 'padel', 'sport', 'fitness'], category: 'olahraga', highlight: 'Aktivitas Olahraga' },
+  { terms: ['publik', 'gratis', 'perpustakaan', 'museum', 'taman kota'], category: 'fasilitas_publik', highlight: 'Fasilitas Publik' },
+];
+
+function extractPromptTokens(prompt: string): string[] {
+  return prompt
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length >= 3);
+}
+
+export function buildFallbackRecommendations(
+  prompt: string,
+  candidates: PublicPlaceItem[],
+  limit = 4,
+): { summary: string; recommendations: GroundedAiRecommendation[] } {
+  if (!candidates.length) {
+    return {
+      summary: 'Belum ada tempat berstatus disetujui yang tersedia untuk direkomendasikan.',
+      recommendations: [],
+    };
+  }
+
+  const lowerPrompt = prompt.toLowerCase();
+  const tokens = extractPromptTokens(prompt);
+  const wants24Hours = lowerPrompt.includes('24 jam') || lowerPrompt.includes('begadang') || lowerPrompt.includes('tengah malam');
+  const wantsOpenNow = lowerPrompt.includes('buka') || lowerPrompt.includes('sekarang') || lowerPrompt.includes('malam');
+  const wantsBudget = lowerPrompt.includes('hemat') || lowerPrompt.includes('murah') || lowerPrompt.includes('gratis') || lowerPrompt.includes('terjangkau');
+
+  const scored = candidates.map((place) => {
+    let score = 48;
+    const highlights: string[] = [];
+    const reasons: string[] = [];
+
+    const haystack = [
+      place.name,
+      place.category,
+      place.city,
+      place.address,
+      place.priceRange,
+      place.description,
+      place.recommendedMenu,
+      ...place.facilities,
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    for (const group of KEYWORD_GROUPS) {
+      const requested = group.terms.some((term) => lowerPrompt.includes(term));
+      if (!requested) continue;
+
+      if (group.facilityQuery && matchesFacilities(place.facilities, [group.facilityQuery])) {
+        score += 14;
+        highlights.push(group.highlight);
+      } else if (group.category && place.category === group.category) {
+        score += 15;
+        highlights.push(group.highlight);
+      }
+    }
+
+    let tokenHits = 0;
+    for (const token of tokens) {
+      if (haystack.includes(token)) {
+        tokenHits += 1;
+      }
+    }
+    score += Math.min(20, tokenHits * 5);
+
+    if (wants24Hours && place.is24Hours) {
+      score += 18;
+      highlights.push('Buka 24 Jam');
+    } else if (wantsOpenNow && place.isOpenNow) {
+      score += 10;
+      highlights.push('Sedang Buka');
+    }
+
+    if (wantsBudget) {
+      const lowerPrice = place.priceRange.toLowerCase();
+      if (lowerPrice.includes('gratis') || /1[0-9]\.000|2[0-5]\.000/.test(lowerPrice)) {
+        score += 12;
+        highlights.push('Harga Ramah Mahasiswa');
+      }
+    }
+
+    score += Math.round(place.rating * 3);
+    if (place.distanceKm <= 3) {
+      score += 8;
+    } else if (place.distanceKm <= 8) {
+      score += 4;
+    }
+
+    if (highlights.length === 0) {
+      highlights.push(...place.facilities.slice(0, 2));
+    }
+
+    const uniqueHighlights = Array.from(new Set(highlights)).slice(0, 3);
+    if (uniqueHighlights.length > 0) {
+      reasons.push(`Memiliki ${uniqueHighlights.join(', ')}`);
+    }
+    reasons.push(`berjarak ${place.distanceKm.toFixed(1)} km di ${place.city}`);
+
+    const matchScore = Math.min(96, Math.max(60, Math.round(score)));
+    return {
+      placeId: place.id,
+      matchScore,
+      reason: `${reasons.join(' dan ')}.`,
+      matchedHighlights: uniqueHighlights,
+      place,
+    };
+  });
+
+  scored.sort((a, b) => {
+    if (b.matchScore !== a.matchScore) return b.matchScore - a.matchScore;
+    if (b.place.rating !== a.place.rating) return b.place.rating - a.place.rating;
+    return a.place.distanceKm - b.place.distanceKm;
+  });
+
+  const top = scored.slice(0, limit);
+  const topNames = top.map((item) => item.place.name).join(', ');
+  return {
+    summary: `Menampilkan ${top.length} spot terbaik dari katalog database (${topNames}) berdasarkan kecocokan kata kunci, fasilitas, rating, dan jarak dari lokasi Anda.`,
+    recommendations: top,
+  };
+}
