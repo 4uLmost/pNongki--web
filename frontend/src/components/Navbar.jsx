@@ -12,7 +12,10 @@ export default function Navbar({
   onOpenPartnershipModal,
 }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const mobileMenuRef = useRef(null);
+  const mobileMenuBtnRef = useRef(null);
 
   const userInitials = currentUser?.name
     ? currentUser.name
@@ -50,9 +53,78 @@ export default function Navbar({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isDropdownOpen]);
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+
+    const handleClickOutside = (event) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target)) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+
+    const handleMenuKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        mobileMenuBtnRef.current?.focus();
+        return;
+      }
+
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = Array.from(
+        mobileMenuRef.current?.querySelectorAll('[role="menuitem"]') || [],
+      ).filter((item) => !item.disabled);
+      if (items.length === 0) return;
+
+      event.preventDefault();
+      const currentIdx = items.indexOf(document.activeElement);
+      let nextIdx = 0;
+      if (event.key === 'ArrowDown') {
+        nextIdx = currentIdx === -1 ? 0 : (currentIdx + 1) % items.length;
+      } else if (event.key === 'ArrowUp') {
+        nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+      } else if (event.key === 'End') {
+        nextIdx = items.length - 1;
+      }
+      items[nextIdx]?.focus();
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleMenuKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleMenuKeyDown);
+    };
+  }, [isMobileMenuOpen]);
+
+  const mobileNavItems = [
+    { id: 'beranda', label: 'Beranda', icon: 'home', active: currentPage === 'beranda' },
+    {
+      id: 'explore',
+      label: 'Explore',
+      icon: 'explore',
+      active: currentPage === 'explore' || currentPage === 'detail',
+    },
+    {
+      id: 'tambah-tempat',
+      label: 'Tambah',
+      ariaLabel: 'Tambah Tempat',
+      icon: 'add_circle',
+      active: currentPage === 'tambah-tempat',
+    },
+    {
+      id: 'feeds',
+      label: 'Feeds',
+      icon: 'dynamic_feed',
+      active: currentPage === 'feeds' || currentPage === 'feed',
+    },
+  ];
+
+  const hasMobileBadge = notificationsCount > 0 || favoritesCount > 0;
+
   return (
-    <header className="fixed top-0 w-full z-50 bg-surface-card/95 backdrop-blur-md border-b border-border-hairline shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
-      <div className="h-20 max-w-[1440px] mx-auto px-4 md:px-8 flex items-center justify-between gap-4">
+    <>
+      <header className="fixed top-0 w-full z-50 bg-surface-card/95 backdrop-blur-md border-b border-border-hairline shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
+        <div className="h-16 lg:h-20 max-w-[1440px] mx-auto px-4 md:px-8 flex items-center justify-between gap-4">
         {/* Logo Brand */}
         <button
           type="button"
@@ -67,11 +139,12 @@ export default function Navbar({
         </button>
 
         {/* Navigation Links */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav aria-label="Navigasi utama" className="hidden lg:flex items-center gap-1">
           <button
             type="button"
+            aria-current={currentPage === 'beranda' ? 'page' : undefined}
             onClick={() => onNavigate('beranda')}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
+            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               currentPage === 'beranda'
                 ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
@@ -81,9 +154,10 @@ export default function Navbar({
           </button>
           <button
             type="button"
+            aria-current={currentPage === 'explore' || currentPage === 'detail' ? 'page' : undefined}
             onClick={() => onNavigate('explore')}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-              currentPage === 'explore'
+            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              currentPage === 'explore' || currentPage === 'detail'
                 ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
             }`}
@@ -92,8 +166,9 @@ export default function Navbar({
           </button>
           <button
             type="button"
+            aria-current={currentPage === 'tambah-tempat' ? 'page' : undefined}
             onClick={() => onNavigate('tambah-tempat')}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
+            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               currentPage === 'tambah-tempat'
                 ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
@@ -103,9 +178,10 @@ export default function Navbar({
           </button>
           <button
             type="button"
+            aria-current={currentPage === 'feeds' || currentPage === 'feed' ? 'page' : undefined}
             onClick={() => onNavigate('feeds')}
-            className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-              currentPage === 'feeds'
+            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              currentPage === 'feeds' || currentPage === 'feed'
                 ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
             }`}
@@ -117,6 +193,7 @@ export default function Navbar({
           {isAdminUser && (
             <button
               type="button"
+              aria-current={currentPage === 'admin' ? 'page' : undefined}
               onClick={() => onNavigate('admin')}
               className={`ml-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 currentPage === 'admin'
@@ -136,8 +213,248 @@ export default function Navbar({
           )}
         </nav>
 
-        {/* Right Action Icons & Auth */}
-        <div className="flex items-center gap-3">
+        {/* Mobile Right Menu Dropdown */}
+        <div className="relative lg:hidden" ref={mobileMenuRef}>
+          <button
+            ref={mobileMenuBtnRef}
+            type="button"
+            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            aria-expanded={isMobileMenuOpen}
+            aria-haspopup="menu"
+            aria-controls="mobile-account-menu"
+            className={`min-h-11 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              isMobileMenuOpen
+                ? 'bg-inverse-surface text-inverse-on-surface border-inverse-surface'
+                : 'bg-surface border-border-hairline hover:bg-surface-container text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              {isMobileMenuOpen ? 'close' : 'menu'}
+            </span>
+            <span>Menu</span>
+            {hasMobileBadge && !isMobileMenuOpen && (
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  notificationsCount > 0 ? 'bg-error' : 'bg-primary'
+                }`}
+                aria-hidden="true"
+              />
+            )}
+          </button>
+
+          {isMobileMenuOpen && (
+            <div
+              id="mobile-account-menu"
+              role="menu"
+              aria-label="Menu akun dan pintasan"
+              className="absolute right-0 mt-2 w-64 max-w-[calc(100dvw-2rem)] bg-surface-card rounded-2xl shadow-xl border border-border-hairline py-2 z-50"
+            >
+              {currentUser && (
+                <>
+                  <div className="px-4 py-2 flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-primary-container text-on-primary-fixed font-extrabold text-xs flex items-center justify-center shrink-0">
+                      {userInitials}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-on-surface truncate">{userName}</p>
+                      <p className="text-[11px] text-charcoal-subtle truncate">{userEmail}</p>
+                    </div>
+                  </div>
+                  <hr aria-hidden="true" className="my-1.5 border-border-hairline" />
+                </>
+              )}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenFavorites?.();
+                }}
+                className="w-full min-h-11 px-4 text-left text-xs font-semibold text-on-surface hover:bg-surface-container flex items-center justify-between gap-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+                    favorite
+                  </span>
+                  <span>Favorit Saya</span>
+                </span>
+                {favoritesCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[10px] font-extrabold">
+                    {favoritesCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onOpenNotifications?.();
+                }}
+                className="w-full min-h-11 px-4 text-left text-xs font-semibold text-on-surface hover:bg-surface-container flex items-center justify-between gap-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">
+                    notifications
+                  </span>
+                  <span>Notifikasi</span>
+                </span>
+                {notificationsCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-error text-white text-[10px] font-extrabold">
+                    {notificationsCount}
+                  </span>
+                )}
+              </button>
+
+              <hr aria-hidden="true" className="my-1.5 border-border-hairline" />
+
+              {currentUser ? (
+                <>
+                  {isAdminUser && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        onNavigate('admin');
+                      }}
+                      className="w-full min-h-11 px-4 text-left text-xs font-bold text-primary hover:bg-primary/10 flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        {isSuperAdminUser ? 'shield_person' : 'admin_panel_settings'}
+                      </span>
+                      <span>Dashboard {isSuperAdminUser ? 'Super Admin' : 'Admin'}</span>
+                    </button>
+                  )}
+
+                  {currentUser?.role === 'owner' && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        onNavigate('owner-dashboard');
+                      }}
+                      className="w-full min-h-11 px-4 text-left text-xs font-bold text-purple-700 hover:bg-purple-50 flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        storefront
+                      </span>
+                      <span>Dashboard Owner</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      onNavigate('profile', { tab: 'tempat-saya', modal: null });
+                    }}
+                    className="w-full min-h-11 px-4 text-left text-xs font-semibold text-on-surface hover:bg-surface-container flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+                      person
+                    </span>
+                    <span>Profile</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      onNavigate('profile', {
+                        tab: 'katalog-reward',
+                        modal: null,
+                        scrollToRewards: true,
+                      });
+                    }}
+                    className="w-full min-h-11 px-4 text-left text-xs font-semibold text-on-surface hover:bg-surface-container flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-amber-500" aria-hidden="true">
+                      redeem
+                    </span>
+                    <span>Rewards</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      if (onOpenPartnershipModal) {
+                        onOpenPartnershipModal();
+                      } else {
+                        onNavigate('partnership-modal');
+                      }
+                    }}
+                    className="w-full min-h-11 px-4 text-left text-xs font-semibold text-on-surface hover:bg-surface-container flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-emerald-600" aria-hidden="true">
+                      storefront
+                    </span>
+                    <span>Ajukan Bisnis</span>
+                  </button>
+
+                  <hr aria-hidden="true" className="my-1.5 border-border-hairline" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      if (onLogout) {
+                        onLogout();
+                      } else {
+                        onNavigate('login');
+                      }
+                    }}
+                    className="w-full min-h-11 px-4 text-left text-xs font-bold text-error hover:bg-error/10 flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      logout
+                    </span>
+                    <span>Log-out</span>
+                  </button>
+                </>
+              ) : (
+                <div className="px-3 pt-1 flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      onNavigate('login');
+                    }}
+                    className="w-full min-h-11 px-4 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      login
+                    </span>
+                    <span>Sign In</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      onNavigate('register');
+                    }}
+                    className="w-full min-h-11 px-4 rounded-xl border border-border-hairline hover:bg-surface-container text-on-surface text-xs font-bold flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <span>Daftar Akun</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Right Action Icons & Auth */}
+        <div className="hidden lg:flex items-center gap-3">
           <div className="flex items-center gap-1">
             {/* Tombol Favorit */}
             <button
@@ -320,7 +637,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => onNavigate('login')}
-              className="px-4 py-2 rounded-full text-xs font-extrabold bg-inverse-surface hover:bg-black text-inverse-on-surface shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
+              className="px-4 py-2 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 bg-inverse-surface hover:bg-black text-inverse-on-surface shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[16px]">login</span>
               <span>Sign In</span>
@@ -328,6 +645,47 @@ export default function Navbar({
           )}
         </div>
       </div>
-    </header>
+      </header>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Navigasi utama mobile"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface-card/95 backdrop-blur-md border-t border-border-hairline shadow-[0_-2px_12px_rgba(26,28,27,0.06)] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-1">
+          {mobileNavItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={item.active ? 'page' : undefined}
+              aria-label={item.ariaLabel}
+              onClick={() => onNavigate(item.id)}
+              className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+            >
+              <span
+                className={`px-3 py-0.5 rounded-full flex items-center justify-center transition-colors ${
+                  item.active
+                    ? 'bg-primary-container text-on-primary-fixed'
+                    : 'text-charcoal-subtle'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  {item.icon}
+                </span>
+              </span>
+              <span
+                className={
+                  item.active
+                    ? 'font-extrabold text-on-surface'
+                    : 'font-semibold text-charcoal-subtle'
+                }
+              >
+                {item.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      </nav>
+    </>
   );
 }

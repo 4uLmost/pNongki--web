@@ -611,18 +611,18 @@ export default function ExplorePage({
           aria-expanded="false"
           aria-controls="explore-filter-panel"
           aria-label="Buka panel filter"
-          className="fixed left-0 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-r-2xl bg-surface-card border border-l-0 border-border-hairline shadow-md text-on-surface hover:bg-primary-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="fixed left-0 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-r-2xl bg-inverse-surface text-inverse-on-surface border border-l-0 border-white/10 shadow-md hover:bg-black transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+          <span className="material-symbols-outlined text-[18px] text-primary-container" aria-hidden="true">
             tune
           </span>
           <span className="text-[11px] font-extrabold leading-none">Filter</span>
           {activeFilterCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-primary text-white text-[10px] font-extrabold leading-none">
+            <span className="px-1.5 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[10px] font-extrabold leading-none">
               {activeFilterCount}
             </span>
           )}
-          <span className="material-symbols-outlined text-[15px] text-charcoal-subtle" aria-hidden="true">
+          <span className="material-symbols-outlined text-[15px] text-inverse-on-surface/80" aria-hidden="true">
             chevron_right
           </span>
         </button>
@@ -635,7 +635,7 @@ export default function ExplorePage({
           aria-expanded="false"
           aria-controls="explore-map-panel"
           aria-label="Buka peta interaktif"
-          className="fixed right-0 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-inverse-surface text-inverse-on-surface border border-r-0 border-border-hairline shadow-md hover:bg-black transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="fixed right-0 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-inverse-surface text-inverse-on-surface border border-r-0 border-white/10 shadow-md hover:bg-black transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <span className="material-symbols-outlined text-[18px] text-primary-container" aria-hidden="true">
             map
@@ -650,7 +650,7 @@ export default function ExplorePage({
         </button>
       )}
 
-      <section className="w-full flex-1 max-w-[1600px] mx-auto px-4 md:px-8 lg:px-14 pt-5 pb-24 lg:pb-8 min-h-[calc(100dvh-140px)]">
+      <section className="w-full flex-1 max-w-[1600px] mx-auto px-10 sm:px-12 lg:px-14 pt-4 md:pt-5 pb-8 min-h-[calc(100dvh-140px)]">
         <div className="w-full flex items-start gap-5 relative">
           {isDesktop && isFilterOpen && (
             <div
@@ -873,7 +873,7 @@ export default function ExplorePage({
 
       {!isDesktop && (
         <>
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 p-1.5 rounded-full bg-inverse-surface text-inverse-on-surface shadow-xl border border-white/10">
+          {!isMobileFilterOpen && (
             <button
               type="button"
               onClick={() => {
@@ -882,21 +882,24 @@ export default function ExplorePage({
               }}
               aria-expanded={isMobileFilterOpen}
               aria-controls="explore-filter-drawer"
-              className="min-h-[44px] px-4 rounded-full inline-flex items-center gap-2 text-xs font-bold hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-container"
+              aria-label="Buka panel filter"
+              className="fixed left-0 top-[52%] -translate-y-1/2 z-30 w-9 min-h-[60px] py-2.5 rounded-r-xl bg-inverse-surface text-inverse-on-surface border border-l-0 border-white/10 shadow-md flex flex-col items-center justify-center gap-1 hover:bg-black active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[17px] text-primary-container" aria-hidden="true">
                 tune
               </span>
-              <span>Filter</span>
               {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[10px] font-extrabold leading-none">
+                <span className="min-w-[16px] px-1 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[9px] font-extrabold leading-none text-center">
                   {activeFilterCount}
                 </span>
               )}
+              <span className="material-symbols-outlined text-[13px] text-inverse-on-surface/80" aria-hidden="true">
+                chevron_right
+              </span>
             </button>
+          )}
 
-            <span className="w-px h-5 bg-white/20" aria-hidden="true" />
-
+          {!isMobileMapOpen && (
             <button
               type="button"
               onClick={() => {
@@ -905,15 +908,20 @@ export default function ExplorePage({
               }}
               aria-expanded={isMobileMapOpen}
               aria-controls="explore-map-drawer"
-              className="min-h-[44px] px-4 rounded-full inline-flex items-center gap-2 text-xs font-bold bg-primary-container text-on-primary-fixed hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              aria-label="Buka peta interaktif"
+              className="fixed right-0 top-[52%] -translate-y-1/2 z-30 w-9 min-h-[60px] py-2.5 rounded-l-xl bg-inverse-surface text-inverse-on-surface border border-r-0 border-white/10 shadow-md flex flex-col items-center justify-center gap-1 hover:bg-black active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[17px] text-primary-container" aria-hidden="true">
                 map
               </span>
-              <span>Peta</span>
-              <span className="text-[11px] font-extrabold opacity-80">({totalItems})</span>
+              <span className="min-w-[16px] px-1 py-0.5 rounded-full bg-primary-container text-on-primary-fixed text-[9px] font-extrabold leading-none text-center">
+                {totalItems}
+              </span>
+              <span className="material-symbols-outlined text-[13px] text-inverse-on-surface/80" aria-hidden="true">
+                chevron_left
+              </span>
             </button>
-          </div>
+          )}
 
           <ExploreSideDrawer
             id="explore-filter-drawer"

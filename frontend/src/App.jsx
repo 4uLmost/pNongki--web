@@ -497,7 +497,11 @@ function AppContent() {
   const isAuthPage = currentPage === 'login' || currentPage === 'register';
 
   return (
-    <div className="bg-surface font-sans text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-fixed">
+    <div
+      className={`bg-surface font-sans text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-fixed ${
+        isAuthPage ? '' : 'pb-16 lg:pb-0'
+      }`}
+    >
       {/* 1. REUSABLE NAVBAR (Disembunyikan pada Halaman Login & Register) */}
       {!isAuthPage && (
         <Navbar
@@ -514,7 +518,7 @@ function AppContent() {
       )}
 
       {/* 2. PAGE CONTENT ROUTER */}
-      <main className={`w-full flex-1 flex flex-col ${isAuthPage ? '' : 'pt-20'}`}>
+      <main className={`w-full flex-1 flex flex-col ${isAuthPage ? '' : 'pt-16 lg:pt-20'}`}>
         {currentPage === 'beranda' ? (
           <LandingPage
             places={places}

@@ -10,7 +10,7 @@ export default function ExploreSearchBar({
   const hasInvalidChars = Boolean(searchQuery && /[<>{}\\]/.test(searchQuery));
 
   return (
-    <div className="sticky top-20 z-30 w-full border-b border-border-hairline bg-surface-card/95 backdrop-blur-md shadow-xs">
+    <div className="sticky top-16 lg:top-20 z-30 w-full border-b border-border-hairline bg-surface-card/95 backdrop-blur-md shadow-xs">
       <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex-1 flex items-center min-w-0">
