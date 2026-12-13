@@ -276,3 +276,14 @@ dialog.pnongki-popup-dialog::backdrop {
 .pnongki-field:is(:user-invalid, .user-invalid-fallback) ~ .pnongki-field-error {
   display: flex;
 }
+
+.no-scrollbar,
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

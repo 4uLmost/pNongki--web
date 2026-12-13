@@ -267,14 +267,9 @@ export default function DetailReviewsTab({
             id="detail-review-form"
             className="bg-surface-card rounded-2xl md:rounded-3xl p-6 md:p-8 shadow-xs border border-border-hairline flex flex-col gap-4"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-primary-container text-on-primary-fixed flex items-center justify-center">
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">rate_review</span>
-              </div>
-              <div>
-                <h2 className="font-bold text-xl text-on-surface">Tulis Ulasan</h2>
-                <p className="text-xs font-semibold text-primary">Dapatkan +20 XP & +20 Poin Hadiah</p>
-              </div>
+            <div className="flex flex-col gap-1">
+              <h2 className="font-bold text-xl text-on-surface">Tulis Ulasan</h2>
+              <p className="text-xs font-semibold text-primary">Dapatkan +20 XP & +20 Poin Hadiah</p>
             </div>
             <p className="text-xs text-charcoal-subtle leading-relaxed">
               Masuk dengan akun pNongki kamu untuk membagikan pengalaman nugas serta memperoleh +20 XP dan +20 Poin Hadiah.
@@ -306,14 +301,9 @@ export default function DetailReviewsTab({
           >
             <div className="flex flex-col gap-1 pb-2 border-b border-border-hairline">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-primary-container text-on-primary-fixed flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">rate_review</span>
-                  </div>
-                  <h2 className="font-bold text-xl text-on-surface">
-                    {myReview ? 'Perbarui Ulasan' : 'Tulis Ulasan'}
-                  </h2>
-                </div>
+                <h2 className="font-bold text-xl text-on-surface">
+                  {myReview ? 'Perbarui Ulasan' : 'Tulis Ulasan'}
+                </h2>
                 {!myReview && (
                   <span className="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-fixed text-[11px] font-bold">
                     +20 XP & +20 Poin

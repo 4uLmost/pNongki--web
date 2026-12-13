@@ -44,14 +44,9 @@ export default function DetailMenuTab({
   return (
     <div className="bg-surface-card rounded-2xl md:rounded-3xl p-6 md:p-8 shadow-xs border border-border-hairline flex flex-col gap-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-hairline">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-on-surface">
-            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">menu_book</span>
-          </div>
-          <div>
-            <h2 className="text-xl md:text-2xl font-bold text-on-surface">Daftar Menu</h2>
-            <p className="text-xs text-charcoal-subtle">Harga dan ketersediaan menu diperbarui oleh pengelola tempat</p>
-          </div>
+        <div>
+          <h2 className="text-xl md:text-2xl font-bold text-on-surface">Daftar Menu</h2>
+          <p className="text-xs text-charcoal-subtle">Harga dan ketersediaan menu diperbarui oleh pengelola tempat</p>
         </div>
       </div>
 

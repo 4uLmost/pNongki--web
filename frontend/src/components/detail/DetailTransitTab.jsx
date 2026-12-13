@@ -44,14 +44,7 @@ export default function DetailTransitTab({
   return (
     <div className="bg-surface-card rounded-2xl md:rounded-3xl p-6 md:p-8 shadow-xs border border-border-hairline flex flex-col gap-6">
       <div className="flex items-center justify-between pb-2 border-b border-border-hairline">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-primary-container text-on-surface flex items-center justify-center">
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">location_on</span>
-          </div>
-          <div>
-            <h2 className="text-xl md:text-2xl font-bold text-on-surface">Lokasi & Rute</h2>
-          </div>
-        </div>
+        <h2 className="text-xl md:text-2xl font-bold text-on-surface">Lokasi & Rute</h2>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -152,23 +145,18 @@ export default function DetailTransitTab({
 
       <div id="transportasi-umum-section" className="mt-4 pt-6 border-t border-border-hairline flex flex-col gap-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary-container text-on-surface flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[22px]" aria-hidden="true">directions_bus</span>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-lg md:text-xl font-bold text-on-surface">
+                Akomodasi & Rute Transportasi Umum
+              </h3>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-container text-on-surface">
+                {currentTransitRoute.badge}
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-lg md:text-xl font-bold text-on-surface">
-                  Akomodasi & Rute Transportasi Umum
-                </h3>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-container text-on-surface">
-                  {currentTransitRoute.badge}
-                </span>
-              </div>
-              <p className="text-xs text-charcoal-subtle mt-0.5">
-                Panduan rute transportasi umum menuju {currentPlace.name}
-              </p>
-            </div>
+            <p className="text-xs text-charcoal-subtle mt-0.5">
+              Panduan rute transportasi umum menuju {currentPlace.name}
+            </p>
           </div>
 
           <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
