@@ -267,3 +267,12 @@ dialog.pnongki-popup-dialog::backdrop {
     block-size: 0;
   }
 }
+
+.pnongki-field:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #ba1a1a;
+  background-color: #fef2f2;
+}
+
+.pnongki-field:is(:user-invalid, .user-invalid-fallback) ~ .pnongki-field-error {
+  display: flex;
+}

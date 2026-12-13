@@ -447,6 +447,23 @@ function AppContent() {
     }
   };
 
+  // Handle direct place update sync from detail/reviews
+  const handlePlaceUpdated = useCallback((updatedPlace) => {
+    if (!updatedPlace?.id) return;
+    setSelectedPlace((prev) =>
+      prev && String(prev.id) === String(updatedPlace.id)
+        ? { ...prev, ...updatedPlace }
+        : prev,
+    );
+    setPlaces((prev) =>
+      prev.map((item) =>
+        item && String(item.id) === String(updatedPlace.id)
+          ? { ...item, ...updatedPlace }
+          : item,
+      ),
+    );
+  }, []);
+
   // Handle direct place selection to open DetailPage
   const handleSelectPlace = (place) => {
     recordRecentPlace(place);
@@ -552,11 +569,24 @@ function AppContent() {
         ) : currentPage === 'detail' ? (
           <DetailPage
             place={selectedPlace || places[0]}
+            selectedPlaceId={
+              selectedPlace?.id ||
+              (() => {
+                try {
+                  return localStorage.getItem('pnongki_selected_place_id');
+                } catch {
+                  return null;
+                }
+              })() ||
+              places[0]?.id ||
+              null
+            }
             isLoading={isPlacesLoading}
             loadError={placesError}
             onRetry={loadPlaces}
             favorites={favorites}
             onToggleFavorite={handleToggleFavorite}
+            onPlaceUpdated={handlePlaceUpdated}
             onNavigate={handleNavigate}
             onInviteClick={(place) => setInviteModalPlace(place)}
             currentCity={currentCity}

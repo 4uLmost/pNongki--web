@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../lib/api';
+import { buildLocationFromCoords, calculateHaversineKm } from '../lib/location';
 import { useAuth } from '../context/useAuth';
+import { useLocation } from '../context/useLocation';
 import {
   DEFAULT_SLIDES,
   getTransitGuide,
@@ -17,11 +19,13 @@ import DetailLightboxModal from '../components/detail/DetailLightboxModal';
 
 export default function DetailPage({
   place,
+  selectedPlaceId = null,
   isLoading = false,
   loadError = null,
   onRetry,
   favorites = [],
   onToggleFavorite,
+  onPlaceUpdated,
   onNavigate,
   onInviteClick,
   currentCity = 'Kampus ITB & Dago, Bandung',
@@ -54,21 +58,37 @@ export default function DetailPage({
   const currentUser = auth.user;
   const currentUserId = currentUser?.id;
   const currentUserName = currentUser?.name || currentUser?.full_name || 'Pengguna pNongki!';
+  const { location: userLocation, setLocation: setUserLocation } = useLocation();
+
+  const targetPlaceId = place?.id || selectedPlaceId || null;
+  const [detailPlace, setDetailPlace] = useState(place || null);
+  const [detailLoading, setDetailLoading] = useState(() => Boolean(targetPlaceId && !place));
+  const [detailError, setDetailError] = useState(null);
+  const [detailNotFound, setDetailNotFound] = useState(false);
+  const [detailFetchTick, setDetailFetchTick] = useState(0);
 
   const [reviewsList, setReviewsList] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewsError, setReviewsError] = useState(null);
   const [selectedStarFilter, setSelectedStarFilter] = useState('all');
   const [userRating, setUserRating] = useState(5);
   const [reviewInputText, setReviewInputText] = useState('');
-  const [isAnonymous, setIsAnonymous] = useState(false);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewFormError, setReviewFormError] = useState('');
   const [myReview, setMyReview] = useState(null);
   const [editingMyReview, setEditingMyReview] = useState(false);
+  const [editReviewScore, setEditReviewScore] = useState(5);
   const [editReviewText, setEditReviewText] = useState('');
 
-  const [mapZoom, setMapZoom] = useState(1);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const toastTimerRef = useRef(null);
   const [activeTransitMode, setActiveTransitMode] = useState('angkot');
 
-  const currentPlace = place;
+  const currentPlace =
+    detailPlace && targetPlaceId && String(detailPlace.id) === String(targetPlaceId)
+      ? detailPlace
+      : place || detailPlace;
 
   const isFavorite = currentPlace ? favorites.includes(currentPlace.id) : false;
   const isPartner = Boolean(
@@ -218,35 +238,133 @@ export default function DetailPage({
     };
   }, [isCarouselHovered, dynamicSlides.length]);
 
+  const showToast = useCallback((msg) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMessage(msg);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage('');
+    }, 3200);
+  }, []);
+
   useEffect(() => {
-    if (!currentPlace?.id) return;
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (place) {
+      setDetailPlace((prev) =>
+        prev && String(prev.id) === String(place.id) ? { ...place, ...prev } : place,
+      );
+    }
+  }, [place]);
+
+  useEffect(() => {
+    if (!targetPlaceId) {
+      setDetailLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
     let isMounted = true;
+    setDetailLoading(true);
+    setDetailError(null);
+    setDetailNotFound(false);
+
     api
-      .getPlaceReviews(currentPlace.id)
-      .then((revs) => {
+      .getPlaceById(targetPlaceId, {
+        lat: userLocation?.latitude,
+        lng: userLocation?.longitude,
+        signal: controller.signal,
+      })
+      .then((fetched) => {
         if (!isMounted) return;
-        if (Array.isArray(revs)) {
-          setReviewsList(revs);
-          if (currentUserId) {
-            const foundUserRev = revs.find((r) => r.userId === currentUserId);
-            if (foundUserRev) setMyReview(foundUserRev);
-          }
-        }
+        setDetailPlace(fetched);
+        setDetailError(null);
+        setDetailNotFound(false);
       })
       .catch((err) => {
-        console.warn('Gagal memuat ulasan tempat:', err);
+        if (!isMounted || err?.name === 'AbortError') return;
+        if (err?.status === 404) {
+          setDetailNotFound(true);
+          setDetailPlace(null);
+          return;
+        }
+        setDetailError(err?.message || 'Gagal memuat detail tempat dari server.');
+      })
+      .finally(() => {
+        if (isMounted) setDetailLoading(false);
       });
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
-  }, [currentPlace?.id, currentUserId]);
+  }, [targetPlaceId, userLocation?.latitude, userLocation?.longitude, detailFetchTick]);
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage('');
-    }, 2800);
+  const loadPlaceReviews = useCallback(async (placeId, signal) => {
+    if (!placeId) return;
+    setReviewsLoading(true);
+    setReviewsError(null);
+    try {
+      const revs = await api.getPlaceReviews(placeId, { signal });
+      if (Array.isArray(revs)) {
+        setReviewsList(revs);
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      setReviewsError(err?.message || 'Gagal memuat ulasan tempat.');
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const activeId = currentPlace?.id || targetPlaceId;
+    if (!activeId) return;
+    const controller = new AbortController();
+    loadPlaceReviews(activeId, controller.signal);
+    return () => controller.abort();
+  }, [currentPlace?.id, targetPlaceId, loadPlaceReviews]);
+
+  useEffect(() => {
+    if (!currentUserId) {
+      setMyReview(null);
+      return;
+    }
+    const foundUserRev = reviewsList.find((r) => r.userId === currentUserId) || null;
+    setMyReview(foundUserRev);
+    if (foundUserRev) {
+      setEditReviewScore(Number(foundUserRev.score || foundUserRev.rating || 5));
+      setEditReviewText(foundUserRev.text || foundUserRev.reviewText || '');
+    }
+  }, [reviewsList, currentUserId]);
+
+  const handleRequestGpsForMap = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      showToast('Browser tidak mendukung akses lokasi GPS.');
+      return;
+    }
+    setIsLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const nextLoc = buildLocationFromCoords(
+          position.coords.latitude,
+          position.coords.longitude,
+          'gps',
+          position.coords.accuracy,
+        );
+        setUserLocation(nextLoc);
+        setIsLocatingGps(false);
+        showToast('Posisi GPS diperbarui pada peta.');
+      },
+      () => {
+        setIsLocatingGps(false);
+        showToast('Tidak dapat mengakses GPS. Izinkan akses lokasi di browser.');
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+    );
   };
 
   const handleConfirmBooking = async () => {
@@ -266,72 +384,139 @@ export default function DetailPage({
         guestsCount: bookingGuestCount,
         seatingArea: bookingSeating,
       });
-      showToast('Reservasi meja berhasil dikonfirmasi dan tersimpan di database! 🎟️');
+      showToast('Reservasi meja berhasil dikonfirmasi dan tersimpan.');
     } catch (err) {
       console.warn('Gagal simpan reservasi ke server:', err);
-      showToast('Reservasi meja berhasil dikonfirmasi! 🎟️');
+      showToast('Reservasi meja berhasil dikonfirmasi.');
+    }
+  };
+
+  const applyReviewResponse = (result) => {
+    const saved = result?.review;
+    if (saved) {
+      setReviewsList((prev) => [saved, ...prev.filter((r) => r.id !== saved.id)]);
+      setMyReview(saved);
+      setEditReviewScore(Number(saved.score || saved.rating || 5));
+      setEditReviewText(saved.text || saved.reviewText || '');
+    }
+    if (result?.placeRating && currentPlace?.id) {
+      const updatedFields = {
+        id: currentPlace.id,
+        rating: result.placeRating.rating,
+        reviewCount: result.placeRating.reviewCount,
+        reviewsCount: result.placeRating.reviewCount,
+        review_count: result.placeRating.reviewCount,
+      };
+      setDetailPlace((prev) => (prev ? { ...prev, ...updatedFields } : prev));
+      onPlaceUpdated?.(updatedFields);
+    }
+    if (result?.gamification && auth.updateUserData) {
+      auth.updateUserData({
+        xpPoints: result.gamification.xpPoints,
+        pointsBalance: result.gamification.pointsBalance,
+        badgeId: result.gamification.badgeId,
+        badge: result.gamification.badge,
+      });
     }
   };
 
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
-    if (!reviewInputText.trim() || !currentPlace?.id) {
-      showToast('Silakan tulis ulasan atau pengalaman nugas kamu terlebih dahulu.');
+    if (!currentUserId) {
+      onNavigate?.('login', {
+        notice: 'Silakan masuk untuk mengirim ulasan dan memperoleh +20 XP.',
+      });
       return;
     }
 
-    const authorDisplayName = isAnonymous ? 'Mahasiswa Anonim' : currentUserName;
+    const trimmed = reviewInputText.trim();
+    if (trimmed.length < 3 || !currentPlace?.id) {
+      setReviewFormError('Tulis ulasan minimal 3 karakter sebelum mengirim.');
+      showToast('Tulis ulasan minimal 3 karakter terlebih dahulu.');
+      return;
+    }
 
+    setReviewFormError('');
+    setReviewSubmitting(true);
     try {
-      const createdReview = await api.addPlaceReview(currentPlace.id, {
-        userId: currentUserId,
-        rating: userRating,
-        text: reviewInputText.trim(),
+      const result = await api.upsertPlaceReview(currentPlace.id, {
+        score: userRating,
+        reviewText: trimmed,
+        method: 'POST',
       });
-
-      const newRev = createdReview || {
-        id: `rev-${Date.now()}`,
-        placeId: currentPlace.id,
-        userId: currentUserId,
-        author: authorDisplayName,
-        initials: (authorDisplayName || 'M').substring(0, 2).toUpperCase(),
-        bg: isAnonymous ? 'bg-surface-container-high' : 'bg-primary-container',
-        role: 'Baru saja • Ulasan Terverifikasi',
-        rating: userRating,
-        stars: userRating,
-        text: reviewInputText.trim(),
-      };
-
-      setReviewsList((prev) => [newRev, ...prev.filter((r) => r.id !== newRev.id)]);
-      setMyReview(newRev);
+      applyReviewResponse(result);
       setReviewInputText('');
-      showToast('Ulasan kamu berhasil dikirim dan tersimpan di database! ✨');
+      if (result?.gamification?.xpAwarded > 0) {
+        showToast(
+          `+${result.gamification.xpAwarded} XP & +${result.gamification.pointsAwarded} Poin Hadiah! Ulasan kamu tersimpan.`,
+        );
+      } else {
+        showToast('Ulasan kamu berhasil diperbarui.');
+      }
     } catch (err) {
-      console.error('Gagal kirim review:', err);
-      showToast('Gagal mengirim ulasan ke database. Silakan coba lagi.');
+      const msg = err?.message || 'Gagal mengirim ulasan. Silakan coba lagi.';
+      setReviewFormError(msg);
+      showToast(msg);
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
-  const handleDeleteMyReview = () => {
-    if (window.confirm('Apakah Anda yakin ingin menghapus ulasan Anda?')) {
+  const handleDeleteMyReview = async () => {
+    if (!currentPlace?.id || !currentUserId) return;
+    setReviewSubmitting(true);
+    try {
+      const res = await api.deleteMyPlaceReview(currentPlace.id);
+      setReviewsList((prev) => prev.filter((r) => r.userId !== currentUserId));
       setMyReview(null);
+      setEditingMyReview(false);
+      if (res?.placeRating) {
+        const updatedFields = {
+          id: currentPlace.id,
+          rating: res.placeRating.rating,
+          reviewCount: res.placeRating.reviewCount,
+          reviewsCount: res.placeRating.reviewCount,
+          review_count: res.placeRating.reviewCount,
+        };
+        setDetailPlace((prev) => (prev ? { ...prev, ...updatedFields } : prev));
+        onPlaceUpdated?.(updatedFields);
+      }
       showToast('Ulasan Anda telah dihapus.');
+    } catch (err) {
+      showToast(err?.message || 'Gagal menghapus ulasan.');
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
-  const handleSaveEditReview = () => {
-    if (!editReviewText.trim()) return;
-    setMyReview((prev) => ({
-      ...prev,
-      text: editReviewText.trim(),
-      role: 'Diperbarui baru saja • Mahasiswa Informatika',
-    }));
-    setEditingMyReview(false);
-    showToast('Ulasan Anda berhasil diperbarui!');
+  const handleSaveEditReview = async () => {
+    const trimmed = editReviewText.trim();
+    if (trimmed.length < 3 || !currentPlace?.id) {
+      showToast('Teks ulasan minimal 3 karakter.');
+      return;
+    }
+    setReviewSubmitting(true);
+    try {
+      const result = await api.upsertPlaceReview(currentPlace.id, {
+        score: editReviewScore,
+        reviewText: trimmed,
+        method: 'PUT',
+      });
+      applyReviewResponse(result);
+      setEditingMyReview(false);
+      showToast('Ulasan Anda berhasil diperbarui.');
+    } catch (err) {
+      showToast(err?.message || 'Gagal memperbarui ulasan.');
+    } finally {
+      setReviewSubmitting(false);
+    }
   };
+
+  const effectiveLoading = (isLoading || detailLoading) && !currentPlace;
+  const effectiveError = !currentPlace && !detailNotFound ? (detailError || loadError) : null;
 
   // Safe checks for Early Returns
-  if (isLoading && !place) {
+  if (effectiveLoading) {
     return (
       <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-12">
         <div className="animate-pulse space-y-6">
@@ -350,33 +535,34 @@ export default function DetailPage({
     );
   }
 
-  if (loadError && !place) {
+  if (effectiveError) {
     return (
       <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-20 flex flex-col items-center justify-center text-center min-h-[50vh]">
         <div className="w-16 h-16 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
-          <span className="material-symbols-outlined text-[36px]">wifi_off</span>
+          <span className="material-symbols-outlined text-[36px]" aria-hidden="true">wifi_off</span>
         </div>
-        <h2 className="text-xl sm:text-2xl font-bold text-on-surface mb-2">
+        <h1 className="text-xl sm:text-2xl font-bold text-on-surface mb-2">
           Gagal Memuat Detail Tempat
-        </h2>
+        </h1>
         <p className="text-sm text-charcoal-subtle max-w-md mb-6 font-medium">
-          {loadError || 'Koneksi ke database atau backend terputus. Pastikan internet aktif dan layanan tersedia.'}
+          {effectiveError}
         </p>
         <div className="flex items-center gap-3">
-          {onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="px-6 py-2.5 rounded-xl bg-primary-container text-on-surface text-sm font-bold shadow-xs hover:bg-accent-hover transition-all active:scale-95 cursor-pointer flex items-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[18px]">refresh</span>
-              <span>Coba Lagi</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setDetailFetchTick((t) => t + 1);
+              onRetry?.();
+            }}
+            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-primary-container text-on-primary-fixed text-sm font-bold shadow-xs hover:bg-accent-hover transition-all active:scale-95 cursor-pointer flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+            <span>Coba Lagi</span>
+          </button>
           <button
             type="button"
             onClick={() => onNavigate && onNavigate('beranda')}
-            className="px-5 py-2.5 rounded-xl border border-outline/30 text-on-surface text-sm font-bold hover:bg-surface-container-low transition-all cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-outline/30 text-on-surface text-sm font-bold hover:bg-surface-container-low transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             Kembali ke Beranda
           </button>
@@ -385,7 +571,7 @@ export default function DetailPage({
     );
   }
 
-  if (!currentPlace) {
+  if (detailNotFound || !currentPlace) {
     return (
       <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-20 flex flex-col items-center justify-center text-center min-h-[50vh]">
         <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
@@ -441,50 +627,66 @@ export default function DetailPage({
   const filteredReviews =
     selectedStarFilter === 'all'
       ? reviewsList
-      : reviewsList.filter((rev) => Math.floor(rev.rating) === Number(selectedStarFilter));
+      : selectedStarFilter === '3'
+      ? reviewsList.filter((rev) => Math.round(Number(rev.rating || rev.score)) <= 3)
+      : reviewsList.filter(
+          (rev) => Math.round(Number(rev.rating || rev.score)) === Number(selectedStarFilter),
+        );
+
+  const computedDistanceKm =
+    currentPlace.distanceKm !== undefined &&
+    currentPlace.distanceKm !== null &&
+    Number.isFinite(Number(currentPlace.distanceKm))
+      ? Number(currentPlace.distanceKm)
+      : calculateHaversineKm(
+          userLocation?.latitude,
+          userLocation?.longitude,
+          currentPlace.latitude,
+          currentPlace.longitude,
+        );
 
   const transitInfo = getTransitGuide(currentPlace, currentCity);
   const currentTransitRoute = transitInfo ? (transitInfo[activeTransitMode] || transitInfo.angkot) : null;
 
   const handleCopyTransitRoute = (modeInfo) => {
     if (!modeInfo || !transitInfo) return;
-    const textToCopy = `🚌 Panduan Rute Transportasi Umum ke ${currentPlace.name}:
-📍 Titik Awal: ${transitInfo.userOrigin}
-🎯 Tujuan: ${currentPlace.name} (${currentPlace.address || ''})
+    const textToCopy = `Panduan Rute Transportasi Umum ke ${currentPlace.name}:
+Titik Awal: ${transitInfo.userOrigin}
+Tujuan: ${currentPlace.name} (${currentPlace.address || ''})
 
 Mode: ${modeInfo.type} (${modeInfo.code})
-1. 🚶 Jalan Kaki: ${modeInfo.walkToPickup} menuju ${modeInfo.pickupPoint}
-2. 🚐 Naik: ${modeInfo.code}
+1. Jalan Kaki: ${modeInfo.walkToPickup} menuju ${modeInfo.pickupPoint}
+2. Naik: ${modeInfo.code}
    - Ciri: ${modeInfo.color || '-'}
    - Instruksi: ${modeInfo.instruction}
    - Estimasi Tarif: ${modeInfo.fare}
    - Estimasi Waktu: ${modeInfo.duration}
-3. 🛑 Titik Turun: ${modeInfo.dropPoint}
+3. Titik Turun: ${modeInfo.dropPoint}
    - Tips: ${modeInfo.dropTips}
-4. 🚶 Jalan Kaki: ${modeInfo.walkToDest} tiba di tujuan!
+4. Jalan Kaki: ${modeInfo.walkToDest} tiba di tujuan
 
-Estimasi Total: ${modeInfo.duration} • ${modeInfo.fare}`;
+Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(textToCopy);
     }
-    showToast('Panduan rute transportasi umum disalin ke papan klip! 📋');
+    showToast('Panduan rute transportasi umum disalin ke papan klip.');
   };
 
   const handleCopyAddress = () => {
-    const addr = currentPlace.address || 'Jl. Ir. H. Juanda No. 115, Coblong, Kota Bandung';
-    if (navigator.clipboard) {
+    const addr = currentPlace.address || '';
+    if (addr && navigator.clipboard) {
       navigator.clipboard.writeText(addr);
     }
-    showToast('Alamat lengkap tersalin ke papan klip! ✓');
+    showToast('Alamat lengkap tersalin ke papan klip.');
   };
 
   const handleCopyInviteLink = () => {
-    const link = `https://pnongki.id/place/${currentPlace.id || 'koffie-co'}`;
+    const link = `${window.location.origin}/#detail`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(link);
     }
-    showToast('Tautan ajak nongkrong berhasil disalin! 🚀');
+    showToast('Tautan tempat berhasil disalin.');
   };
 
   const currentSlide = dynamicSlides[currentSlideIndex] || dynamicSlides[0];
@@ -572,8 +774,13 @@ Estimasi Total: ${modeInfo.duration} • ${modeInfo.fare}`;
 
           {activeTab === 'ulasan' && (
             <DetailReviewsTab
+              currentUser={currentUser}
+              onNavigate={onNavigate}
               reviews={reviewsList}
               filteredReviews={filteredReviews}
+              reviewsLoading={reviewsLoading}
+              reviewsError={reviewsError}
+              onRetryReviews={() => loadPlaceReviews(currentPlace?.id)}
               selectedStarFilter={selectedStarFilter}
               setSelectedStarFilter={setSelectedStarFilter}
               handleReviewSubmit={handleReviewSubmit}
@@ -581,11 +788,13 @@ Estimasi Total: ${modeInfo.duration} • ${modeInfo.fare}`;
               setUserRating={setUserRating}
               reviewInputText={reviewInputText}
               setReviewInputText={setReviewInputText}
-              isAnonymous={isAnonymous}
-              setIsAnonymous={setIsAnonymous}
+              reviewSubmitting={reviewSubmitting}
+              reviewFormError={reviewFormError}
               myReview={myReview}
               editingMyReview={editingMyReview}
               setEditingMyReview={setEditingMyReview}
+              editReviewScore={editReviewScore}
+              setEditReviewScore={setEditReviewScore}
               editReviewText={editReviewText}
               setEditReviewText={setEditReviewText}
               handleDeleteMyReview={handleDeleteMyReview}
@@ -596,8 +805,10 @@ Estimasi Total: ${modeInfo.duration} • ${modeInfo.fare}`;
           {activeTab === 'lokasi' && (
             <DetailTransitTab
               currentPlace={currentPlace}
-              mapZoom={mapZoom}
-              setMapZoom={setMapZoom}
+              userLocation={userLocation}
+              distanceKm={computedDistanceKm}
+              onRequestGps={handleRequestGpsForMap}
+              isLocatingGps={isLocatingGps}
               handleCopyAddress={handleCopyAddress}
               currentTransitRoute={currentTransitRoute}
               transitInfo={transitInfo}

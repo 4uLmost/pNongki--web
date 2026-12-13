@@ -63,27 +63,13 @@ export default function DetailHeader({
 
           {(currentPlace.priceRange || currentPlace.price_range) && (
             <>
-              <span className="text-outline-variant">•</span>
+              <span className="text-outline-variant" aria-hidden="true">|</span>
               <div className="flex items-center gap-1 text-on-surface font-medium">
-                <span className="material-symbols-outlined text-[17px] text-charcoal-subtle">payments</span>
+                <span className="material-symbols-outlined text-[17px] text-charcoal-subtle" aria-hidden="true">payments</span>
                 <span>{currentPlace.priceRange || currentPlace.price_range}</span>
               </div>
             </>
           )}
-
-          <span className="text-outline-variant">•</span>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('lokasi');
-              setTimeout(() => {
-                document.getElementById('transportasi-umum-section')?.scrollIntoView({ behavior: 'smooth' });
-              }, 150);
-            }}
-            className="inline-flex items-center gap-1.5 text-primary hover:text-on-surface font-semibold transition-colors cursor-pointer"
-          >
-          </button>
         </div>
       </div>
 
@@ -96,10 +82,10 @@ export default function DetailHeader({
               onToggleFavorite(currentPlace.id, e);
             }
             if (showToast) {
-              showToast(isFavorite ? 'Dihapus dari favorit' : 'Tersimpan di tempat favorit! ❤️');
+              showToast(isFavorite ? 'Dihapus dari favorit' : 'Tersimpan di tempat favorit.');
             }
           }}
-          className={`h-11 px-4 rounded-xl transition-all flex items-center gap-2 border cursor-pointer active:scale-95 ${
+          className={`min-h-[44px] h-11 px-4 rounded-xl transition-all flex items-center gap-2 border cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             isFavorite
               ? 'bg-red-50 text-error border-red-200'
               : 'bg-surface-card hover:bg-surface-container border-border-hairline text-on-surface'
@@ -109,6 +95,7 @@ export default function DetailHeader({
             className={`material-symbols-outlined text-[20px] transition-colors ${
               isFavorite ? 'text-error fill-1' : 'text-charcoal-subtle'
             }`}
+            aria-hidden="true"
           >
             favorite
           </span>
@@ -119,9 +106,9 @@ export default function DetailHeader({
           href={`https://www.google.com/maps/dir/?api=1&destination=${currentPlace.latitude || -6.89245},${currentPlace.longitude || 107.61058}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="h-11 px-4 rounded-xl bg-surface-card hover:bg-surface-container border border-border-hairline text-on-surface text-sm font-semibold inline-flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+          className="min-h-[44px] h-11 px-4 rounded-xl bg-surface-card hover:bg-surface-container border border-border-hairline text-on-surface text-sm font-semibold inline-flex items-center gap-2 transition-all cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          <span className="material-symbols-outlined text-[18px] text-primary">directions</span>
+          <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">directions</span>
           <span>Petunjuk Arah</span>
         </a>
 
@@ -129,10 +116,10 @@ export default function DetailHeader({
           type="button"
           aria-label="Bagikan Tempat"
           onClick={handleCopyInviteLink}
-          className="h-11 w-11 rounded-xl bg-surface-card hover:bg-surface-container border border-border-hairline flex items-center justify-center text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer active:scale-95"
+          className="min-w-[44px] min-h-[44px] h-11 w-11 rounded-xl bg-surface-card hover:bg-surface-container border border-border-hairline flex items-center justify-center text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           title="Salin Tautan Tempat"
         >
-          <span className="material-symbols-outlined text-[19px]">share</span>
+          <span className="material-symbols-outlined text-[19px]" aria-hidden="true">share</span>
         </button>
       </div>
     </section>

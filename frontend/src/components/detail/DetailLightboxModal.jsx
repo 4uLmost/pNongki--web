@@ -121,7 +121,10 @@ export default function DetailLightboxModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 animate-in fade-in duration-200 select-none overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Galeri foto tempat"
+      className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-between p-4 sm:p-6 select-none overflow-y-auto"
       onClick={onClose}
     >
       {/* Top Header: Categories & Close button */}
@@ -160,9 +163,9 @@ export default function DetailLightboxModal({
           type="button"
           onClick={onClose}
           aria-label="Tutup Galeri"
-          className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer transition-colors shrink-0 ml-2"
+          className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer transition-colors shrink-0 ml-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-container"
         >
-          <span className="material-symbols-outlined text-[24px]">close</span>
+          <span className="material-symbols-outlined text-[24px]" aria-hidden="true">close</span>
         </button>
       </div>
 
@@ -175,6 +178,9 @@ export default function DetailLightboxModal({
           <img
             alt={currentSlide?.title || 'Foto Galeri'}
             src={currentSlide?.image}
+            width={1024}
+            height={640}
+            decoding="async"
             className="w-full h-full object-contain"
           />
 
@@ -247,6 +253,9 @@ export default function DetailLightboxModal({
                   <img
                     alt={slide.title}
                     src={slide.image}
+                    width={56}
+                    height={44}
+                    decoding="async"
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />

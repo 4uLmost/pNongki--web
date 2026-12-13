@@ -208,3 +208,35 @@ export function computeMapFocusBounds({
     points: targetPlaces.map((p) => [Number(p.latitude), Number(p.longitude)]),
   };
 }
+
+export function buildGoogleMapsDirectionsUrl({
+  latitude,
+  longitude,
+  originLatitude = null,
+  originLongitude = null,
+  travelMode = null,
+} = {}) {
+  const destLat = Number.isFinite(Number(latitude)) ? Number(latitude) : -6.8915;
+  const destLng = Number.isFinite(Number(longitude)) ? Number(longitude) : 107.6107;
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${destLat},${destLng}`,
+  });
+
+  if (
+    originLatitude !== null &&
+    originLatitude !== undefined &&
+    originLongitude !== null &&
+    originLongitude !== undefined &&
+    Number.isFinite(Number(originLatitude)) &&
+    Number.isFinite(Number(originLongitude))
+  ) {
+    params.set('origin', `${Number(originLatitude)},${Number(originLongitude)}`);
+  }
+
+  if (travelMode) {
+    params.set('travelmode', String(travelMode));
+  }
+
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}

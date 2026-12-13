@@ -129,15 +129,23 @@ export default function DetailOverviewTab({
                 <span className="text-sm font-medium text-on-surface">Setiap Hari</span>
                 <span className="text-sm font-bold text-status-open">Buka 24 Jam</span>
               </div>
-            ) : currentPlace.opening_hours?.weekday ? (
+            ) : currentPlace.opening_hours?.senin_jumat || currentPlace.opening_hours?.weekday ? (
               <>
                 <div className="flex items-center justify-between p-3 rounded-xl bg-surface-container-low border border-border-hairline">
-                  <span className="text-sm font-medium text-on-surface">Senin – Jumat</span>
-                  <span className="text-sm font-bold text-on-surface">{currentPlace.opening_hours.weekday} WIB</span>
+                  <span className="text-sm font-medium text-on-surface">Senin - Jumat</span>
+                  <span className="text-sm font-bold text-on-surface">
+                    {currentPlace.opening_hours.senin_jumat || currentPlace.opening_hours.weekday} WIB
+                  </span>
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-xl bg-surface-container-low border border-border-hairline">
-                  <span className="text-sm font-medium text-on-surface">Sabtu – Minggu</span>
-                  <span className="text-sm font-bold text-on-surface">{currentPlace.opening_hours.weekend || currentPlace.opening_hours.weekday} WIB</span>
+                  <span className="text-sm font-medium text-on-surface">Sabtu - Minggu</span>
+                  <span className="text-sm font-bold text-on-surface">
+                    {currentPlace.opening_hours.sabtu_minggu ||
+                      currentPlace.opening_hours.weekend ||
+                      currentPlace.opening_hours.senin_jumat ||
+                      currentPlace.opening_hours.weekday}{' '}
+                    WIB
+                  </span>
                 </div>
               </>
             ) : (
@@ -246,7 +254,7 @@ export default function DetailOverviewTab({
                         setBookingCode(`PNK-${Math.floor(100000 + Math.random() * 900000)}`);
                         setBookingSuccess(true);
                         if (showToast) {
-                          showToast('Reservasi meja berhasil dikonfirmasi! 🎟️');
+                          showToast('Reservasi meja berhasil dikonfirmasi.');
                         }
                       }
                     }}

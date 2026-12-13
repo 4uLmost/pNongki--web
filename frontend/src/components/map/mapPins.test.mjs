@@ -6,6 +6,7 @@ import {
   hasValidCoordinates,
   createSpotPinHtml,
   computeMapFocusBounds,
+  buildGoogleMapsDirectionsUrl,
 } from './mapPins.js';
 
 describe('mapPins utility', () => {
@@ -107,5 +108,25 @@ describe('mapPins utility', () => {
     });
     assert.equal(focus.mode, 'center');
     assert.deepEqual(focus.center, [-7.96, 112.63]);
+  });
+
+  it('builds valid Google Maps directions URLs with optional origin and travel mode', () => {
+    const basic = buildGoogleMapsDirectionsUrl({
+      latitude: -6.885,
+      longitude: 107.614,
+    });
+    assert.ok(basic.startsWith('https://www.google.com/maps/dir/?'));
+    assert.ok(basic.includes('destination=-6.885%2C107.614'));
+    assert.ok(!basic.includes('origin='));
+
+    const withOrigin = buildGoogleMapsDirectionsUrl({
+      latitude: -6.885,
+      longitude: 107.614,
+      originLatitude: -6.8915,
+      originLongitude: 107.6107,
+      travelMode: 'transit',
+    });
+    assert.ok(withOrigin.includes('origin=-6.8915%2C107.6107'));
+    assert.ok(withOrigin.includes('travelmode=transit'));
   });
 });

@@ -638,8 +638,22 @@ export const api = {
     };
   },
 
-  async getPlaceById(id) {
-    const place = await request(`/places/${id}`);
+  async getPlaceById(id, { lat, lng, signal } = {}) {
+    const params = new URLSearchParams();
+    if (
+      typeof lat === 'number' &&
+      typeof lng === 'number' &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng)
+    ) {
+      params.append('lat', String(lat));
+      params.append('lng', String(lng));
+    }
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const place = await request(`/places/${id}${qs}`, {
+      skipAuth: true,
+      ...(signal ? { signal } : {}),
+    });
     if (!place) {
       throw new Error('Tempat tidak ditemukan di database.');
     }
@@ -868,16 +882,39 @@ export const api = {
     });
   },
 
-  async getPlaceReviews(placeId) {
+  async getPlaceReviews(placeId, { signal } = {}) {
     if (!placeId) return [];
-    const reviews = await request(`/places/${placeId}/reviews`);
+    const reviews = await request(`/places/${placeId}/reviews`, {
+      skipAuth: true,
+      ...(signal ? { signal } : {}),
+    });
     return Array.isArray(reviews) ? reviews : [];
   },
 
-  async addPlaceReview(placeId, { userId, rating, text }) {
+  async upsertPlaceReview(
+    placeId,
+    { score, reviewText, rating, text, photoUrls, method = 'POST' } = {},
+  ) {
+    const cleanScore = Number(score ?? rating ?? 5);
+    const cleanText = String(reviewText ?? text ?? '').trim();
+    const payload = {
+      score: cleanScore,
+      reviewText: cleanText,
+      ...(Array.isArray(photoUrls) ? { photoUrls } : {}),
+    };
     return await request(`/places/${placeId}/reviews`, {
-      method: 'POST',
-      body: JSON.stringify({ userId, rating, text }),
+      method,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async addPlaceReview(placeId, payload) {
+    return await this.upsertPlaceReview(placeId, { ...payload, method: 'POST' });
+  },
+
+  async deleteMyPlaceReview(placeId) {
+    return await request(`/places/${placeId}/reviews/me`, {
+      method: 'DELETE',
     });
   },
 

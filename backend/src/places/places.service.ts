@@ -4,14 +4,21 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   PartnershipStatus,
   PlaceStatus,
   Prisma,
 } from '@prisma/client';
+import {
+  GamificationService,
+  XP_REWARDS,
+} from '../gamification/gamification.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseService } from '../supabase/supabase.service.js';
+import { UpsertReviewDto } from './dto/create-review.dto.js';
+import { PlaceDetailQueryDto } from './dto/place-detail-query.dto.js';
 import { QueryPlacesDto } from './dto/query-places.dto.js';
 import {
   CATALOG_CACHE_TTL_MS,
@@ -145,6 +152,69 @@ export interface PaginatedPlacesResponse {
   };
 }
 
+export interface PlaceReviewItem {
+  id: string;
+  placeId: string;
+  userId: string;
+  author: string;
+  initials: string;
+  avatarUrl: string | null;
+  campus: string;
+  role: string;
+  score: number;
+  rating: number;
+  stars: number;
+  reviewText: string;
+  text: string;
+  photoUrls: string[];
+  ownerReply: string | null;
+  ownerRepliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertPlaceReviewResponse {
+  review: PlaceReviewItem;
+  isUpdated: boolean;
+  placeRating: {
+    rating: number;
+    reviewCount: number;
+  };
+  gamification: {
+    xpAwarded: number;
+    pointsAwarded: number;
+    xpPoints: number;
+    pointsBalance: number;
+    badgeId: string | null;
+    badge: {
+      id: string;
+      name: string;
+      tierName: string;
+      minXp: number;
+      maxXp: number;
+      icon: string;
+      badgeColor: string;
+    } | null;
+  };
+}
+
+export interface DeletePlaceReviewResponse {
+  deleted: boolean;
+  placeId: string;
+  placeRating: {
+    rating: number;
+    reviewCount: number;
+  };
+}
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolvePlaceWhere(idOrSlug: string): Prisma.PlaceWhereUniqueInput {
+  const clean = String(idOrSlug || '').trim();
+  return UUID_REGEX.test(clean) ? { id: clean } : { slug: clean };
+}
+
 @Injectable()
 export class PlacesService {
   private readonly logger = new Logger(PlacesService.name);
@@ -154,7 +224,148 @@ export class PlacesService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(SupabaseService) private readonly supabaseService: SupabaseService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Inject(GamificationService)
+    private readonly gamificationService: GamificationService,
   ) {}
+
+  private mapPrismaPlaceToPublicItem(
+    place: any,
+    originLat: number = DEFAULT_ORIGIN_LAT,
+    originLng: number = DEFAULT_ORIGIN_LNG,
+  ): PublicPlaceItem {
+    const detail = place.detail;
+    const facilities = Array.isArray(detail?.facilities)
+      ? detail.facilities
+      : [];
+    const openStatus = place.openStatus || '';
+    const openingHours = detail?.openingHours ?? null;
+    const isPartner =
+      Boolean(place.isPartner) &&
+      place.partnershipStatus === PartnershipStatus.APPROVED;
+    const coverImageUrl = place.coverImageUrl || '';
+    const priceRange = place.priceRange || '';
+    const recommendedMenu = detail?.recommendedMenu || '';
+    const bookingUrl = detail?.bookingUrl ?? null;
+    const menus = Array.isArray(detail?.menus) ? detail.menus : [];
+    const menuImages = Array.isArray(detail?.menuImages)
+      ? detail.menuImages
+      : [];
+    const venuePhotos = Array.isArray(detail?.venuePhotos)
+      ? detail.venuePhotos
+      : [];
+    const contactPhone = detail?.contactPhone ?? null;
+    const instagram = detail?.instagram ?? null;
+    const createdAtIso =
+      place.createdAt instanceof Date
+        ? place.createdAt.toISOString()
+        : new Date(place.createdAt).toISOString();
+    const distanceKm = calculateHaversineKm(
+      originLat,
+      originLng,
+      place.latitude,
+      place.longitude,
+    );
+    const categoryLower = String(place.category).toLowerCase();
+    const statusLower = String(place.status).toLowerCase();
+    const partnershipLower = String(place.partnershipStatus).toLowerCase();
+
+    return {
+      id: place.id,
+      slug: place.slug ?? null,
+      name: place.name,
+      category: categoryLower,
+      address: place.address,
+      city: place.city,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      coverImageUrl,
+      cover_image_url: coverImageUrl,
+      imageUrl: coverImageUrl,
+      rating: Number(place.rating) || 0,
+      reviewCount: Number(place.reviewCount) || 0,
+      review_count: Number(place.reviewCount) || 0,
+      priceRange,
+      price_range: priceRange,
+      openStatus,
+      open_status: openStatus,
+      isOpenNow: isPlaceOpenNow(openStatus, openingHours),
+      is24Hours: isPlace24Hours(openStatus),
+      distanceKm,
+      facilities,
+      recommendedMenu,
+      recommended_menu: recommendedMenu,
+      bookingUrl,
+      booking_url: bookingUrl,
+      isPartner,
+      is_partner: isPartner,
+      partnershipStatus: partnershipLower,
+      partnership_status: partnershipLower,
+      status: statusLower,
+      description: detail?.description || '',
+      openingHours,
+      opening_hours: openingHours,
+      menus,
+      menuImages,
+      menu_images: menuImages,
+      venuePhotos,
+      venue_photos: venuePhotos,
+      contactPhone,
+      contact_phone: contactPhone,
+      instagram,
+      addedById: place.addedById ?? null,
+      added_by: place.addedById ?? null,
+      ownerId: place.ownerId ?? place.addedById ?? null,
+      owner_id: place.ownerId ?? place.addedById ?? null,
+      createdAt: createdAtIso,
+      created_at: createdAtIso,
+    };
+  }
+
+  private mapPrismaReviewToItem(row: any): PlaceReviewItem {
+    const author = row.user?.fullName || 'Mahasiswa';
+    const campus = row.user?.campus || 'Mahasiswa Pengguna pNongki!';
+    const initials = author
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part: string) => part[0]?.toUpperCase() || '')
+      .join('') || 'M';
+    const score = Number(row.score) || 5;
+    const createdAtIso =
+      row.createdAt instanceof Date
+        ? row.createdAt.toISOString()
+        : new Date(row.createdAt).toISOString();
+    const updatedAtIso =
+      row.updatedAt instanceof Date
+        ? row.updatedAt.toISOString()
+        : new Date(row.updatedAt || row.createdAt).toISOString();
+
+    return {
+      id: row.id,
+      placeId: row.placeId,
+      userId: row.userId,
+      author,
+      initials,
+      avatarUrl: row.user?.avatarUrl ?? null,
+      campus,
+      role: campus,
+      score,
+      rating: score,
+      stars: score,
+      reviewText: row.reviewText || '',
+      text: row.reviewText || '',
+      photoUrls: Array.isArray(row.photoUrls) ? row.photoUrls : [],
+      ownerReply: row.ownerReply ?? null,
+      ownerRepliedAt:
+        row.ownerRepliedAt instanceof Date
+          ? row.ownerRepliedAt.toISOString()
+          : row.ownerRepliedAt
+          ? new Date(row.ownerRepliedAt).toISOString()
+          : null,
+      createdAt: createdAtIso,
+      updatedAt: updatedAtIso,
+    };
+  }
 
   invalidateCatalogCache(): void {
     this.catalogCacheVersion += 1;
@@ -227,100 +438,13 @@ export class PlacesService {
 
     const mapped = rows
       .filter((place) => place.status === PlaceStatus.APPROVED)
-      .map((place) => {
-        const detail = place.detail;
-        const facilities = Array.isArray(detail?.facilities)
-          ? detail.facilities
-          : [];
-        const openStatus = place.openStatus || '';
-        const openingHours = detail?.openingHours ?? null;
-        const isPartner =
-          Boolean(place.isPartner) &&
-          place.partnershipStatus === PartnershipStatus.APPROVED;
-        const coverImageUrl = place.coverImageUrl || '';
-        const priceRange = place.priceRange || '';
-        const recommendedMenu = detail?.recommendedMenu || '';
-        const bookingUrl = detail?.bookingUrl ?? null;
-        const menus = Array.isArray(detail?.menus) ? detail.menus : [];
-        const menuImages = Array.isArray(detail?.menuImages)
-          ? detail.menuImages
-          : [];
-        const venuePhotos = Array.isArray(detail?.venuePhotos)
-          ? detail.venuePhotos
-          : [];
-        const contactPhone = detail?.contactPhone ?? null;
-        const instagram = detail?.instagram ?? null;
-        const createdAtIso =
+      .map((place) => ({
+        createdAtDate:
           place.createdAt instanceof Date
-            ? place.createdAt.toISOString()
-            : new Date(place.createdAt).toISOString();
-        const distanceKm = calculateHaversineKm(
-          originLat,
-          originLng,
-          place.latitude,
-          place.longitude,
-        );
-        const categoryLower = String(place.category).toLowerCase();
-        const statusLower = String(place.status).toLowerCase();
-        const partnershipLower = String(place.partnershipStatus).toLowerCase();
-
-        return {
-          createdAtDate:
-            place.createdAt instanceof Date
-              ? place.createdAt
-              : new Date(place.createdAt),
-          item: {
-            id: place.id,
-            slug: place.slug ?? null,
-            name: place.name,
-            category: categoryLower,
-            address: place.address,
-            city: place.city,
-            latitude: place.latitude,
-            longitude: place.longitude,
-            coverImageUrl,
-            cover_image_url: coverImageUrl,
-            imageUrl: coverImageUrl,
-            rating: Number(place.rating) || 0,
-            reviewCount: Number(place.reviewCount) || 0,
-            review_count: Number(place.reviewCount) || 0,
-            priceRange,
-            price_range: priceRange,
-            openStatus,
-            open_status: openStatus,
-            isOpenNow: isPlaceOpenNow(openStatus, openingHours),
-            is24Hours: isPlace24Hours(openStatus),
-            distanceKm,
-            facilities,
-            recommendedMenu,
-            recommended_menu: recommendedMenu,
-            bookingUrl,
-            booking_url: bookingUrl,
-            isPartner,
-            is_partner: isPartner,
-            partnershipStatus: partnershipLower,
-            partnership_status: partnershipLower,
-            status: statusLower,
-            description: detail?.description || '',
-            openingHours,
-            opening_hours: openingHours,
-            menus,
-            menuImages,
-            menu_images: menuImages,
-            venuePhotos,
-            venue_photos: venuePhotos,
-            contactPhone,
-            contact_phone: contactPhone,
-            instagram,
-            addedById: place.addedById ?? null,
-            added_by: place.addedById ?? null,
-            ownerId: place.ownerId ?? place.addedById ?? null,
-            owner_id: place.ownerId ?? place.addedById ?? null,
-            createdAt: createdAtIso,
-            created_at: createdAtIso,
-          } satisfies PublicPlaceItem,
-        };
-      })
+            ? place.createdAt
+            : new Date(place.createdAt),
+        item: this.mapPrismaPlaceToPublicItem(place, originLat, originLng),
+      }))
       .filter(({ item, createdAtDate }) => {
         if (
           normalizedQuery &&
@@ -436,57 +560,35 @@ export class PlacesService {
     return response;
   }
 
-  async findOne(id: string): Promise<PlaceItem | null> {
-    const client = this.supabaseService.getAdminClient();
-    const { data, error } = await client
-      .from('places')
-      .select('*, place_details(*)')
-      .eq('id', id)
-      .maybeSingle();
-
-    if (error || !data) {
-      return null;
+  async findOne(
+    idOrSlug: string,
+    query: PlaceDetailQueryDto = {},
+  ): Promise<PublicPlaceItem> {
+    if ((query.lat !== undefined) !== (query.lng !== undefined)) {
+      throw new BadRequestException(
+        'Parameter lat dan lng harus dikirim bersamaan.',
+      );
     }
 
-    const details = Array.isArray(data.place_details)
-      ? data.place_details[0]
-      : data.place_details;
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      include: { detail: true },
+    });
 
-    this.invalidateCatalogCache();
-    return {
-      id: data.id,
-      name: data.name,
-      category: data.category,
-      address: data.address,
-      city: data.city || 'Bandung',
-      latitude: data.latitude,
-      longitude: data.longitude,
-      cover_image_url: data.cover_image_url,
-      imageUrl: data.cover_image_url,
-      rating: Number(data.rating) || 0,
-      review_count: data.review_count || 0,
-      price_range: data.price_range || '',
-      open_status: data.open_status || '',
-      distanceKm: Number(data.distanceKm) || 1.2,
-      status: data.status || 'approved',
-      facilities: details?.facilities || [],
-      recommended_menu: details?.recommended_menu || '',
-      booking_url: details?.booking_url || null,
-      is_partner: Boolean(data.is_partner) || data.partnership_status === 'approved',
-      partnership_status: data.partnership_status || 'none',
-      description: details?.description || '',
-      opening_hours: details?.opening_hours || null,
-      menus: details?.menus || [],
-      menu_images: details?.menu_images || [],
-      venue_photos: details?.venue_photos || [],
-      contact_phone: details?.contact_phone || null,
-      instagram: details?.instagram || null,
-      added_by: data.added_by || null,
-      owner_id: data.owner_id || data.added_by || null,
-    };
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    return this.mapPrismaPlaceToPublicItem(
+      place,
+      query.lat ?? DEFAULT_ORIGIN_LAT,
+      query.lng ?? DEFAULT_ORIGIN_LNG,
+    );
   }
 
-  async create(placeData: Partial<PlaceItem>): Promise<PlaceItem> {
+  async create(
+    placeData: Partial<PlaceItem>,
+  ): Promise<PublicPlaceItem | PlaceItem> {
     const partnershipStatus =
       (placeData as any).partnership_status ||
       ((placeData as any).requestPartnership ? 'pending' : 'none');
@@ -570,9 +672,10 @@ export class PlacesService {
     }
 
     this.invalidateCatalogCache();
-    const createdPlace = await this.findOne(data.id);
-    if (createdPlace) {
-      return createdPlace;
+    try {
+      return await this.findOne(data.id);
+    } catch {
+      // Fallback to Supabase insert payload when not yet synced in read layer
     }
 
     return {
@@ -647,7 +750,10 @@ export class PlacesService {
     });
   }
 
-  async applyPartnership(placeId: string, partnershipData: any): Promise<PlaceItem | null> {
+  async applyPartnership(
+    placeId: string,
+    partnershipData: any,
+  ): Promise<PublicPlaceItem | PlaceItem | null> {
     const client = this.supabaseService.getAdminClient();
     const { data, error } = await client
       .from('places')
@@ -1006,7 +1112,10 @@ export class PlacesService {
     });
   }
 
-  async updateStatus(placeId: string, status: string): Promise<PlaceItem | null> {
+  async updateStatus(
+    placeId: string,
+    status: string,
+  ): Promise<PublicPlaceItem | PlaceItem | null> {
     const client = this.supabaseService.getAdminClient();
     const { error } = await client
       .from('places')
@@ -1024,86 +1133,225 @@ export class PlacesService {
     return this.findOne(placeId);
   }
 
-  async findPlaceReviews(placeId: string): Promise<any[]> {
-    const client = this.supabaseService.getAdminClient();
-    const { data, error } = await client
-      .from('ratings')
-      .select('*, users!user_id(id, full_name, name, avatar_url, campus, role)')
-      .eq('place_id', placeId)
-      .order('created_at', { ascending: false });
+  async findPlaceReviews(idOrSlug: string): Promise<PlaceReviewItem[]> {
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: { id: true },
+    });
 
-    if (error || !Array.isArray(data)) {
-      return [];
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
     }
 
-    return data.map((r: any) => ({
-      id: r.id,
-      placeId: r.place_id,
-      userId: r.user_id,
-      author: r.users?.full_name || r.users?.name || 'Mahasiswa',
-      initials: (r.users?.full_name || r.users?.name || 'M').substring(0, 2).toUpperCase(),
-      role: r.users?.campus || 'Mahasiswa Pengguna pNongki!',
-      rating: Number(r.score) || 5,
-      stars: Number(r.score) || 5,
-      text: r.review_text || '',
-      bg: 'bg-primary-container',
-      createdAt: r.created_at,
-    }));
+    const ratings = await this.prisma.rating.findMany({
+      where: { placeId: place.id },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            avatarUrl: true,
+            campus: true,
+            role: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return ratings.map((row) => this.mapPrismaReviewToItem(row));
   }
 
-  async addPlaceReview(placeId: string, reviewData: any): Promise<any> {
-    const client = this.supabaseService.getAdminClient();
-    const userId = reviewData.userId || 'da20d2a2-9a9c-4ce5-8784-68735378af5e';
-    const score = Number(reviewData.rating || reviewData.score) || 5;
-    const text = reviewData.text || reviewData.reviewText || '';
+  async upsertPlaceReview(
+    idOrSlug: string,
+    userId: string,
+    dto: UpsertReviewDto,
+  ): Promise<UpsertPlaceReviewResponse> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const place = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        select: { id: true },
+      });
 
-    const { data, error } = await client
-      .from('ratings')
-      .insert({
-        place_id: placeId,
-        user_id: userId,
-        score,
-        review_text: text,
-      })
-      .select('*, users!user_id(id, full_name, name, avatar_url, campus, role)')
-      .single();
+      if (!place) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
+      }
 
-    if (error) {
-      throw new Error(`Gagal menyimpan ulasan: ${error.message}`);
-    }
+      const existing = await tx.rating.findUnique({
+        where: {
+          placeId_userId: {
+            placeId: place.id,
+            userId,
+          },
+        },
+        select: { id: true },
+      });
 
-    const { data: allRatings } = await client
-      .from('ratings')
-      .select('score')
-      .eq('place_id', placeId);
+      const photoUrls = dto.photoUrls ?? [];
+      let savedReview: any;
+      let xpAwarded = 0;
+      let pointsAwarded = 0;
+      let gamificationTotals: {
+        xpPoints: number;
+        pointsBalance: number;
+        badgeId: string | null;
+      };
 
-    if (Array.isArray(allRatings) && allRatings.length > 0) {
-      const totalScore = allRatings.reduce((acc: number, curr: any) => acc + (Number(curr.score) || 0), 0);
-      const avgRating = Number((totalScore / allRatings.length).toFixed(1));
-      await client
-        .from('places')
-        .update({
-          rating: avgRating,
-          review_count: allRatings.length,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', placeId);
-    }
+      if (existing) {
+        savedReview = await tx.rating.update({
+          where: {
+            placeId_userId: {
+              placeId: place.id,
+              userId,
+            },
+          },
+          data: {
+            score: dto.score,
+            reviewText: dto.reviewText,
+            ...(dto.photoUrls !== undefined ? { photoUrls } : {}),
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                avatarUrl: true,
+                campus: true,
+                role: true,
+              },
+            },
+          },
+        });
+
+        const currentUser = await tx.user.findUnique({
+          where: { id: userId },
+          select: { xpPoints: true, pointsBalance: true, badgeId: true },
+        });
+        gamificationTotals = currentUser ?? {
+          xpPoints: 0,
+          pointsBalance: 0,
+          badgeId: null,
+        };
+      } else {
+        savedReview = await tx.rating.create({
+          data: {
+            placeId: place.id,
+            userId,
+            score: dto.score,
+            reviewText: dto.reviewText,
+            photoUrls,
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                avatarUrl: true,
+                campus: true,
+                role: true,
+              },
+            },
+          },
+        });
+
+        gamificationTotals = await this.gamificationService.awardContribution(
+          tx,
+          userId,
+          XP_REWARDS.REVIEW,
+          XP_REWARDS.REVIEW,
+        );
+        xpAwarded = XP_REWARDS.REVIEW;
+        pointsAwarded = XP_REWARDS.REVIEW;
+      }
+
+      const badge = gamificationTotals.badgeId
+        ? await tx.badge.findUnique({
+            where: { id: gamificationTotals.badgeId },
+            select: {
+              id: true,
+              name: true,
+              tierName: true,
+              minXp: true,
+              maxXp: true,
+              icon: true,
+              badgeColor: true,
+            },
+          })
+        : null;
+
+      const placeRating =
+        await this.gamificationService.recalculatePlaceRating(tx, place.id);
+
+      return {
+        review: this.mapPrismaReviewToItem(savedReview),
+        isUpdated: Boolean(existing),
+        placeRating,
+        gamification: {
+          xpAwarded,
+          pointsAwarded,
+          xpPoints: gamificationTotals.xpPoints,
+          pointsBalance: gamificationTotals.pointsBalance,
+          badgeId: gamificationTotals.badgeId,
+          badge,
+        },
+      };
+    });
 
     this.invalidateCatalogCache();
-    return {
-      id: data.id,
-      placeId: data.place_id,
-      userId: data.user_id,
-      author: data.users?.full_name || data.users?.name || 'Mahasiswa',
-      initials: (data.users?.full_name || data.users?.name || 'M').substring(0, 2).toUpperCase(),
-      role: data.users?.campus || 'Mahasiswa Pengguna pNongki!',
-      rating: Number(data.score) || 5,
-      stars: Number(data.score) || 5,
-      text: data.review_text || '',
-      bg: 'bg-primary-container',
-      createdAt: data.created_at,
-    };
+    return result;
+  }
+
+  async deleteMyPlaceReview(
+    idOrSlug: string,
+    userId: string,
+  ): Promise<DeletePlaceReviewResponse> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const place = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        select: { id: true },
+      });
+
+      if (!place) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
+      }
+
+      const existing = await tx.rating.findUnique({
+        where: {
+          placeId_userId: {
+            placeId: place.id,
+            userId,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!existing) {
+        throw new NotFoundException(
+          'Ulasan Anda pada tempat ini tidak ditemukan.',
+        );
+      }
+
+      await tx.rating.delete({
+        where: {
+          placeId_userId: {
+            placeId: place.id,
+            userId,
+          },
+        },
+      });
+
+      const placeRating =
+        await this.gamificationService.recalculatePlaceRating(tx, place.id);
+
+      return {
+        deleted: true,
+        placeId: place.id,
+        placeRating,
+      };
+    });
+
+    this.invalidateCatalogCache();
+    return result;
   }
 
   async findPlaceReservations(placeId: string): Promise<any[]> {

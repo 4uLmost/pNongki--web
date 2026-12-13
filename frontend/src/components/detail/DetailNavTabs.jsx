@@ -6,44 +6,57 @@ export default function DetailNavTabs({
   reviewCount = 0,
 }) {
   return (
-    <nav className="sticky top-20 z-30 -mx-4 px-4 md:-mx-8 md:px-8 lg:-mx-12 lg:px-12 bg-surface/95 backdrop-blur-md py-3 border-b border-border-hairline">
-      <div className="max-w-[1280px] mx-auto flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+    <nav
+      aria-label="Navigasi bagian detail tempat"
+      className="sticky top-16 lg:top-20 z-30 -mx-4 px-4 md:-mx-8 md:px-8 lg:-mx-12 lg:px-12 bg-surface/95 py-3 border-b border-border-hairline"
+    >
+      <div
+        role="tablist"
+        aria-label="Tab Informasi Tempat"
+        className="max-w-[1280px] mx-auto flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'fasilitas'}
           onClick={() => setActiveTab('fasilitas')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             activeTab === 'fasilitas'
               ? 'bg-inverse-surface text-inverse-on-surface shadow-xs font-bold'
               : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline'
           }`}
         >
-          <span className="material-symbols-outlined text-[18px]">interests</span>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">interests</span>
           <span>Fasilitas & Suasana</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'menu'}
           onClick={() => setActiveTab('menu')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             activeTab === 'menu'
               ? 'bg-inverse-surface text-inverse-on-surface shadow-xs font-bold'
               : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline'
           }`}
         >
-          <span className="material-symbols-outlined text-[18px]">restaurant_menu</span>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">restaurant_menu</span>
           <span>Daftar Menu</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'ulasan'}
           onClick={() => setActiveTab('ulasan')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             activeTab === 'ulasan'
               ? 'bg-inverse-surface text-inverse-on-surface shadow-xs font-bold'
               : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline'
           }`}
         >
-          <span className="material-symbols-outlined text-[18px]">rate_review</span>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">rate_review</span>
           <span>Ulasan Komunitas</span>
           <span
             className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
@@ -58,18 +71,19 @@ export default function DetailNavTabs({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'lokasi'}
           onClick={() => setActiveTab('lokasi')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             activeTab === 'lokasi'
               ? 'bg-inverse-surface text-inverse-on-surface shadow-xs font-bold'
               : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline'
           }`}
         >
-          <span className="material-symbols-outlined text-[18px]">directions_bus</span>
-          <span>Lokasi & Akses Transit</span>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">location_on</span>
+          <span>Lokasi & Rute</span>
         </button>
       </div>
     </nav>
   );
 }
-
