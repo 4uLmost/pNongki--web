@@ -27,12 +27,11 @@ export default function DetailPage({
   onToggleFavorite,
   onPlaceUpdated,
   onNavigate,
+  onBack,
   onInviteClick,
   currentCity = 'Kampus ITB & Dago, Bandung',
 }) {
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
-  const [isCarouselHovered, setIsCarouselHovered] = useState(false);
-  const autoSlideRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('fasilitas');
   const [selectedMenuCategory, setSelectedMenuCategory] = useState('all');
@@ -91,6 +90,7 @@ export default function DetailPage({
       : place || detailPlace;
 
   const isFavorite = currentPlace ? favorites.includes(currentPlace.id) : false;
+
   const isPartner = Boolean(
     currentPlace?.is_partner ||
     currentPlace?.isPartner ||
@@ -183,6 +183,20 @@ export default function DetailPage({
   // Slides untuk hero gallery carousel dan preview di atas (Area & Buku Menu Fisik saja)
   const dynamicSlides = builtHeroSlides;
 
+  const handleWriteReview = useCallback(() => {
+    setActiveTab('ulasan');
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const el = document.getElementById('detail-review-form');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const targetInput = el.querySelector('textarea, button');
+          targetInput?.focus?.({ preventScroll: true });
+        }
+      }, 60);
+    });
+  }, []);
+
   // Seluruh slides untuk modal Lightbox (Termasuk foto dari item daftar menu pilihan)
   const allSlides = [...builtHeroSlides];
   rawMenuItems.forEach((m, i) => {
@@ -208,10 +222,6 @@ export default function DetailPage({
     setCurrentSlideIndex((prev) => (prev === dynamicSlides.length - 1 ? 0 : prev + 1));
   };
 
-  const handleGoToSlide = (index) => {
-    setCurrentSlideIndex(index);
-  };
-
   const openLightboxWithIndex = (index) => {
     setLightboxIndex(index);
     setLightboxOpen(true);
@@ -226,17 +236,6 @@ export default function DetailPage({
       openLightboxWithIndex(0);
     }
   };
-
-  useEffect(() => {
-    if (isCarouselHovered || dynamicSlides.length <= 1) return;
-    autoSlideRef.current = setInterval(() => {
-      setCurrentSlideIndex((prev) => (prev + 1) % dynamicSlides.length);
-    }, 4500);
-
-    return () => {
-      if (autoSlideRef.current) clearInterval(autoSlideRef.current);
-    };
-  }, [isCarouselHovered, dynamicSlides.length]);
 
   const showToast = useCallback((msg) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -681,16 +680,6 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
     showToast('Alamat lengkap tersalin ke papan klip.');
   };
 
-  const handleCopyInviteLink = () => {
-    const link = `${window.location.origin}/#detail`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(link);
-    }
-    showToast('Tautan tempat berhasil disalin.');
-  };
-
-  const currentSlide = dynamicSlides[currentSlideIndex] || dynamicSlides[0];
-
   return (
     <div className="w-full bg-surface min-h-screen text-on-surface antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-fixed">
       {toastMessage && (
@@ -700,10 +689,15 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
         </div>
       )}
 
-      <div className="max-w-[1280px] w-full mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-8 flex flex-col gap-6 md:gap-8">
+      <div className="max-w-[1280px] w-full mx-auto px-4 md:px-8 lg:px-12 py-4 md:py-7 flex flex-col gap-4 md:gap-6">
         <DetailBreadcrumb
           currentPlace={currentPlace}
+          isFavorite={isFavorite}
           onNavigate={onNavigate}
+          onBack={onBack}
+          onToggleFavorite={onToggleFavorite}
+          onWriteReview={handleWriteReview}
+          showToast={showToast}
         />
 
         <DetailHeader
@@ -713,19 +707,17 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
           currentCity={currentCity}
           reviewCount={reviewsList.length}
           setActiveTab={setActiveTab}
+          onWriteReview={handleWriteReview}
           onToggleFavorite={onToggleFavorite}
           showToast={showToast}
-          handleCopyInviteLink={handleCopyInviteLink}
         />
 
         <DetailHeroGallery
           dynamicSlides={dynamicSlides}
+          allSlides={allSlides}
           currentSlideIndex={currentSlideIndex}
-          currentSlide={currentSlide}
-          setIsCarouselHovered={setIsCarouselHovered}
           handlePrevSlide={handlePrevSlide}
           handleNextSlide={handleNextSlide}
-          handleGoToSlide={handleGoToSlide}
           openLightboxWithIndex={openLightboxWithIndex}
           openLightboxWithImage={openLightboxWithImage}
         />

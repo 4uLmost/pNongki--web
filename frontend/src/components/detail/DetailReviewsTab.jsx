@@ -263,7 +263,10 @@ export default function DetailReviewsTab({
 
       <div className="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-36">
         {!currentUser ? (
-          <div className="bg-surface-card rounded-2xl md:rounded-3xl p-6 md:p-8 shadow-xs border border-border-hairline flex flex-col gap-4">
+          <div
+            id="detail-review-form"
+            className="bg-surface-card rounded-2xl md:rounded-3xl p-6 md:p-8 shadow-xs border border-border-hairline flex flex-col gap-4"
+          >
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-primary-container text-on-primary-fixed flex items-center justify-center">
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">rate_review</span>
@@ -290,6 +293,7 @@ export default function DetailReviewsTab({
           </div>
         ) : (
           <form
+            id="detail-review-form"
             onSubmit={(e) => {
               if (reviewInputText.trim().length < 3) {
                 setFieldTouched(true);

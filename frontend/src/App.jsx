@@ -8,6 +8,8 @@ import InviteModal from './components/InviteModal';
 import LocationModal from './components/LocationModal';
 import AuthAlertModal from './components/AuthAlertModal';
 import PartnershipPromptModal from './components/PartnershipPromptModal';
+import ExploreSearchModal from './components/explore/ExploreSearchModal';
+import ExploreAiModal from './components/explore/ExploreAiModal';
 import LandingPage from './pages/LandingPage';
 import ExplorePage from './pages/ExplorePage';
 import DetailPage from './pages/DetailPage';
@@ -79,6 +81,13 @@ function AppContent() {
   const { location: userLocation, setLocation: setUserLocation } = useLocation();
   const currentCity = userLocation.label;
   const [currentPage, setCurrentPage] = useState(getInitialPage);
+  const [previousPage, setPreviousPage] = useState('explore');
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true,
+  );
+  const [detailSearchOpen, setDetailSearchOpen] = useState(false);
+  const [detailAiOpen, setDetailAiOpen] = useState(false);
+  const [detailAiResult, setDetailAiResult] = useState(null);
   const [places, setPlaces] = useState([]);
   const [isPlacesLoading, setIsPlacesLoading] = useState(true);
   const [placesError, setPlacesError] = useState(null);
@@ -162,6 +171,15 @@ function AppContent() {
   useEffect(() => {
     loadPlaces();
   }, [loadPlaces]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Sinkronkan halaman aktif ke localStorage dan URL hash agar saat refresh tetap di halaman terakhir
   useEffect(() => {
@@ -416,12 +434,22 @@ function AppContent() {
     } else {
       setProfileParams({ tab: null, modal: null, scrollToRewards: false });
     }
-    setCurrentPage(page);
+    setCurrentPage((prev) => {
+      if (page === 'detail' && prev !== 'detail') {
+        setPreviousPage(prev);
+      }
+      return page;
+    });
     const isReturningToExplore = page === 'explore' && params.category === undefined && params.query === undefined;
     if (!params.scrollToRewards && !isReturningToExplore) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
+
+  const handleDetailBack = useCallback(() => {
+    const fallbackTarget = previousPage && previousPage !== 'detail' ? previousPage : 'explore';
+    setCurrentPage(fallbackTarget);
+  }, [previousPage]);
 
   // Handle adding new place to backend & local state
   const handleAddPlace = async (newPlace) => {
@@ -473,7 +501,12 @@ function AppContent() {
         localStorage.setItem('pnongki_selected_place_id', String(place.id));
       } catch {}
     }
-    setCurrentPage('detail');
+    setCurrentPage((prev) => {
+      if (prev !== 'detail') {
+        setPreviousPage(prev);
+      }
+      return 'detail';
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -518,7 +551,7 @@ function AppContent() {
   return (
     <div
       className={`bg-surface font-sans text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-fixed ${
-        isAuthPage ? '' : 'pb-16 lg:pb-0'
+        isAuthPage || currentPage === 'detail' ? '' : 'pb-16 lg:pb-0'
       }`}
     >
       {/* 1. REUSABLE NAVBAR (Disembunyikan pada Halaman Login & Register) */}
@@ -526,6 +559,9 @@ function AppContent() {
         <Navbar
           currentPage={currentPage}
           onNavigate={handleNavigate}
+          onBack={handleDetailBack}
+          onOpenDetailSearch={() => setDetailSearchOpen(true)}
+          onOpenDetailAi={() => setDetailAiOpen(true)}
           favoritesCount={favorites.length}
           notificationsCount={notifications.filter((n) => n.isUnread).length}
           onOpenFavorites={() => setFavoritesDrawerOpen(true)}
@@ -588,6 +624,7 @@ function AppContent() {
             onToggleFavorite={handleToggleFavorite}
             onPlaceUpdated={handlePlaceUpdated}
             onNavigate={handleNavigate}
+            onBack={handleDetailBack}
             onInviteClick={(place) => setInviteModalPlace(place)}
             currentCity={currentCity}
           />
@@ -788,6 +825,44 @@ function AppContent() {
         onClose={() => setPartnershipModalOpen(false)}
         onSelectChoice={handlePartnershipModalChoice}
       />
+
+      {currentPage === 'detail' && (
+        <>
+          <ExploreSearchModal
+            isOpen={detailSearchOpen}
+            onClose={() => setDetailSearchOpen(false)}
+            initialQuery=""
+            isDesktop={isDesktop}
+            userLocation={userLocation}
+            suggestedPlaces={places}
+            onSubmitQuery={(nextQuery) => {
+              setDetailSearchOpen(false);
+              handleNavigate('explore', { query: nextQuery, category: 'all' });
+            }}
+            onSelectPlace={(chosenPlace) => {
+              setDetailSearchOpen(false);
+              handleSelectPlace(chosenPlace);
+            }}
+          />
+
+          <ExploreAiModal
+            isOpen={detailAiOpen}
+            onClose={() => setDetailAiOpen(false)}
+            isDesktop={isDesktop}
+            userLocation={userLocation}
+            initialResult={detailAiResult}
+            onResultReady={setDetailAiResult}
+            onSelectPlace={(chosenPlace) => {
+              setDetailAiOpen(false);
+              handleSelectPlace(chosenPlace);
+            }}
+            onShowOnMap={() => {
+              setDetailAiOpen(false);
+              handleNavigate('explore');
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

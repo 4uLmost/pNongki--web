@@ -1,5 +1,46 @@
 import React from 'react';
 
+const CATEGORY_DISPLAY_MAP = {
+  nongkrong: 'Nongkrong & Chill',
+  nugas: 'Nugas & Co-working',
+  olahraga: 'Olahraga & Aktivitas',
+  'fasilitas-umum': 'Fasilitas Publik',
+};
+
+function RatingDots({ rating }) {
+  const numeric = Number(rating) || 0;
+  return (
+    <span className="inline-flex items-center gap-1" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((idx) => {
+        if (numeric >= idx - 0.15) {
+          return (
+            <span
+              key={idx}
+              className="w-3.5 h-3.5 rounded-full bg-primary inline-block shrink-0"
+            />
+          );
+        }
+        if (numeric >= idx - 0.65) {
+          return (
+            <span
+              key={idx}
+              className="relative w-3.5 h-3.5 rounded-full border border-primary bg-surface-card overflow-hidden inline-block shrink-0"
+            >
+              <span className="absolute inset-y-0 left-0 w-1/2 bg-primary" />
+            </span>
+          );
+        }
+        return (
+          <span
+            key={idx}
+            className="w-3.5 h-3.5 rounded-full border border-primary/45 bg-transparent inline-block shrink-0"
+          />
+        );
+      })}
+    </span>
+  );
+}
+
 export default function DetailHeader({
   currentPlace,
   isPartner,
@@ -7,122 +48,165 @@ export default function DetailHeader({
   currentCity,
   reviewCount,
   setActiveTab,
+  onWriteReview,
   onToggleFavorite,
   showToast,
-  handleCopyInviteLink,
 }) {
-  const displayRating =
-    Number(currentPlace.rating) > 0
-      ? Number(currentPlace.rating).toFixed(1)
-      : 'Baru';
-
+  const numericRating = Number(currentPlace.rating) || 0;
+  const displayRating = numericRating > 0 ? numericRating.toFixed(1) : '0.0';
   const displayReviewsCount =
     reviewCount !== undefined && reviewCount !== null
       ? reviewCount
       : currentPlace.reviewCount || 0;
+  const cityLabel = (
+    currentPlace.city ||
+    currentCity ||
+    'Bandung'
+  ).replace(/\s*\(.*?\)/, '');
+  const categoryLabel =
+    CATEGORY_DISPLAY_MAP[currentPlace.categoryKey] ||
+    currentPlace.category ||
+    'Spot Nongkrong';
+  const priceLabel = currentPlace.priceRange || currentPlace.price_range;
+
   return (
-    <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-      <div className="flex flex-col gap-2 max-w-3xl">
-        <div className="flex items-center gap-2 flex-wrap mb-1">
-          <span className="px-3 py-1 rounded-full bg-surface-container-high text-on-surface text-[11px] font-bold tracking-wider uppercase border border-border-hairline">
-            {currentPlace.categoryKey?.toUpperCase() || 'NUGAS & KERJA'}
-          </span>
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-3 min-w-0 flex-1">
+          <h1 className="text-3xl sm:text-4xl lg:text-[40px] font-extrabold text-on-surface tracking-tight leading-[1.12]">
+            {currentPlace.name}
+            {isPartner && (
+              <span className="hidden sm:inline-flex items-center gap-1 ml-2.5 align-middle text-xs font-semibold text-charcoal-subtle tracking-normal">
+                <span
+                  className="material-symbols-outlined text-[16px] text-primary"
+                  aria-hidden="true"
+                >
+                  verified
+                </span>
+                <span>Mitra Resmi</span>
+              </span>
+            )}
+          </h1>
+
           {isPartner && (
-            <span className="px-3 py-1 rounded-full bg-primary-container text-on-surface text-[11px] font-bold tracking-wider uppercase flex items-center gap-1.5 border border-primary/20">
-              <span className="material-symbols-outlined text-[14px]">handshake</span>
-              Mitra Resmi pNongki
+            <span
+              className="sm:hidden shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full text-primary mt-1"
+              title="Mitra Resmi pNongki"
+              aria-label="Mitra Resmi pNongki"
+            >
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                verified
+              </span>
             </span>
           )}
         </div>
 
-        <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-on-surface tracking-tight leading-tight">
-          {currentPlace.name}
-        </h1>
+        <div className="hidden sm:flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            aria-label={isFavorite ? 'Hapus dari favorit' : 'Simpan tempat favorit'}
+            aria-pressed={isFavorite}
+            onClick={(e) => {
+              onToggleFavorite?.(currentPlace.id, e);
+              showToast?.(
+                isFavorite ? 'Dihapus dari favorit.' : 'Tersimpan di tempat favorit.',
+              );
+            }}
+            className={`min-h-11 px-3.5 rounded-full transition-colors inline-flex items-center gap-1.5 text-sm font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              isFavorite
+                ? 'bg-red-50 text-error border border-red-200'
+                : 'hover:bg-surface-container text-on-surface'
+            }`}
+          >
+            <span
+              className={`material-symbols-outlined text-[19px] ${
+                isFavorite ? 'text-error fill-1' : 'text-on-surface'
+              }`}
+              aria-hidden="true"
+            >
+              favorite
+            </span>
+            <span className="underline underline-offset-4">
+              {isFavorite ? 'Tersimpan' : 'Simpan'}
+            </span>
+          </button>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sm text-charcoal-subtle">
+          <button
+            type="button"
+            onClick={onWriteReview}
+            className="min-h-11 px-4 rounded-full border border-on-surface/35 bg-surface-card hover:bg-surface-container text-on-surface text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              edit
+            </span>
+            <span>Review</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5 text-sm text-charcoal-subtle">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <button
             type="button"
             onClick={() => setActiveTab('ulasan')}
-            className="flex items-center gap-1.5 text-on-surface font-bold hover:text-primary transition-colors cursor-pointer group"
+            aria-label={`Rating ${displayRating} dari 5 berdasarkan ${displayReviewsCount} ulasan`}
+            className="inline-flex items-center gap-2 text-on-surface hover:text-primary transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <span className="material-symbols-outlined text-[18px] text-primary fill-1">star</span>
-            <span className="text-base">{displayRating}</span>
-            <span className="font-normal text-charcoal-subtle group-hover:underline">
+            <span className="font-bold text-sm">{displayRating}</span>
+            <RatingDots rating={numericRating} />
+            <span className="font-medium text-charcoal-subtle underline underline-offset-4 group-hover:text-on-surface">
               ({displayReviewsCount} ulasan)
             </span>
           </button>
 
-          <span className="text-outline-variant">•</span>
-
-          <div className="flex items-center gap-1 text-on-surface font-medium">
-            <span className="material-symbols-outlined text-[17px] text-charcoal-subtle">near_me</span>
-            <span>
-              {currentPlace.city || currentCity ? (currentPlace.city || currentCity.replace(/\s*\(.*?\)/, '')) : 'Bandung'}
+          <button
+            type="button"
+            onClick={onWriteReview}
+            className="sm:hidden inline-flex items-center gap-1 text-sm font-semibold text-on-surface underline underline-offset-4 hover:text-primary cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              edit
             </span>
-          </div>
+            <span>Review</span>
+          </button>
 
-          {(currentPlace.priceRange || currentPlace.price_range) && (
+          <span className="hidden sm:inline text-outline-variant" aria-hidden="true">
+            ·
+          </span>
+
+          <div className="hidden sm:flex items-center gap-2 flex-wrap text-on-surface">
+            <span className="font-medium">{cityLabel}</span>
+            <span className="text-outline-variant" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-medium">{categoryLabel}</span>
+            {priceLabel && (
+              <>
+                <span className="text-outline-variant" aria-hidden="true">
+                  ·
+                </span>
+                <span className="font-medium">{priceLabel}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="flex sm:hidden flex-wrap items-center gap-x-2 gap-y-1 text-xs text-on-surface-variant font-medium">
+          <span>{cityLabel}</span>
+          <span className="text-outline-variant" aria-hidden="true">
+            ·
+          </span>
+          <span>{categoryLabel}</span>
+          {priceLabel && (
             <>
-              <span className="text-outline-variant" aria-hidden="true">|</span>
-              <div className="flex items-center gap-1 text-on-surface font-medium">
-                <span className="material-symbols-outlined text-[17px] text-charcoal-subtle" aria-hidden="true">payments</span>
-                <span>{currentPlace.priceRange || currentPlace.price_range}</span>
-              </div>
+              <span className="text-outline-variant" aria-hidden="true">
+                ·
+              </span>
+              <span>{priceLabel}</span>
             </>
           )}
         </div>
       </div>
-
-      <div className="flex items-center gap-2.5 flex-wrap self-start lg:self-end">
-        <button
-          type="button"
-          aria-label="Simpan Tempat Favorit"
-          onClick={(e) => {
-            if (onToggleFavorite) {
-              onToggleFavorite(currentPlace.id, e);
-            }
-            if (showToast) {
-              showToast(isFavorite ? 'Dihapus dari favorit' : 'Tersimpan di tempat favorit.');
-            }
-          }}
-          className={`min-h-[44px] h-11 px-4 rounded-xl transition-all flex items-center gap-2 border cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-            isFavorite
-              ? 'bg-red-50 text-error border-red-200'
-              : 'bg-surface-card hover:bg-surface-container border-border-hairline text-on-surface'
-          }`}
-        >
-          <span
-            className={`material-symbols-outlined text-[20px] transition-colors ${
-              isFavorite ? 'text-error fill-1' : 'text-charcoal-subtle'
-            }`}
-            aria-hidden="true"
-          >
-            favorite
-          </span>
-          <span className="text-sm font-semibold">{isFavorite ? 'Tersimpan' : 'Simpan'}</span>
-        </button>
-
-        <a
-          href={`https://www.google.com/maps/dir/?api=1&destination=${currentPlace.latitude || -6.89245},${currentPlace.longitude || 107.61058}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="min-h-[44px] h-11 px-4 rounded-xl bg-surface-card hover:bg-surface-container border border-border-hairline text-on-surface text-sm font-semibold inline-flex items-center gap-2 transition-all cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">directions</span>
-          <span>Petunjuk Arah</span>
-        </a>
-
-        <button
-          type="button"
-          aria-label="Bagikan Tempat"
-          onClick={handleCopyInviteLink}
-          className="min-w-[44px] min-h-[44px] h-11 w-11 rounded-xl bg-surface-card hover:bg-surface-container border border-border-hairline flex items-center justify-center text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          title="Salin Tautan Tempat"
-        >
-          <span className="material-symbols-outlined text-[19px]" aria-hidden="true">share</span>
-        </button>
-      </div>
     </section>
   );
 }
-

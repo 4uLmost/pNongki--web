@@ -3,6 +3,9 @@ import React, { useState, useEffect, useRef } from 'react';
 export default function Navbar({
   currentPage,
   onNavigate,
+  onBack,
+  onOpenDetailSearch,
+  onOpenDetailAi,
   favoritesCount = 0,
   notificationsCount = 0,
   onOpenFavorites,
@@ -11,6 +14,7 @@ export default function Navbar({
   currentUser = null,
   onOpenPartnershipModal,
 }) {
+  const isDetailPage = currentPage === 'detail';
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -124,94 +128,151 @@ export default function Navbar({
   return (
     <>
       <header className="fixed top-0 w-full z-50 bg-surface-card/95 backdrop-blur-md border-b border-border-hairline shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
-        <div className="h-16 lg:h-20 max-w-[1440px] mx-auto px-4 md:px-8 flex items-center justify-between gap-4">
-        {/* Logo Brand */}
-        <button
-          type="button"
-          onClick={() => onNavigate('beranda')}
-          className="flex items-center group shrink-0 cursor-pointer text-left focus:outline-none"
+        <div
+          className={`h-16 lg:h-20 max-w-[1440px] mx-auto px-3 sm:px-4 md:px-8 flex items-center justify-between ${
+            isDetailPage ? 'gap-2 sm:gap-3 lg:gap-4' : 'gap-4'
+          }`}
         >
-          <img
-            src="/pNongki-Logo.png"
-            alt="pNongki!"
-            className="h-9 md:h-10 w-auto object-contain transition-transform group-hover:scale-105"
-          />
-        </button>
-
-        {/* Navigation Links */}
-        <nav aria-label="Navigasi utama" className="hidden lg:flex items-center gap-1">
-          <button
-            type="button"
-            aria-current={currentPage === 'beranda' ? 'page' : undefined}
-            onClick={() => onNavigate('beranda')}
-            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-              currentPage === 'beranda'
-                ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
-                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
-            }`}
-          >
-            Beranda
-          </button>
-          <button
-            type="button"
-            aria-current={currentPage === 'explore' || currentPage === 'detail' ? 'page' : undefined}
-            onClick={() => onNavigate('explore')}
-            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-              currentPage === 'explore' || currentPage === 'detail'
-                ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
-                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
-            }`}
-          >
-            Explore
-          </button>
-          <button
-            type="button"
-            aria-current={currentPage === 'tambah-tempat' ? 'page' : undefined}
-            onClick={() => onNavigate('tambah-tempat')}
-            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-              currentPage === 'tambah-tempat'
-                ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
-                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
-            }`}
-          >
-            Tambah Tempat
-          </button>
-          <button
-            type="button"
-            aria-current={currentPage === 'feeds' || currentPage === 'feed' ? 'page' : undefined}
-            onClick={() => onNavigate('feeds')}
-            className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-              currentPage === 'feeds' || currentPage === 'feed'
-                ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
-                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
-            }`}
-          >
-            Feeds
-          </button>
-
-          {/* Admin Dashboard Quick Link (Khusus Admin & Super Admin) */}
-          {isAdminUser && (
+        {isDetailPage ? (
+          <>
             <button
               type="button"
-              aria-current={currentPage === 'admin' ? 'page' : undefined}
-              onClick={() => onNavigate('admin')}
-              className={`ml-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                currentPage === 'admin'
-                  ? isSuperAdminUser
-                    ? 'bg-purple-700 text-white shadow-xs font-extrabold ring-2 ring-purple-600/30'
-                    : 'bg-primary text-white shadow-xs font-extrabold ring-2 ring-primary/20'
-                  : isSuperAdminUser
-                  ? 'bg-purple-700/10 text-purple-700 dark:text-purple-300 hover:bg-purple-700/20 border border-purple-700/30'
-                  : 'bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20'
-              }`}
+              onClick={() => (onBack ? onBack() : onNavigate('explore'))}
+              aria-label="Kembali ke halaman sebelumnya"
+              className="min-w-11 min-h-11 px-2 sm:px-3.5 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center gap-1.5 text-sm font-bold shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span className="material-symbols-outlined text-[16px]">
-                {isSuperAdminUser ? 'shield_person' : 'admin_panel_settings'}
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                arrow_back
               </span>
-              <span>{isSuperAdminUser ? 'Super Admin' : 'Admin Panel'}</span>
+              <span className="hidden sm:inline">Kembali</span>
             </button>
-          )}
-        </nav>
+
+            <div className="flex-1 min-w-0 max-w-2xl flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenDetailSearch}
+                aria-label="Cari tempat nongkrong atau nugas"
+                className="flex-1 min-w-0 min-h-11 px-3 sm:px-4 rounded-2xl border border-border-hairline bg-surface hover:border-outline-variant text-left flex items-center gap-2 shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span
+                  className="material-symbols-outlined text-[20px] text-primary shrink-0"
+                  aria-hidden="true"
+                >
+                  search
+                </span>
+                <span className="text-xs sm:text-sm font-medium text-charcoal-subtle truncate">
+                  Cari tempat nongkrong atau nugas...
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenDetailAi}
+                aria-label="Tanya AI"
+                title="Tanya AI"
+                className="shrink-0 min-w-11 min-h-11 px-2.5 md:px-4 rounded-2xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span
+                  className="material-symbols-outlined text-[19px] text-primary-container"
+                  aria-hidden="true"
+                >
+                  assistant
+                </span>
+                <span className="hidden md:inline">Tanya AI</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Logo Brand */}
+            <button
+              type="button"
+              onClick={() => onNavigate('beranda')}
+              className="flex items-center group shrink-0 cursor-pointer text-left focus:outline-none"
+            >
+              <img
+                src="/pNongki-Logo.png"
+                alt="pNongki!"
+                className="h-9 md:h-10 w-auto object-contain transition-transform group-hover:scale-105"
+              />
+            </button>
+
+            {/* Navigation Links */}
+            <nav aria-label="Navigasi utama" className="hidden lg:flex items-center gap-1">
+              <button
+                type="button"
+                aria-current={currentPage === 'beranda' ? 'page' : undefined}
+                onClick={() => onNavigate('beranda')}
+                className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  currentPage === 'beranda'
+                    ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                Beranda
+              </button>
+              <button
+                type="button"
+                aria-current={currentPage === 'explore' ? 'page' : undefined}
+                onClick={() => onNavigate('explore')}
+                className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  currentPage === 'explore'
+                    ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                Explore
+              </button>
+              <button
+                type="button"
+                aria-current={currentPage === 'tambah-tempat' ? 'page' : undefined}
+                onClick={() => onNavigate('tambah-tempat')}
+                className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  currentPage === 'tambah-tempat'
+                    ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                Tambah Tempat
+              </button>
+              <button
+                type="button"
+                aria-current={currentPage === 'feeds' || currentPage === 'feed' ? 'page' : undefined}
+                onClick={() => onNavigate('feeds')}
+                className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  currentPage === 'feeds' || currentPage === 'feed'
+                    ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                Feeds
+              </button>
+
+              {/* Admin Dashboard Quick Link (Khusus Admin & Super Admin) */}
+              {isAdminUser && (
+                <button
+                  type="button"
+                  aria-current={currentPage === 'admin' ? 'page' : undefined}
+                  onClick={() => onNavigate('admin')}
+                  className={`ml-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    currentPage === 'admin'
+                      ? isSuperAdminUser
+                        ? 'bg-purple-700 text-white shadow-xs font-extrabold ring-2 ring-purple-600/30'
+                        : 'bg-primary text-white shadow-xs font-extrabold ring-2 ring-primary/20'
+                      : isSuperAdminUser
+                      ? 'bg-purple-700/10 text-purple-700 dark:text-purple-300 hover:bg-purple-700/20 border border-purple-700/30'
+                      : 'bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    {isSuperAdminUser ? 'shield_person' : 'admin_panel_settings'}
+                  </span>
+                  <span>{isSuperAdminUser ? 'Super Admin' : 'Admin Panel'}</span>
+                </button>
+              )}
+            </nav>
+          </>
+        )}
 
         {/* Mobile Right Menu Dropdown */}
         <div className="relative lg:hidden" ref={mobileMenuRef}>
@@ -222,7 +283,8 @@ export default function Navbar({
             aria-expanded={isMobileMenuOpen}
             aria-haspopup="menu"
             aria-controls="mobile-account-menu"
-            className={`min-h-11 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            aria-label="Menu akun dan pintasan"
+            className={`min-w-11 min-h-11 px-2.5 sm:px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               isMobileMenuOpen
                 ? 'bg-inverse-surface text-inverse-on-surface border-inverse-surface'
                 : 'bg-surface border-border-hairline hover:bg-surface-container text-on-surface'
@@ -231,7 +293,7 @@ export default function Navbar({
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               {isMobileMenuOpen ? 'close' : 'menu'}
             </span>
-            <span>Menu</span>
+            <span className={isDetailPage ? 'hidden sm:inline' : ''}>Menu</span>
             {hasMobileBadge && !isMobileMenuOpen && (
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
@@ -648,45 +710,47 @@ export default function Navbar({
       </header>
 
       {/* Mobile Bottom Navigation */}
-      <nav
-        aria-label="Navigasi utama mobile"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface-card/95 backdrop-blur-md border-t border-border-hairline shadow-[0_-2px_12px_rgba(26,28,27,0.06)] pb-[env(safe-area-inset-bottom)]"
-      >
-        <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-1">
-          {mobileNavItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={item.active ? 'page' : undefined}
-              aria-label={item.ariaLabel}
-              onClick={() => onNavigate(item.id)}
-              className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
-            >
-              <span
-                className={`px-3 py-0.5 flex items-center justify-center transition-colors ${
-                  item.active ? 'text-primary' : 'text-charcoal-subtle'
-                }`}
+      {!isDetailPage && (
+        <nav
+          aria-label="Navigasi utama mobile"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface-card/95 backdrop-blur-md border-t border-border-hairline shadow-[0_-2px_12px_rgba(26,28,27,0.06)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-1">
+            {mobileNavItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={item.active ? 'page' : undefined}
+                aria-label={item.ariaLabel}
+                onClick={() => onNavigate(item.id)}
+                className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
               >
                 <span
-                  className={`material-symbols-outlined text-[22px] ${item.active ? 'fill-1' : ''}`}
-                  aria-hidden="true"
+                  className={`px-3 py-0.5 flex items-center justify-center transition-colors ${
+                    item.active ? 'text-primary' : 'text-charcoal-subtle'
+                  }`}
                 >
-                  {item.icon}
+                  <span
+                    className={`material-symbols-outlined text-[22px] ${item.active ? 'fill-1' : ''}`}
+                    aria-hidden="true"
+                  >
+                    {item.icon}
+                  </span>
                 </span>
-              </span>
-              <span
-                className={
-                  item.active
-                    ? 'font-extrabold text-primary'
-                    : 'font-semibold text-charcoal-subtle'
-                }
-              >
-                {item.label}
-              </span>
-            </button>
-          ))}
-        </div>
-      </nav>
+                <span
+                  className={
+                    item.active
+                      ? 'font-extrabold text-primary'
+                      : 'font-semibold text-charcoal-subtle'
+                  }
+                >
+                  {item.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
     </>
   );
 }
