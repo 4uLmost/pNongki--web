@@ -9,6 +9,8 @@ export default function DetailHeroGallery({
   currentSlideIndex = 0,
   handlePrevSlide,
   handleNextSlide,
+  openLightboxSingle,
+  openLightboxAlbum,
   openLightboxWithIndex,
 }) {
   const pool = allSlides.length > 0 ? allSlides : dynamicSlides;
@@ -25,12 +27,23 @@ export default function DetailHeroGallery({
   };
 
   const openPhotoAt = (targetImage, fallbackIdx = 0) => {
-    if (!targetImage) {
-      openLightboxWithIndex?.(fallbackIdx);
+    const foundIdx = targetImage
+      ? pool.findIndex((s) => s.image === targetImage)
+      : -1;
+    const resolvedIdx = foundIdx !== -1 ? foundIdx : fallbackIdx;
+    if (openLightboxSingle) {
+      openLightboxSingle(resolvedIdx);
       return;
     }
-    const foundIdx = pool.findIndex((s) => s.image === targetImage);
-    openLightboxWithIndex?.(foundIdx !== -1 ? foundIdx : fallbackIdx);
+    openLightboxWithIndex?.(resolvedIdx);
+  };
+
+  const handleOpenAlbum = () => {
+    if (openLightboxAlbum) {
+      openLightboxAlbum();
+      return;
+    }
+    openLightboxWithIndex?.(0);
   };
 
   return (
@@ -56,15 +69,15 @@ export default function DetailHeroGallery({
               fetchPriority="high"
               decoding="async"
               onError={handleImageError}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+              className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
             />
           </button>
 
           {totalPhotos > 0 && (
             <button
               type="button"
-              onClick={() => openLightboxWithIndex?.(0)}
-              aria-label={`Buka galeri berisi ${totalPhotos} foto`}
+              onClick={handleOpenAlbum}
+              aria-label={`Buka album galeri berisi ${totalPhotos} foto`}
               className="absolute bottom-3.5 right-3.5 min-h-10 px-3.5 py-1.5 rounded-full bg-inverse-surface/90 hover:bg-black text-inverse-on-surface text-xs font-bold inline-flex items-center gap-1.5 shadow-md border border-white/15 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-container"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -97,7 +110,7 @@ export default function DetailHeroGallery({
                   loading="lazy"
                   decoding="async"
                   onError={handleImageError}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                 />
               </button>
             ))}
@@ -167,8 +180,8 @@ export default function DetailHeroGallery({
         {totalPhotos > 0 && (
           <button
             type="button"
-            onClick={() => openLightboxWithIndex?.(currentSlideIndex)}
-            aria-label={`Buka galeri berisi ${totalPhotos} foto`}
+            onClick={handleOpenAlbum}
+            aria-label={`Buka album galeri berisi ${totalPhotos} foto`}
             className="absolute bottom-3 right-3 z-20 min-h-10 px-3.5 py-1.5 rounded-full bg-inverse-surface/90 hover:bg-black text-inverse-on-surface text-xs font-bold inline-flex items-center gap-1.5 shadow-md border border-white/15 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-container"
           >
             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">

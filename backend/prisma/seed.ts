@@ -841,8 +841,6 @@ async function main() {
         latitude: place.latitude,
         longitude: place.longitude,
         coverImageUrl: place.coverImageUrl,
-        rating: place.rating,
-        reviewCount: place.reviewCount,
         priceRange: place.priceRange,
         openStatus: place.openStatus,
         isPartner: place.isPartner,
@@ -860,8 +858,8 @@ async function main() {
         latitude: place.latitude,
         longitude: place.longitude,
         coverImageUrl: place.coverImageUrl,
-        rating: place.rating,
-        reviewCount: place.reviewCount,
+        rating: 0,
+        reviewCount: 0,
         priceRange: place.priceRange,
         openStatus: place.openStatus,
         isPartner: place.isPartner,
@@ -889,6 +887,32 @@ async function main() {
         bookingUrl: place.bookingUrl,
         contactPhone: place.contactPhone,
         instagram: place.instagram,
+      },
+    });
+  }
+
+  const ratingAggregates = await prisma.rating.groupBy({
+    by: ['placeId'],
+    _avg: { score: true },
+    _count: { score: true },
+  });
+  const aggregateMap = new Map(
+    ratingAggregates.map((agg) => [
+      agg.placeId,
+      {
+        rating: Math.round((agg._avg.score ?? 0) * 100) / 100,
+        reviewCount: agg._count.score,
+      },
+    ]),
+  );
+
+  for (const place of PLACES) {
+    const agg = aggregateMap.get(place.id) ?? { rating: 0, reviewCount: 0 };
+    await prisma.place.update({
+      where: { id: place.id },
+      data: {
+        rating: agg.rating,
+        reviewCount: agg.reviewCount,
       },
     });
   }

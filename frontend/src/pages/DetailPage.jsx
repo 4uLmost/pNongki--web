@@ -38,6 +38,7 @@ export default function DetailPage({
   const [menuPage, setMenuPage] = useState(1);
 
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxMode, setLightboxMode] = useState('single');
   const [lightboxIndex, setLightboxIndex] = useState(0);
 
   const [bookingGuestCount, setBookingGuestCount] = useState(2);
@@ -67,6 +68,7 @@ export default function DetailPage({
   const [detailFetchTick, setDetailFetchTick] = useState(0);
 
   const [reviewsList, setReviewsList] = useState([]);
+  const [reviewsLoaded, setReviewsLoaded] = useState(false);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState(null);
   const [selectedStarFilter, setSelectedStarFilter] = useState('all');
@@ -197,12 +199,11 @@ export default function DetailPage({
     });
   }, []);
 
-  // Seluruh slides untuk modal Lightbox (Termasuk foto dari item daftar menu pilihan)
+  // Seluruh slides untuk modal Lightbox (Area, Buku Menu, Item Menu, Foto Ulasan)
   const allSlides = [...builtHeroSlides];
   rawMenuItems.forEach((m, i) => {
     if (!m || !m.image || typeof m.image !== 'string' || !m.image.trim()) return;
     if (allSlides.some((s) => s.image === m.image)) return;
-    const priceStr = m.price || '';
     allSlides.push({
       id: `menu-${m.id || i}`,
       image: m.image,
@@ -210,7 +211,34 @@ export default function DetailPage({
       title: m.name || `Menu Rekomendasi #${i + 1}`,
       category: 'menu',
       tag: 'Daftar Menu',
-      desc: priceStr ? `${priceStr} • ${m.desc || 'Menu andalan'}` : m.desc || 'Menu andalan',
+      price: m.price || '',
+      desc: m.desc || 'Menu pilihan tempat ini',
+    });
+  });
+
+  reviewsList.forEach((rev, revIdx) => {
+    if (!Array.isArray(rev?.photoUrls)) return;
+    rev.photoUrls.forEach((photoUrl, photoIdx) => {
+      if (!photoUrl || typeof photoUrl !== 'string' || !photoUrl.trim()) return;
+      if (allSlides.some((s) => s.image === photoUrl)) return;
+      allSlides.push({
+        id: `review-${rev.id || revIdx}-${photoIdx}`,
+        image: photoUrl,
+        badge: 'Foto Ulasan',
+        title: `Foto dari ${rev.author || 'Pengguna pNongki'}`,
+        category: 'review',
+        tag: 'Foto Ulasan',
+        desc: rev.reviewText || rev.text || '',
+        reviewMeta: {
+          author: rev.author || 'Mahasiswa',
+          initials: rev.initials || 'M',
+          avatarUrl: rev.avatarUrl || null,
+          campus: rev.campus || rev.role || 'Mahasiswa Pengguna pNongki',
+          score: Number(rev.score ?? rev.rating) || 5,
+          text: rev.reviewText || rev.text || '',
+          createdAt: rev.createdAt || null,
+        },
+      });
     });
   });
 
@@ -222,19 +250,26 @@ export default function DetailPage({
     setCurrentSlideIndex((prev) => (prev === dynamicSlides.length - 1 ? 0 : prev + 1));
   };
 
-  const openLightboxWithIndex = (index) => {
+  const openLightboxSingle = (index = 0) => {
+    setLightboxMode('single');
     setLightboxIndex(index);
     setLightboxOpen(true);
+  };
+
+  const openLightboxAlbum = () => {
+    setLightboxMode('album');
+    setLightboxIndex(0);
+    setLightboxOpen(true);
+  };
+
+  const openLightboxWithIndex = (index) => {
+    openLightboxSingle(index);
   };
 
   const openLightboxWithImage = (targetImage) => {
     if (!targetImage) return;
     const foundIdx = allSlides.findIndex((s) => s.image === targetImage);
-    if (foundIdx !== -1) {
-      openLightboxWithIndex(foundIdx);
-    } else {
-      openLightboxWithIndex(0);
-    }
+    openLightboxSingle(foundIdx !== -1 ? foundIdx : 0);
   };
 
   const showToast = useCallback((msg) => {
@@ -304,12 +339,14 @@ export default function DetailPage({
 
   const loadPlaceReviews = useCallback(async (placeId, signal) => {
     if (!placeId) return;
+    setReviewsLoaded(false);
     setReviewsLoading(true);
     setReviewsError(null);
     try {
       const revs = await api.getPlaceReviews(placeId, { signal });
       if (Array.isArray(revs)) {
         setReviewsList(revs);
+        setReviewsLoaded(true);
       }
     } catch (err) {
       if (err?.name === 'AbortError') return;
@@ -680,6 +717,20 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
     showToast('Alamat lengkap tersalin ke papan klip.');
   };
 
+  const effectiveReviewCount = reviewsLoaded
+    ? reviewsList.length
+    : Number(currentPlace.reviewCount || 0);
+  const effectiveRating = reviewsLoaded
+    ? reviewsList.length > 0
+      ? reviewsList.reduce(
+          (acc, rev) => acc + (Number(rev.score ?? rev.rating) || 0),
+          0,
+        ) / reviewsList.length
+      : 0
+    : effectiveReviewCount > 0
+    ? Number(currentPlace.rating || 0)
+    : 0;
+
   return (
     <div className="w-full bg-surface min-h-screen text-on-surface antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-fixed">
       {toastMessage && (
@@ -705,7 +756,8 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
           isPartner={isPartner}
           isFavorite={isFavorite}
           currentCity={currentCity}
-          reviewCount={reviewsList.length}
+          rating={effectiveRating}
+          reviewCount={effectiveReviewCount}
           setActiveTab={setActiveTab}
           onWriteReview={handleWriteReview}
           onToggleFavorite={onToggleFavorite}
@@ -718,6 +770,8 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
           currentSlideIndex={currentSlideIndex}
           handlePrevSlide={handlePrevSlide}
           handleNextSlide={handleNextSlide}
+          openLightboxSingle={openLightboxSingle}
+          openLightboxAlbum={openLightboxAlbum}
           openLightboxWithIndex={openLightboxWithIndex}
           openLightboxWithImage={openLightboxWithImage}
         />
@@ -725,7 +779,7 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
         <DetailNavTabs
           activeTab={activeTab}
           setActiveTab={setActiveTab}
-          reviewCount={reviewsList.length}
+          reviewCount={effectiveReviewCount}
         />
 
         <div className="w-full">
@@ -814,10 +868,17 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
 
       <DetailLightboxModal
         isOpen={lightboxOpen}
+        initialMode={lightboxMode}
         onClose={() => setLightboxOpen(false)}
         slides={allSlides}
         currentIndex={lightboxIndex}
         setCurrentIndex={setLightboxIndex}
+        place={currentPlace}
+        rating={effectiveRating}
+        reviewCount={effectiveReviewCount}
+        isFavorite={isFavorite}
+        onToggleFavorite={onToggleFavorite}
+        showToast={showToast}
       />
     </div>
   );

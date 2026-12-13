@@ -7,8 +7,9 @@ const CATEGORY_DISPLAY_MAP = {
   'fasilitas-umum': 'Fasilitas Publik',
 };
 
-function RatingDots({ rating }) {
+export function RatingDots({ rating, size = 'md' }) {
   const numeric = Number(rating) || 0;
+  const dotClass = size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5';
   return (
     <span className="inline-flex items-center gap-1" aria-hidden="true">
       {[1, 2, 3, 4, 5].map((idx) => {
@@ -16,7 +17,7 @@ function RatingDots({ rating }) {
           return (
             <span
               key={idx}
-              className="w-3.5 h-3.5 rounded-full bg-primary inline-block shrink-0"
+              className={`${dotClass} rounded-full bg-primary inline-block shrink-0`}
             />
           );
         }
@@ -24,7 +25,7 @@ function RatingDots({ rating }) {
           return (
             <span
               key={idx}
-              className="relative w-3.5 h-3.5 rounded-full border border-primary bg-surface-card overflow-hidden inline-block shrink-0"
+              className={`relative ${dotClass} rounded-full border border-primary bg-surface-card overflow-hidden inline-block shrink-0`}
             >
               <span className="absolute inset-y-0 left-0 w-1/2 bg-primary" />
             </span>
@@ -33,7 +34,7 @@ function RatingDots({ rating }) {
         return (
           <span
             key={idx}
-            className="w-3.5 h-3.5 rounded-full border border-primary/45 bg-transparent inline-block shrink-0"
+            className={`${dotClass} rounded-full border border-primary/45 bg-transparent inline-block shrink-0`}
           />
         );
       })}
@@ -46,18 +47,23 @@ export default function DetailHeader({
   isPartner,
   isFavorite,
   currentCity,
+  rating,
   reviewCount,
   setActiveTab,
   onWriteReview,
   onToggleFavorite,
   showToast,
 }) {
-  const numericRating = Number(currentPlace.rating) || 0;
-  const displayRating = numericRating > 0 ? numericRating.toFixed(1) : '0.0';
   const displayReviewsCount =
     reviewCount !== undefined && reviewCount !== null
-      ? reviewCount
-      : currentPlace.reviewCount || 0;
+      ? Number(reviewCount)
+      : Number(currentPlace.reviewCount || 0);
+  const rawRating =
+    rating !== undefined && rating !== null
+      ? Number(rating)
+      : Number(currentPlace.rating || 0);
+  const numericRating = displayReviewsCount > 0 ? rawRating : 0;
+  const displayRating = numericRating > 0 ? numericRating.toFixed(1) : '0.0';
   const cityLabel = (
     currentPlace.city ||
     currentCity ||
@@ -157,17 +163,6 @@ export default function DetailHeader({
             <span className="font-medium text-charcoal-subtle underline underline-offset-4 group-hover:text-on-surface">
               ({displayReviewsCount} ulasan)
             </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onWriteReview}
-            className="sm:hidden inline-flex items-center gap-1 text-sm font-semibold text-on-surface underline underline-offset-4 hover:text-primary cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-              edit
-            </span>
-            <span>Review</span>
           </button>
 
           <span className="hidden sm:inline text-outline-variant" aria-hidden="true">
