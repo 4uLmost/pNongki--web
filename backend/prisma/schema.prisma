@@ -218,7 +218,7 @@ model Rating {
   reviewText      String    @map("review_text")
   photoUrls       String[]  @default([]) @map("photo_urls")
   visitWith       String?   @map("visit_with")
-  wifiScore       Int?      @map("wifi_score")
+  facilityScore   Int?      @map("facility_score")
   atmosphereScore Int?      @map("atmosphere_score")
   valueScore      Int?      @map("value_score")
   serviceScore    Int?      @map("service_score")

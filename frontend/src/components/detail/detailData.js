@@ -189,7 +189,7 @@ export const VISIT_WITH_OPTIONS = [
 ];
 
 export const REVIEW_ASPECTS = [
-  { key: 'wifiScore', label: 'WiFi & Colokan' },
+  { key: 'facilityScore', label: 'Fasilitas' },
   { key: 'atmosphereScore', label: 'Suasana' },
   { key: 'valueScore', label: 'Menu & Harga' },
   { key: 'serviceScore', label: 'Pelayanan' },

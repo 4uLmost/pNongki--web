@@ -173,6 +173,7 @@ export default function EmbeddedMapViewer({
         zoom={16}
         scrollWheelZoom={true}
         zoomControl={true}
+        attributionControl={false}
         className="w-full h-full z-0"
       >
         <TileLayer
@@ -235,15 +236,6 @@ export default function EmbeddedMapViewer({
           </Popup>
         </Marker>
       </MapContainer>
-
-      <div className="pointer-events-none absolute top-3 left-14 right-14 z-[450] flex items-center gap-2">
-        <div className="pointer-events-auto bg-surface-card/95 border border-border-hairline px-3 py-1.5 rounded-full shadow-2xs inline-flex items-center gap-1.5 text-on-surface text-[11px] font-bold">
-          <span className="w-2 h-2 rounded-full bg-status-open" aria-hidden="true" />
-          <span>
-            {placeLat.toFixed(5)}, {placeLng.toFixed(5)}
-          </span>
-        </div>
-      </div>
 
       <div className="absolute top-3 right-3 z-[450] flex flex-col items-end gap-1.5">
         <button

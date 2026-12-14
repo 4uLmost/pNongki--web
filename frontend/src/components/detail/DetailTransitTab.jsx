@@ -15,10 +15,6 @@ export default function DetailTransitTab({
   activeTransitMode,
   setActiveTransitMode,
 }) {
-  const facilities = Array.isArray(currentPlace?.facilities)
-    ? currentPlace.facilities
-    : [];
-  const hasParking = facilities.some((f) => String(f).toLowerCase().includes('parkir'));
   const resolvedDistance =
     distanceKm !== null && Number.isFinite(Number(distanceKm))
       ? Number(distanceKm)
@@ -63,12 +59,9 @@ export default function DetailTransitTab({
         </div>
 
         <div className="lg:col-span-5 flex flex-col gap-4">
-          <div className="bg-surface-container-low rounded-xl p-5 flex flex-col gap-3.5 border border-border-hairline">
+          <div className="bg-surface-card rounded-xl p-5 flex flex-col gap-3.5 border border-border-hairline">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-[20px]" aria-hidden="true">pin_drop</span>
-                <h3 className="text-sm font-bold text-on-surface">Alamat Lengkap</h3>
-              </div>
+              <h3 className="text-sm font-bold text-on-surface">Alamat Lengkap</h3>
               <button
                 type="button"
                 onClick={handleCopyAddress}
@@ -90,26 +83,10 @@ export default function DetailTransitTab({
               )}
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap pt-1">
-              {hasValidCoordinates(currentPlace) && (
-                <span className="px-2.5 py-1 rounded-md bg-surface-card text-on-surface text-[11px] font-medium border border-border-hairline flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[13px] text-status-open" aria-hidden="true">check_circle</span>
-                  Titik Koordinat Terverifikasi
-                </span>
-              )}
-              {hasParking && (
-                <span className="px-2.5 py-1 rounded-md bg-surface-card text-on-surface text-[11px] font-medium border border-border-hairline flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[13px] text-primary" aria-hidden="true">local_parking</span>
-                  Area Parkir Tersedia
-                </span>
-              )}
-            </div>
-
             <div className="pt-2 border-t border-border-hairline flex flex-col gap-2 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-charcoal-subtle flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">near_me</span>
-                  Jarak dari {userLocation?.label || 'posisi kamu'}:
+                <span className="text-charcoal-subtle">
+                  Jarak dari lokasi Anda:
                 </span>
                 <span className="font-bold text-on-surface shrink-0">
                   {resolvedDistance !== null ? `${resolvedDistance.toFixed(2)} km` : 'Tidak tersedia'}
@@ -146,14 +123,9 @@ export default function DetailTransitTab({
       <div id="transportasi-umum-section" className="mt-4 pt-6 border-t border-border-hairline flex flex-col gap-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-lg md:text-xl font-bold text-on-surface">
-                Akomodasi & Rute Transportasi Umum
-              </h3>
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-container text-on-surface">
-                {currentTransitRoute.badge}
-              </span>
-            </div>
+            <h3 className="text-lg md:text-xl font-bold text-on-surface">
+              Akomodasi & Rute Transportasi Umum
+            </h3>
             <p className="text-xs text-charcoal-subtle mt-0.5">
               Panduan rute transportasi umum menuju {currentPlace.name}
             </p>
@@ -205,16 +177,14 @@ export default function DetailTransitTab({
           <div className="flex items-center gap-4 flex-wrap border-t md:border-t-0 pt-3 md:pt-0 border-border-hairline text-xs">
             <div className="flex flex-col items-start md:items-end">
               <span className="text-[10px] text-charcoal-subtle uppercase tracking-wider font-semibold">Estimasi Waktu</span>
-              <span className="font-bold text-on-surface flex items-center gap-1">
-                <span className="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">schedule</span>
+              <span className="font-bold text-on-surface">
                 {currentTransitRoute.duration}
               </span>
             </div>
             <div className="h-7 w-px bg-border-hairline hidden md:block" />
             <div className="flex flex-col items-start md:items-end">
               <span className="text-[10px] text-charcoal-subtle uppercase tracking-wider font-semibold">Estimasi Tarif</span>
-              <span className="font-bold text-primary flex items-center gap-1">
-                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">payments</span>
+              <span className="font-bold text-primary">
                 {currentTransitRoute.fare}
               </span>
             </div>
@@ -233,9 +203,6 @@ export default function DetailTransitTab({
           >
             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">local_taxi</span>
             <span>Angkot (Angkutan Kota)</span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full ${activeTransitMode === 'angkot' ? 'bg-white/20 text-white' : 'bg-primary-container text-on-surface'}`}>
-              Paling Hemat
-            </span>
           </button>
 
           <button
@@ -249,9 +216,6 @@ export default function DetailTransitTab({
           >
             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">directions_bus</span>
             <span>Bus Trans / Teman Bus</span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full ${activeTransitMode === 'bus' ? 'bg-white/20 text-white' : 'bg-surface-container text-on-surface'}`}>
-              Ber-AC
-            </span>
           </button>
         </div>
 

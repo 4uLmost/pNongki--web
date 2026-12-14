@@ -168,7 +168,7 @@ export interface PlaceReviewItem {
   text: string;
   photoUrls: string[];
   visitWith: string | null;
-  wifiScore: number | null;
+  facilityScore: number | null;
   atmosphereScore: number | null;
   valueScore: number | null;
   serviceScore: number | null;
@@ -361,7 +361,7 @@ export class PlacesService {
       text: row.reviewText || '',
       photoUrls: Array.isArray(row.photoUrls) ? row.photoUrls : [],
       visitWith: row.visitWith ?? null,
-      wifiScore: row.wifiScore ?? null,
+      facilityScore: row.facilityScore ?? null,
       atmosphereScore: row.atmosphereScore ?? null,
       valueScore: row.valueScore ?? null,
       serviceScore: row.serviceScore ?? null,
@@ -1220,7 +1220,7 @@ export class PlacesService {
             reviewText: dto.reviewText,
             ...(dto.photoUrls !== undefined ? { photoUrls } : {}),
             ...(dto.visitWith !== undefined ? { visitWith: dto.visitWith } : {}),
-            ...(dto.wifiScore !== undefined ? { wifiScore: dto.wifiScore } : {}),
+            ...(dto.facilityScore !== undefined ? { facilityScore: dto.facilityScore } : {}),
             ...(dto.atmosphereScore !== undefined
               ? { atmosphereScore: dto.atmosphereScore }
               : {}),
@@ -1258,7 +1258,7 @@ export class PlacesService {
             reviewText: dto.reviewText,
             photoUrls,
             visitWith: dto.visitWith ?? null,
-            wifiScore: dto.wifiScore ?? null,
+            facilityScore: dto.facilityScore ?? null,
             atmosphereScore: dto.atmosphereScore ?? null,
             valueScore: dto.valueScore ?? null,
             serviceScore: dto.serviceScore ?? null,

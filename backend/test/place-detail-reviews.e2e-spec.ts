@@ -37,7 +37,7 @@ interface InMemoryRating {
   reviewText: string;
   photoUrls: string[];
   visitWith: string | null;
-  wifiScore: number | null;
+  facilityScore: number | null;
   atmosphereScore: number | null;
   valueScore: number | null;
   serviceScore: number | null;
@@ -190,7 +190,7 @@ function createStatefulPlacePrisma() {
       reviewText: 'Suasana tenang dan banyak stopkontak.',
       photoUrls: [],
       visitWith: null,
-      wifiScore: null,
+      facilityScore: null,
       atmosphereScore: null,
       valueScore: null,
       serviceScore: null,
@@ -260,7 +260,7 @@ function createStatefulPlacePrisma() {
           reviewText: data.reviewText,
           photoUrls: data.photoUrls ?? [],
           visitWith: data.visitWith ?? null,
-          wifiScore: data.wifiScore ?? null,
+          facilityScore: data.facilityScore ?? null,
           atmosphereScore: data.atmosphereScore ?? null,
           valueScore: data.valueScore ?? null,
           serviceScore: data.serviceScore ?? null,
@@ -524,7 +524,7 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       .send({
         score: 5,
         reviewText: 'Skor aspek di luar rentang harus ditolak.',
-        wifiScore: 6,
+        facilityScore: 6,
       })
       .expect(400);
 
@@ -557,7 +557,7 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
         score: 5,
         reviewText: '<script>x()</script><b>WiFi kencang</b> untuk nugas malam.',
         visitWith: 'Bareng Teman',
-        wifiScore: 5,
+        facilityScore: 5,
         atmosphereScore: 4,
         valueScore: 5,
         serviceScore: 4,
@@ -572,7 +572,7 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       score: 5,
       reviewText: 'WiFi kencang untuk nugas malam.',
       visitWith: 'Bareng Teman',
-      wifiScore: 5,
+      facilityScore: 5,
       atmosphereScore: 4,
       valueScore: 5,
       serviceScore: 4,
@@ -609,7 +609,7 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
         score: 2,
         reviewText: 'Update review: agak ramai saat jam makan siang.',
         visitWith: 'Nugas Sendiri',
-        wifiScore: 3,
+        facilityScore: 3,
         atmosphereScore: 2,
       })
       .expect(200);
@@ -620,7 +620,7 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       score: 2,
       reviewText: 'Update review: agak ramai saat jam makan siang.',
       visitWith: 'Nugas Sendiri',
-      wifiScore: 3,
+      facilityScore: 3,
       atmosphereScore: 2,
       valueScore: 5,
       serviceScore: 4,

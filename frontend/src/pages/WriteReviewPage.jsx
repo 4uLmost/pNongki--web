@@ -89,7 +89,7 @@ export default function WriteReviewPage({
     () => existingReview?.visitWith ?? null,
   );
   const [aspectScores, setAspectScores] = useState(() => ({
-    wifiScore: existingReview?.wifiScore ?? null,
+    facilityScore: existingReview?.facilityScore ?? null,
     atmosphereScore: existingReview?.atmosphereScore ?? null,
     valueScore: existingReview?.valueScore ?? null,
     serviceScore: existingReview?.serviceScore ?? null,
@@ -148,7 +148,7 @@ export default function WriteReviewPage({
       setScore(Number(existingReview.score ?? existingReview.rating ?? 5));
       setVisitWith(existingReview.visitWith ?? null);
       setAspectScores({
-        wifiScore: existingReview.wifiScore ?? null,
+        facilityScore: existingReview.facilityScore ?? null,
         atmosphereScore: existingReview.atmosphereScore ?? null,
         valueScore: existingReview.valueScore ?? null,
         serviceScore: existingReview.serviceScore ?? null,
@@ -175,7 +175,7 @@ export default function WriteReviewPage({
             setScore(Number(found.score ?? found.rating ?? 5));
             setVisitWith(found.visitWith ?? null);
             setAspectScores({
-              wifiScore: found.wifiScore ?? null,
+              facilityScore: found.facilityScore ?? null,
               atmosphereScore: found.atmosphereScore ?? null,
               valueScore: found.valueScore ?? null,
               serviceScore: found.serviceScore ?? null,
@@ -299,7 +299,7 @@ export default function WriteReviewPage({
         reviewText: trimmedText,
         photoUrls,
         visitWith: visitWith ?? null,
-        wifiScore: aspectScores.wifiScore ?? null,
+        facilityScore: aspectScores.facilityScore ?? null,
         atmosphereScore: aspectScores.atmosphereScore ?? null,
         valueScore: aspectScores.valueScore ?? null,
         serviceScore: aspectScores.serviceScore ?? null,

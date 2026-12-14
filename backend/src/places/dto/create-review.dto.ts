@@ -100,8 +100,8 @@ export class UpsertReviewDto {
   })
   visitWith?: string | null;
 
-  @OptionalAspectScore('Skor aspek WiFi & Colokan (opsional, 1-5)')
-  wifiScore?: number | null;
+  @OptionalAspectScore('Skor aspek Fasilitas (opsional, 1-5)')
+  facilityScore?: number | null;
 
   @OptionalAspectScore('Skor aspek Suasana (opsional, 1-5)')
   atmosphereScore?: number | null;
