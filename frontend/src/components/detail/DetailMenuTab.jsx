@@ -33,7 +33,6 @@ export default function DetailMenuTab({
   const safePage = Math.min(Math.max(1, menuPage), totalPages);
   const startIdx = (safePage - 1) * MENU_PAGE_SIZE;
   const paginatedMenuItems = filteredMenuItems.slice(startIdx, startIdx + MENU_PAGE_SIZE);
-  const recommendedMenuText = currentPlace?.recommendedMenu || currentPlace?.recommended_menu;
 
   const handleImageError = (e) => {
     if (e.currentTarget.src !== FALLBACK_MENU_IMAGE) {
@@ -89,21 +88,10 @@ export default function DetailMenuTab({
           )}
 
           <div className="bg-surface-container-low rounded-xl p-4 md:p-5 flex flex-col gap-3 border border-border-hairline">
-            <div className="flex items-center justify-between pb-2 border-b border-border-hairline flex-wrap gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-primary" aria-hidden="true" />
-                <h3 className="text-xs font-bold text-on-surface uppercase tracking-wider">
-                  Daftar Menu Pilihan
-                </h3>
-                {recommendedMenuText && (
-                  <span className="text-[11px] font-semibold bg-primary-container text-on-primary-fixed px-2.5 py-0.5 rounded-full">
-                    Andalan: {recommendedMenuText}
-                  </span>
-                )}
-              </div>
-              <span className="text-[11px] text-charcoal-subtle">
-                {filteredMenuItems.length} Menu Ditampilkan
-              </span>
+            <div className="pb-2 border-b border-border-hairline">
+              <h3 className="text-xs font-bold text-on-surface uppercase tracking-wider">
+                Daftar Menu
+              </h3>
             </div>
 
             {paginatedMenuItems.length === 0 ? (
@@ -229,9 +217,8 @@ export default function DetailMenuTab({
 
         <div className="lg:col-span-5 flex flex-col gap-4 lg:sticky lg:top-36">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-on-surface flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-primary text-[20px]" aria-hidden="true">photo_camera</span>
-              Buku Menu Fisik
+            <span className="text-sm font-bold text-on-surface">
+              Foto Menu
             </span>
           </div>
 
@@ -239,8 +226,8 @@ export default function DetailMenuTab({
             {dynamicMenuBookPhotos.length === 0 ? (
               <div className="p-8 border border-dashed border-border-hairline rounded-2xl bg-surface-card text-center flex flex-col items-center justify-center">
                 <span className="material-symbols-outlined text-[32px] text-charcoal-subtle mb-1" aria-hidden="true">photo_camera</span>
-                <p className="text-xs font-semibold text-on-surface">Buku menu fisik belum tersedia.</p>
-                <p className="text-[11px] text-charcoal-subtle mt-0.5">Belum ada foto lembar buku menu yang diunggah.</p>
+                <p className="text-xs font-semibold text-on-surface">Foto menu belum tersedia.</p>
+                <p className="text-[11px] text-charcoal-subtle mt-0.5">Belum ada foto menu yang diunggah.</p>
               </div>
             ) : (
               dynamicMenuBookPhotos.map((book) => (

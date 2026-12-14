@@ -65,19 +65,19 @@ export default function DetailOverviewTab({
           </h2>
 
           {Array.isArray(currentPlace.facilities) && currentPlace.facilities.length > 0 ? (
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+            <ul className="grid grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-2.5">
               {currentPlace.facilities.map((fac, idx) => (
                 <li
                   key={idx}
-                  className="flex items-center gap-2.5 py-1 text-sm font-medium text-on-surface"
+                  className="flex items-start gap-2 sm:gap-2.5 py-1 text-xs sm:text-sm font-medium text-on-surface min-w-0"
                 >
                   <span
-                    className="material-symbols-outlined text-[18px] text-primary shrink-0"
+                    className="material-symbols-outlined text-[17px] sm:text-[18px] text-primary shrink-0 mt-0.5"
                     aria-hidden="true"
                   >
                     check_circle
                   </span>
-                  <span>{String(fac || '').trim()}</span>
+                  <span className="min-w-0 break-words leading-snug">{String(fac || '').trim()}</span>
                 </li>
               ))}
             </ul>
