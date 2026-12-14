@@ -172,6 +172,39 @@ export const RATING_LABELS = [
   'Sempurna! (5/5)',
 ];
 
+export const REVIEW_VERDICT_LABELS = [
+  'Buruk',
+  'Kurang',
+  'Cukup',
+  'Bagus',
+  'Luar Biasa',
+];
+
+export const VISIT_WITH_OPTIONS = [
+  'Nugas Sendiri',
+  'Bareng Teman',
+  'Rapat Tim',
+  'Pasangan',
+  'Keluarga',
+];
+
+export const REVIEW_ASPECTS = [
+  { key: 'wifiScore', label: 'WiFi & Colokan' },
+  { key: 'atmosphereScore', label: 'Suasana' },
+  { key: 'valueScore', label: 'Menu & Harga' },
+  { key: 'serviceScore', label: 'Pelayanan' },
+];
+
+export function getRatingVerdict(rating) {
+  const num = Number(rating) || 0;
+  if (num <= 0) return '';
+  if (num >= 4.5) return 'Luar Biasa';
+  if (num >= 3.5) return 'Bagus';
+  if (num >= 2.5) return 'Cukup';
+  if (num >= 1.5) return 'Kurang';
+  return 'Buruk';
+}
+
 export const FACILITY_ICON_MAP = {
   wifi: 'wifi_tethering',
   stopkontak: 'electrical_services',

@@ -36,6 +36,11 @@ interface InMemoryRating {
   score: number;
   reviewText: string;
   photoUrls: string[];
+  visitWith: string | null;
+  wifiScore: number | null;
+  atmosphereScore: number | null;
+  valueScore: number | null;
+  serviceScore: number | null;
   ownerReply: string | null;
   ownerRepliedAt: Date | null;
   createdAt: Date;
@@ -184,6 +189,11 @@ function createStatefulPlacePrisma() {
       score: 4,
       reviewText: 'Suasana tenang dan banyak stopkontak.',
       photoUrls: [],
+      visitWith: null,
+      wifiScore: null,
+      atmosphereScore: null,
+      valueScore: null,
+      serviceScore: null,
       ownerReply: 'Terima kasih sudah berkunjung!',
       ownerRepliedAt: new Date('2026-12-02T09:00:00Z'),
       createdAt: new Date('2026-12-01T12:00:00Z'),
@@ -249,6 +259,11 @@ function createStatefulPlacePrisma() {
           score: data.score,
           reviewText: data.reviewText,
           photoUrls: data.photoUrls ?? [],
+          visitWith: data.visitWith ?? null,
+          wifiScore: data.wifiScore ?? null,
+          atmosphereScore: data.atmosphereScore ?? null,
+          valueScore: data.valueScore ?? null,
+          serviceScore: data.serviceScore ?? null,
           ownerReply: null,
           ownerRepliedAt: null,
           createdAt: now,
@@ -502,6 +517,36 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
         reviewText: 'Percobaan spoofing userId harus ditolak.',
       })
       .expect(400);
+
+    await request(app.getHttpServer())
+      .post(`/api/places/${placeId}/reviews`)
+      .set('Authorization', `Bearer ${tokenUserA}`)
+      .send({
+        score: 5,
+        reviewText: 'Skor aspek di luar rentang harus ditolak.',
+        wifiScore: 6,
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post(`/api/places/${placeId}/reviews`)
+      .set('Authorization', `Bearer ${tokenUserA}`)
+      .send({
+        score: 5,
+        reviewText: 'Skor aspek di bawah 1 harus ditolak.',
+        atmosphereScore: 0,
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post(`/api/places/${placeId}/reviews`)
+      .set('Authorization', `Bearer ${tokenUserA}`)
+      .send({
+        score: 5,
+        reviewText: 'Skor aspek desimal harus ditolak.',
+        serviceScore: 3.5,
+      })
+      .expect(400);
   });
 
   it('atomically creates a review from JWT identity, awards +20 XP & Poin, upgrades badge, and recalculates place rating', async () => {
@@ -511,6 +556,12 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       .send({
         score: 5,
         reviewText: '<script>x()</script><b>WiFi kencang</b> untuk nugas malam.',
+        visitWith: 'Bareng Teman',
+        wifiScore: 5,
+        atmosphereScore: 4,
+        valueScore: 5,
+        serviceScore: 4,
+        photoUrls: ['https://cdn.pnongki.id/reviews/raka-1.webp'],
       })
       .expect(201);
 
@@ -520,6 +571,12 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       author: 'Raka Pratama',
       score: 5,
       reviewText: 'WiFi kencang untuk nugas malam.',
+      visitWith: 'Bareng Teman',
+      wifiScore: 5,
+      atmosphereScore: 4,
+      valueScore: 5,
+      serviceScore: 4,
+      photoUrls: ['https://cdn.pnongki.id/reviews/raka-1.webp'],
     });
     expect(createRes.body.placeRating).toEqual({
       rating: 4.5,
@@ -551,6 +608,9 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       .send({
         score: 2,
         reviewText: 'Update review: agak ramai saat jam makan siang.',
+        visitWith: 'Nugas Sendiri',
+        wifiScore: 3,
+        atmosphereScore: 2,
       })
       .expect(200);
 
@@ -559,6 +619,11 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       userId: userAId,
       score: 2,
       reviewText: 'Update review: agak ramai saat jam makan siang.',
+      visitWith: 'Nugas Sendiri',
+      wifiScore: 3,
+      atmosphereScore: 2,
+      valueScore: 5,
+      serviceScore: 4,
     });
     expect(updateRes.body.placeRating).toEqual({
       rating: 3,

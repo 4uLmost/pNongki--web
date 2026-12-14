@@ -28,12 +28,15 @@ export default function DetailPage({
   onPlaceUpdated,
   onNavigate,
   onBack,
-  onInviteClick,
+  onOpenWriteReview,
+  initialTab = 'fasilitas',
+  initialToast = '',
+  onConsumeInitialToast,
   currentCity = 'Kampus ITB & Dago, Bandung',
 }) {
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
 
-  const [activeTab, setActiveTab] = useState('fasilitas');
+  const [activeTab, setActiveTab] = useState(initialTab || 'fasilitas');
   const [selectedMenuCategory, setSelectedMenuCategory] = useState('all');
   const [menuPage, setMenuPage] = useState(1);
 
@@ -71,15 +74,8 @@ export default function DetailPage({
   const [reviewsLoaded, setReviewsLoaded] = useState(false);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState(null);
-  const [selectedStarFilter, setSelectedStarFilter] = useState('all');
-  const [userRating, setUserRating] = useState(5);
-  const [reviewInputText, setReviewInputText] = useState('');
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
-  const [reviewFormError, setReviewFormError] = useState('');
   const [myReview, setMyReview] = useState(null);
-  const [editingMyReview, setEditingMyReview] = useState(false);
-  const [editReviewScore, setEditReviewScore] = useState(5);
-  const [editReviewText, setEditReviewText] = useState('');
 
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -182,46 +178,18 @@ export default function DetailPage({
     });
   }
 
-  // Slides untuk hero gallery carousel dan preview di atas (Area & Buku Menu Fisik saja)
-  const dynamicSlides = builtHeroSlides;
-
-  const handleWriteReview = useCallback(() => {
-    setActiveTab('ulasan');
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        const el = document.getElementById('detail-review-form');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          const targetInput = el.querySelector('textarea, button');
-          targetInput?.focus?.({ preventScroll: true });
-        }
-      }, 60);
-    });
-  }, []);
-
-  // Seluruh slides untuk modal Lightbox (Area, Buku Menu, Item Menu, Foto Ulasan)
-  const allSlides = [...builtHeroSlides];
-  rawMenuItems.forEach((m, i) => {
-    if (!m || !m.image || typeof m.image !== 'string' || !m.image.trim()) return;
-    if (allSlides.some((s) => s.image === m.image)) return;
-    allSlides.push({
-      id: `menu-${m.id || i}`,
-      image: m.image,
-      badge: 'Daftar Menu',
-      title: m.name || `Menu Rekomendasi #${i + 1}`,
-      category: 'menu',
-      tag: 'Daftar Menu',
-      price: m.price || '',
-      desc: m.desc || 'Menu pilihan tempat ini',
-    });
-  });
-
+  const reviewGallerySlides = [];
   reviewsList.forEach((rev, revIdx) => {
     if (!Array.isArray(rev?.photoUrls)) return;
     rev.photoUrls.forEach((photoUrl, photoIdx) => {
       if (!photoUrl || typeof photoUrl !== 'string' || !photoUrl.trim()) return;
-      if (allSlides.some((s) => s.image === photoUrl)) return;
-      allSlides.push({
+      if (
+        builtHeroSlides.some((s) => s.image === photoUrl) ||
+        reviewGallerySlides.some((s) => s.image === photoUrl)
+      ) {
+        return;
+      }
+      reviewGallerySlides.push({
         id: `review-${rev.id || revIdx}-${photoIdx}`,
         image: photoUrl,
         badge: 'Foto Ulasan',
@@ -240,6 +208,42 @@ export default function DetailPage({
         },
       });
     });
+  });
+
+  // Slides untuk hero gallery: sertakan foto ulasan untuk mengisi slot jika foto tempat < 3
+  const dynamicSlides =
+    builtHeroSlides.length < 3
+      ? [
+          ...builtHeroSlides,
+          ...reviewGallerySlides.slice(0, 3 - builtHeroSlides.length),
+        ]
+      : builtHeroSlides;
+
+  const handleWriteReview = useCallback(() => {
+    onOpenWriteReview?.(currentPlace, myReview || null);
+  }, [onOpenWriteReview, currentPlace, myReview]);
+
+  // Seluruh slides untuk modal Lightbox (Area, Buku Menu, Item Menu, Foto Ulasan)
+  const allSlides = [...builtHeroSlides];
+  rawMenuItems.forEach((m, i) => {
+    if (!m || !m.image || typeof m.image !== 'string' || !m.image.trim()) return;
+    if (allSlides.some((s) => s.image === m.image)) return;
+    allSlides.push({
+      id: `menu-${m.id || i}`,
+      image: m.image,
+      badge: 'Daftar Menu',
+      title: m.name || `Menu Rekomendasi #${i + 1}`,
+      category: 'menu',
+      tag: 'Daftar Menu',
+      price: m.price || '',
+      desc: m.desc || 'Menu pilihan tempat ini',
+    });
+  });
+
+  reviewGallerySlides.forEach((slide) => {
+    if (!allSlides.some((s) => s.image === slide.image)) {
+      allSlides.push(slide);
+    }
   });
 
   const handlePrevSlide = () => {
@@ -281,10 +285,17 @@ export default function DetailPage({
   }, []);
 
   useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (initialToast) {
+      showToast(initialToast);
+      onConsumeInitialToast?.();
+    }
+  }, [initialToast, onConsumeInitialToast, showToast]);
 
   useEffect(() => {
     if (place) {
@@ -371,10 +382,6 @@ export default function DetailPage({
     }
     const foundUserRev = reviewsList.find((r) => r.userId === currentUserId) || null;
     setMyReview(foundUserRev);
-    if (foundUserRev) {
-      setEditReviewScore(Number(foundUserRev.score || foundUserRev.rating || 5));
-      setEditReviewText(foundUserRev.text || foundUserRev.reviewText || '');
-    }
   }, [reviewsList, currentUserId]);
 
   const handleRequestGpsForMap = () => {
@@ -427,77 +434,6 @@ export default function DetailPage({
     }
   };
 
-  const applyReviewResponse = (result) => {
-    const saved = result?.review;
-    if (saved) {
-      setReviewsList((prev) => [saved, ...prev.filter((r) => r.id !== saved.id)]);
-      setMyReview(saved);
-      setEditReviewScore(Number(saved.score || saved.rating || 5));
-      setEditReviewText(saved.text || saved.reviewText || '');
-    }
-    if (result?.placeRating && currentPlace?.id) {
-      const updatedFields = {
-        id: currentPlace.id,
-        rating: result.placeRating.rating,
-        reviewCount: result.placeRating.reviewCount,
-        reviewsCount: result.placeRating.reviewCount,
-        review_count: result.placeRating.reviewCount,
-      };
-      setDetailPlace((prev) => (prev ? { ...prev, ...updatedFields } : prev));
-      onPlaceUpdated?.(updatedFields);
-    }
-    if (result?.gamification && auth.updateUserData) {
-      auth.updateUserData({
-        xpPoints: result.gamification.xpPoints,
-        pointsBalance: result.gamification.pointsBalance,
-        badgeId: result.gamification.badgeId,
-        badge: result.gamification.badge,
-      });
-    }
-  };
-
-  const handleReviewSubmit = async (e) => {
-    e.preventDefault();
-    if (!currentUserId) {
-      onNavigate?.('login', {
-        notice: 'Silakan masuk untuk mengirim ulasan dan memperoleh +20 XP.',
-      });
-      return;
-    }
-
-    const trimmed = reviewInputText.trim();
-    if (trimmed.length < 3 || !currentPlace?.id) {
-      setReviewFormError('Tulis ulasan minimal 3 karakter sebelum mengirim.');
-      showToast('Tulis ulasan minimal 3 karakter terlebih dahulu.');
-      return;
-    }
-
-    setReviewFormError('');
-    setReviewSubmitting(true);
-    try {
-      const result = await api.upsertPlaceReview(currentPlace.id, {
-        score: userRating,
-        reviewText: trimmed,
-        method: 'POST',
-      });
-      applyReviewResponse(result);
-      setReviewInputText('');
-      if (result?.gamification?.xpAwarded > 0) {
-        showToast(
-          `+${result.gamification.xpAwarded} XP & +${result.gamification.pointsAwarded} Poin Hadiah! Ulasan kamu tersimpan.`,
-        );
-      } else {
-        showToast('Ulasan kamu berhasil diperbarui.');
-      }
-    } catch (err) {
-      const msg = err?.message || 'Gagal mengirim ulasan. Silakan coba lagi.';
-      setReviewFormError(msg);
-      showToast(msg);
-    } finally {
-      setReviewSubmitting(false);
-    }
-  };
-
   const handleDeleteMyReview = async () => {
     if (!currentPlace?.id || !currentUserId) return;
     setReviewSubmitting(true);
@@ -505,7 +441,6 @@ export default function DetailPage({
       const res = await api.deleteMyPlaceReview(currentPlace.id);
       setReviewsList((prev) => prev.filter((r) => r.userId !== currentUserId));
       setMyReview(null);
-      setEditingMyReview(false);
       if (res?.placeRating) {
         const updatedFields = {
           id: currentPlace.id,
@@ -520,29 +455,6 @@ export default function DetailPage({
       showToast('Ulasan Anda telah dihapus.');
     } catch (err) {
       showToast(err?.message || 'Gagal menghapus ulasan.');
-    } finally {
-      setReviewSubmitting(false);
-    }
-  };
-
-  const handleSaveEditReview = async () => {
-    const trimmed = editReviewText.trim();
-    if (trimmed.length < 3 || !currentPlace?.id) {
-      showToast('Teks ulasan minimal 3 karakter.');
-      return;
-    }
-    setReviewSubmitting(true);
-    try {
-      const result = await api.upsertPlaceReview(currentPlace.id, {
-        score: editReviewScore,
-        reviewText: trimmed,
-        method: 'PUT',
-      });
-      applyReviewResponse(result);
-      setEditingMyReview(false);
-      showToast('Ulasan Anda berhasil diperbarui.');
-    } catch (err) {
-      showToast(err?.message || 'Gagal memperbarui ulasan.');
     } finally {
       setReviewSubmitting(false);
     }
@@ -660,15 +572,6 @@ export default function DetailPage({
         }))
       : [];
 
-  const filteredReviews =
-    selectedStarFilter === 'all'
-      ? reviewsList
-      : selectedStarFilter === '3'
-      ? reviewsList.filter((rev) => Math.round(Number(rev.rating || rev.score)) <= 3)
-      : reviewsList.filter(
-          (rev) => Math.round(Number(rev.rating || rev.score)) === Number(selectedStarFilter),
-        );
-
   const computedDistanceKm =
     currentPlace.distanceKm !== undefined &&
     currentPlace.distanceKm !== null &&
@@ -732,7 +635,7 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
     : 0;
 
   return (
-    <div className="w-full bg-surface min-h-screen text-on-surface antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-fixed">
+    <div className="w-full overflow-x-clip bg-surface min-h-screen text-on-surface antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-fixed">
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-inverse-surface text-inverse-on-surface px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200 border border-white/10">
           <span className="material-symbols-outlined text-primary-container text-[20px]">check_circle</span>
@@ -821,30 +724,17 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
           {activeTab === 'ulasan' && (
             <DetailReviewsTab
               currentUser={currentUser}
-              onNavigate={onNavigate}
               reviews={reviewsList}
-              filteredReviews={filteredReviews}
               reviewsLoading={reviewsLoading}
               reviewsError={reviewsError}
               onRetryReviews={() => loadPlaceReviews(currentPlace?.id)}
-              selectedStarFilter={selectedStarFilter}
-              setSelectedStarFilter={setSelectedStarFilter}
-              handleReviewSubmit={handleReviewSubmit}
-              userRating={userRating}
-              setUserRating={setUserRating}
-              reviewInputText={reviewInputText}
-              setReviewInputText={setReviewInputText}
-              reviewSubmitting={reviewSubmitting}
-              reviewFormError={reviewFormError}
               myReview={myReview}
-              editingMyReview={editingMyReview}
-              setEditingMyReview={setEditingMyReview}
-              editReviewScore={editReviewScore}
-              setEditReviewScore={setEditReviewScore}
-              editReviewText={editReviewText}
-              setEditReviewText={setEditReviewText}
+              reviewSubmitting={reviewSubmitting}
+              onOpenWriteReview={(existingRev) =>
+                onOpenWriteReview?.(currentPlace, existingRev || null)
+              }
               handleDeleteMyReview={handleDeleteMyReview}
-              handleSaveEditReview={handleSaveEditReview}
+              openLightboxWithImage={openLightboxWithImage}
             />
           )}
 

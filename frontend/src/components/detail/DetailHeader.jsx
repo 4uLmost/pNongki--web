@@ -9,9 +9,17 @@ const CATEGORY_DISPLAY_MAP = {
 
 export function RatingDots({ rating, size = 'md' }) {
   const numeric = Number(rating) || 0;
-  const dotClass = size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5';
+  const dotClass =
+    size === 'xs'
+      ? 'w-2.5 h-2.5'
+      : size === 'sm'
+      ? 'w-3 h-3'
+      : size === 'lg'
+      ? 'w-4 h-4'
+      : 'w-3.5 h-3.5';
+  const gapClass = size === 'xs' ? 'gap-0.5' : 'gap-1';
   return (
-    <span className="inline-flex items-center gap-1" aria-hidden="true">
+    <span className={`inline-flex items-center ${gapClass}`} aria-hidden="true">
       {[1, 2, 3, 4, 5].map((idx) => {
         if (numeric >= idx - 0.15) {
           return (

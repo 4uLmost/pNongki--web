@@ -893,7 +893,19 @@ export const api = {
 
   async upsertPlaceReview(
     placeId,
-    { score, reviewText, rating, text, photoUrls, method = 'POST' } = {},
+    {
+      score,
+      reviewText,
+      rating,
+      text,
+      photoUrls,
+      visitWith,
+      wifiScore,
+      atmosphereScore,
+      valueScore,
+      serviceScore,
+      method = 'POST',
+    } = {},
   ) {
     const cleanScore = Number(score ?? rating ?? 5);
     const cleanText = String(reviewText ?? text ?? '').trim();
@@ -901,6 +913,11 @@ export const api = {
       score: cleanScore,
       reviewText: cleanText,
       ...(Array.isArray(photoUrls) ? { photoUrls } : {}),
+      ...(visitWith !== undefined ? { visitWith } : {}),
+      ...(wifiScore !== undefined ? { wifiScore } : {}),
+      ...(atmosphereScore !== undefined ? { atmosphereScore } : {}),
+      ...(valueScore !== undefined ? { valueScore } : {}),
+      ...(serviceScore !== undefined ? { serviceScore } : {}),
     };
     return await request(`/places/${placeId}/reviews`, {
       method,

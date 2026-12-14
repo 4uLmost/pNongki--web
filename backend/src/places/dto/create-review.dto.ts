@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -11,7 +12,31 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
+
+function OptionalAspectScore(description: string) {
+  return applyDecorators(
+    ApiPropertyOptional({
+      example: 5,
+      minimum: 1,
+      maximum: 5,
+      nullable: true,
+      description,
+    }),
+    IsOptional(),
+    Transform(({ value }) => {
+      if (value === undefined || value === null || value === '') {
+        return value === '' ? null : value;
+      }
+      return typeof value === 'boolean' ? Number.NaN : Number(value);
+    }),
+    ValidateIf((_, value) => value !== undefined && value !== null),
+    IsInt({ message: 'Skor aspek harus berupa bilangan bulat antara 1 sampai 5.' }),
+    Min(1, { message: 'Skor aspek minimal 1.' }),
+    Max(5, { message: 'Skor aspek maksimal 5.' }),
+  );
+}
 
 export class UpsertReviewDto {
   @ApiProperty({
@@ -53,4 +78,37 @@ export class UpsertReviewDto {
     { each: true, message: 'Setiap URL foto ulasan harus valid.' },
   )
   photoUrls?: string[];
+
+  @ApiPropertyOptional({
+    example: 'Bareng Teman',
+    maxLength: 60,
+    nullable: true,
+    description: 'Pilihan teman berkunjung (opsional)',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === ''
+      ? null
+      : typeof value === 'string'
+        ? value.trim() || null
+        : value,
+  )
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString({ message: 'Pilihan teman berkunjung harus berupa string.' })
+  @MaxLength(60, {
+    message: 'Pilihan teman berkunjung maksimal 60 karakter.',
+  })
+  visitWith?: string | null;
+
+  @OptionalAspectScore('Skor aspek WiFi & Colokan (opsional, 1-5)')
+  wifiScore?: number | null;
+
+  @OptionalAspectScore('Skor aspek Suasana (opsional, 1-5)')
+  atmosphereScore?: number | null;
+
+  @OptionalAspectScore('Skor aspek Menu & Harga (opsional, 1-5)')
+  valueScore?: number | null;
+
+  @OptionalAspectScore('Skor aspek Pelayanan (opsional, 1-5)')
+  serviceScore?: number | null;
 }

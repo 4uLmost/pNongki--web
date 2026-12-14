@@ -13,6 +13,7 @@ import ExploreAiModal from './components/explore/ExploreAiModal';
 import LandingPage from './pages/LandingPage';
 import ExplorePage from './pages/ExplorePage';
 import DetailPage from './pages/DetailPage';
+import WriteReviewPage from './pages/WriteReviewPage';
 import TambahTempatPage from './pages/TambahTempatPage';
 import FeedPage from './pages/FeedPage';
 import ProfilePage from './pages/ProfilePage';
@@ -27,7 +28,7 @@ import { useLocation } from './context/useLocation';
 import { api } from './lib/api';
 import { recordRecentPlace } from './components/explore/exploreData';
 
-const VALID_PAGES = ['beranda', 'explore', 'detail', 'tambah-tempat', 'feeds', 'profile', 'admin', 'login', 'register', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
+const VALID_PAGES = ['beranda', 'explore', 'detail', 'tulis-ulasan', 'tambah-tempat', 'feeds', 'profile', 'admin', 'login', 'register', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
 
 function getInitialPage() {
   try {
@@ -88,6 +89,8 @@ function AppContent() {
   const [detailSearchOpen, setDetailSearchOpen] = useState(false);
   const [detailAiOpen, setDetailAiOpen] = useState(false);
   const [detailAiResult, setDetailAiResult] = useState(null);
+  const [writeReviewContext, setWriteReviewContext] = useState({ place: null, existingReview: null });
+  const [detailReturnState, setDetailReturnState] = useState({ tab: 'fasilitas', toast: '' });
   const [places, setPlaces] = useState([]);
   const [isPlacesLoading, setIsPlacesLoading] = useState(true);
   const [placesError, setPlacesError] = useState(null);
@@ -217,6 +220,11 @@ function AppContent() {
           setAuthAlertOpen(true);
           return;
         }
+        if (hash === 'tulis-ulasan' && !activeUser) {
+          setAuthNotice('Silakan masuk terlebih dahulu untuk menulis ulasan.');
+          setCurrentPage('login');
+          return;
+        }
         if (hash === 'admin') {
           const cleanEmail = (activeUser?.email || '').toLowerCase().trim();
           const isSuperAdmin = activeUser?.role === 'super_admin' || cleanEmail === 'superadmin@admin.pnongki';
@@ -243,6 +251,10 @@ function AppContent() {
     const activeUser = getActiveAuthUser();
     if ((currentPage === 'tambah-tempat' || currentPage === 'feeds') && !activeUser) {
       setAuthAlertOpen(true);
+    }
+    if (currentPage === 'tulis-ulasan' && !activeUser) {
+      setAuthNotice('Silakan masuk terlebih dahulu untuk menulis ulasan.');
+      setCurrentPage('login');
     }
   }, [currentPage, user]);
 
@@ -378,6 +390,12 @@ function AppContent() {
       return;
     }
 
+    if (page === 'tulis-ulasan' && !activeUser) {
+      setAuthNotice('Silakan masuk terlebih dahulu untuk menulis ulasan.');
+      setCurrentPage('login');
+      return;
+    }
+
     if (page === 'tambah-tempat') {
       setTambahTempatMode(params.mode || 'normal');
     }
@@ -451,6 +469,49 @@ function AppContent() {
     setCurrentPage(fallbackTarget);
   }, [previousPage]);
 
+  const handleOpenWriteReview = useCallback(
+    (placeArg = null, existingReviewArg = null) => {
+      const activeUser = user || (() => {
+        try {
+          const saved = localStorage.getItem('pnongki_auth_user');
+          return saved ? JSON.parse(saved) : null;
+        } catch {
+          return null;
+        }
+      })();
+      if (!activeUser) {
+        setAuthNotice('Silakan masuk terlebih dahulu untuk menulis ulasan.');
+        setCurrentPage('login');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const target = placeArg || selectedPlace || places[0] || null;
+      setWriteReviewContext({
+        place: target,
+        existingReview: existingReviewArg || null,
+      });
+      if (target?.id) {
+        setSelectedPlace(target);
+        try {
+          localStorage.setItem('pnongki_selected_place_id', String(target.id));
+        } catch {}
+      }
+      setCurrentPage('tulis-ulasan');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [user, selectedPlace, places],
+  );
+
+  const handleWriteReviewCancel = useCallback(() => {
+    setWriteReviewContext({ place: null, existingReview: null });
+    setCurrentPage('detail');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleConsumeDetailToast = useCallback(() => {
+    setDetailReturnState((prev) => (prev.toast ? { ...prev, toast: '' } : prev));
+  }, []);
+
   // Handle adding new place to backend & local state
   const handleAddPlace = async (newPlace) => {
     try {
@@ -492,10 +553,33 @@ function AppContent() {
     );
   }, []);
 
+  const handleWriteReviewSuccess = useCallback(
+    ({ placeId, result, toast }) => {
+      if (result?.placeRating && placeId) {
+        handlePlaceUpdated({
+          id: placeId,
+          rating: result.placeRating.rating,
+          reviewCount: result.placeRating.reviewCount,
+          reviewsCount: result.placeRating.reviewCount,
+          review_count: result.placeRating.reviewCount,
+        });
+      }
+      setWriteReviewContext({ place: null, existingReview: null });
+      setDetailReturnState({
+        tab: 'ulasan',
+        toast: toast || 'Ulasan kamu tersimpan.',
+      });
+      setCurrentPage('detail');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [handlePlaceUpdated],
+  );
+
   // Handle direct place selection to open DetailPage
   const handleSelectPlace = (place) => {
     recordRecentPlace(place);
     setSelectedPlace(place);
+    setDetailReturnState({ tab: 'fasilitas', toast: '' });
     if (place?.id) {
       try {
         localStorage.setItem('pnongki_selected_place_id', String(place.id));
@@ -551,7 +635,7 @@ function AppContent() {
   return (
     <div
       className={`bg-surface font-sans text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-fixed ${
-        isAuthPage || currentPage === 'detail' ? '' : 'pb-16 lg:pb-0'
+        isAuthPage || currentPage === 'detail' || currentPage === 'tulis-ulasan' ? '' : 'pb-16 lg:pb-0'
       }`}
     >
       {/* 1. REUSABLE NAVBAR (Disembunyikan pada Halaman Login & Register) */}
@@ -559,7 +643,7 @@ function AppContent() {
         <Navbar
           currentPage={currentPage}
           onNavigate={handleNavigate}
-          onBack={handleDetailBack}
+          onBack={currentPage === 'tulis-ulasan' ? handleWriteReviewCancel : handleDetailBack}
           onOpenDetailSearch={() => setDetailSearchOpen(true)}
           onOpenDetailAi={() => setDetailAiOpen(true)}
           favoritesCount={favorites.length}
@@ -625,8 +709,34 @@ function AppContent() {
             onPlaceUpdated={handlePlaceUpdated}
             onNavigate={handleNavigate}
             onBack={handleDetailBack}
+            onOpenWriteReview={handleOpenWriteReview}
+            initialTab={detailReturnState.tab}
+            initialToast={detailReturnState.toast}
+            onConsumeInitialToast={handleConsumeDetailToast}
             onInviteClick={(place) => setInviteModalPlace(place)}
             currentCity={currentCity}
+          />
+        ) : currentPage === 'tulis-ulasan' ? (
+          <WriteReviewPage
+            place={writeReviewContext.place || selectedPlace || places[0]}
+            selectedPlaceId={
+              writeReviewContext.place?.id ||
+              selectedPlace?.id ||
+              (() => {
+                try {
+                  return localStorage.getItem('pnongki_selected_place_id');
+                } catch {
+                  return null;
+                }
+              })() ||
+              places[0]?.id ||
+              null
+            }
+            existingReview={writeReviewContext.existingReview}
+            isPlacesLoading={isPlacesLoading}
+            onCancel={handleWriteReviewCancel}
+            onSuccess={handleWriteReviewSuccess}
+            onNavigate={handleNavigate}
           />
         ) : currentPage === 'tambah-tempat' ? (
           user ? (

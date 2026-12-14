@@ -167,6 +167,11 @@ export interface PlaceReviewItem {
   reviewText: string;
   text: string;
   photoUrls: string[];
+  visitWith: string | null;
+  wifiScore: number | null;
+  atmosphereScore: number | null;
+  valueScore: number | null;
+  serviceScore: number | null;
   ownerReply: string | null;
   ownerRepliedAt: string | null;
   createdAt: string;
@@ -355,6 +360,11 @@ export class PlacesService {
       reviewText: row.reviewText || '',
       text: row.reviewText || '',
       photoUrls: Array.isArray(row.photoUrls) ? row.photoUrls : [],
+      visitWith: row.visitWith ?? null,
+      wifiScore: row.wifiScore ?? null,
+      atmosphereScore: row.atmosphereScore ?? null,
+      valueScore: row.valueScore ?? null,
+      serviceScore: row.serviceScore ?? null,
       ownerReply: row.ownerReply ?? null,
       ownerRepliedAt:
         row.ownerRepliedAt instanceof Date
@@ -1209,6 +1219,13 @@ export class PlacesService {
             score: dto.score,
             reviewText: dto.reviewText,
             ...(dto.photoUrls !== undefined ? { photoUrls } : {}),
+            ...(dto.visitWith !== undefined ? { visitWith: dto.visitWith } : {}),
+            ...(dto.wifiScore !== undefined ? { wifiScore: dto.wifiScore } : {}),
+            ...(dto.atmosphereScore !== undefined
+              ? { atmosphereScore: dto.atmosphereScore }
+              : {}),
+            ...(dto.valueScore !== undefined ? { valueScore: dto.valueScore } : {}),
+            ...(dto.serviceScore !== undefined ? { serviceScore: dto.serviceScore } : {}),
           },
           include: {
             user: {
@@ -1240,6 +1257,11 @@ export class PlacesService {
             score: dto.score,
             reviewText: dto.reviewText,
             photoUrls,
+            visitWith: dto.visitWith ?? null,
+            wifiScore: dto.wifiScore ?? null,
+            atmosphereScore: dto.atmosphereScore ?? null,
+            valueScore: dto.valueScore ?? null,
+            serviceScore: dto.serviceScore ?? null,
           },
           include: {
             user: {

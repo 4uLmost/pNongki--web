@@ -215,9 +215,14 @@ model Rating {
   placeId        String    @map("place_id") @db.Uuid
   userId         String    @map("user_id") @db.Uuid
   score          Int
-  reviewText     String    @map("review_text")
-  photoUrls      String[]  @default([]) @map("photo_urls")
-  ownerReply     String?   @map("owner_reply")
+  reviewText      String    @map("review_text")
+  photoUrls       String[]  @default([]) @map("photo_urls")
+  visitWith       String?   @map("visit_with")
+  wifiScore       Int?      @map("wifi_score")
+  atmosphereScore Int?      @map("atmosphere_score")
+  valueScore      Int?      @map("value_score")
+  serviceScore    Int?      @map("service_score")
+  ownerReply      String?   @map("owner_reply")
   ownerRepliedAt DateTime? @map("owner_replied_at") @db.Timestamptz
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
