@@ -240,3 +240,22 @@ export function buildGoogleMapsDirectionsUrl({
 
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
+
+export function formatPickerCoordinate(value, decimals = 6) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+    return '';
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '';
+  return num.toFixed(decimals);
+}
+
+export function parsePickerCoordinates(lat, lng) {
+  if (!hasValidCoordinates({ latitude: lat, longitude: lng })) {
+    return null;
+  }
+  return {
+    latitude: Number(lat),
+    longitude: Number(lng),
+  };
+}

@@ -525,8 +525,7 @@ function AppContent() {
         });
         return;
       }
-      const placeWithUser = { ...newPlace, added_by: user?.id };
-      const saved = await api.createPlace(placeWithUser);
+      const saved = await api.createPlace(newPlace);
       if (saved?.status === 'approved') {
         setPlaces((prev) => [saved, ...prev]);
       }

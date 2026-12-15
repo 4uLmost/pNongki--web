@@ -14,6 +14,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -23,10 +24,13 @@ import {
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { CreatePlaceDto } from './dto/create-place.dto.js';
 import { UpsertReviewDto } from './dto/create-review.dto.js';
 import { PlaceDetailQueryDto } from './dto/place-detail-query.dto.js';
 import { QueryPlacesDto } from './dto/query-places.dto.js';
 import {
+  type CreatePlaceResponse,
+  type DeletePlaceResponse,
   type DeletePlaceReviewResponse,
   type PaginatedPlacesResponse,
   type PlaceItem,
@@ -59,7 +63,9 @@ export class PlacesController {
   }
 
   @Get('my')
-  async getMyPlaces(@Query('userId') userId?: string): Promise<PlaceItem[]> {
+  async getMyPlaces(
+    @Query('userId') userId?: string,
+  ): Promise<PublicPlaceItem[]> {
     return this.placesService.findMyPlaces(userId);
   }
 
@@ -86,10 +92,23 @@ export class PlacesController {
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Ajukan tempat baru (status PENDING) dengan transaksi gamifikasi +50 XP & notifikasi',
+  })
+  @ApiCreatedResponse({
+    description:
+      'Tempat tersimpan dengan status PENDING dan pembuat mendapat +50 XP & +50 Poin Hadiah',
+  })
+  @ApiUnauthorizedResponse({ description: 'Token JWT tidak valid atau kosong' })
+  @ApiBadRequestResponse({ description: 'Data pengajuan tempat tidak valid' })
   async createPlace(
-    @Body() body: Partial<PlaceItem>,
-  ): Promise<PublicPlaceItem | PlaceItem> {
-    return this.placesService.create(body);
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: CreatePlaceDto,
+  ): Promise<CreatePlaceResponse> {
+    return this.placesService.create(user.sub, body);
   }
 
   @Post(':id/partnership')
@@ -129,11 +148,22 @@ export class PlacesController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Hapus tempat oleh pembuat asli, Admin, atau Super Admin',
+  })
+  @ApiOkResponse({ description: 'Tempat berhasil dihapus' })
+  @ApiUnauthorizedResponse({ description: 'Token JWT tidak valid atau kosong' })
+  @ApiForbiddenResponse({
+    description: 'Hanya pembuat tempat atau Admin/Super Admin yang diizinkan',
+  })
+  @ApiNotFoundResponse({ description: 'Tempat tidak ditemukan' })
   async deletePlace(
     @Param('id') id: string,
-    @Query('userId') userId?: string,
-  ): Promise<any> {
-    return this.placesService.delete(id, userId);
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<DeletePlaceResponse> {
+    return this.placesService.delete(id, user);
   }
 
   @Get(':id/reviews')

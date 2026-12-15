@@ -1,22 +1,29 @@
 import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BusinessClaimStatus,
   PartnershipStatus,
+  PlaceCategory,
   PlaceStatus,
   Prisma,
+  UserRole,
 } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
+import type { AuthenticatedUser } from '../auth/auth.types.js';
 import {
   GamificationService,
   XP_REWARDS,
 } from '../gamification/gamification.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseService } from '../supabase/supabase.service.js';
+import { CreatePlaceDto } from './dto/create-place.dto.js';
 import { UpsertReviewDto } from './dto/create-review.dto.js';
 import { PlaceDetailQueryDto } from './dto/place-detail-query.dto.js';
 import { QueryPlacesDto } from './dto/query-places.dto.js';
@@ -210,6 +217,40 @@ export interface DeletePlaceReviewResponse {
     rating: number;
     reviewCount: number;
   };
+}
+
+export interface CreatePlaceResponse extends PublicPlaceItem {
+  gamification: {
+    xpAwarded: number;
+    pointsAwarded: number;
+    xpPoints: number;
+    pointsBalance: number;
+    badgeId: string | null;
+    badge: {
+      id: string;
+      name: string;
+      tierName: string;
+      minXp: number;
+      maxXp: number;
+      icon: string;
+      badgeColor: string;
+    } | null;
+  };
+  notification: {
+    id: string;
+    title: string;
+    message: string;
+    type: string;
+    targetUrl: string | null;
+    createdAt: string;
+  };
+}
+
+export interface DeletePlaceResponse {
+  deleted: boolean;
+  success: boolean;
+  placeId: string;
+  roleReverted: boolean;
 }
 
 const UUID_REGEX =
@@ -597,167 +638,161 @@ export class PlacesService {
   }
 
   async create(
-    placeData: Partial<PlaceItem>,
-  ): Promise<PublicPlaceItem | PlaceItem> {
-    const partnershipStatus =
-      (placeData as any).partnership_status ||
-      ((placeData as any).requestPartnership ? 'pending' : 'none');
-    const isPartner = partnershipStatus === 'approved';
+    userId: string,
+    dto: CreatePlaceDto,
+  ): Promise<CreatePlaceResponse> {
+    const cleanSlugBase =
+      dto.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '') || 'spot';
+    const generatedSlug = `${cleanSlugBase}-${randomBytes(3).toString('hex')}`;
+    const requestPartnership = Boolean(dto.requestPartnership);
+    const partnershipStatus = requestPartnership
+      ? PartnershipStatus.PENDING
+      : PartnershipStatus.NONE;
+    const categoryEnum = PlaceCategory[dto.category];
+    const venuePhotos = dto.venuePhotos ?? [];
+    const menuImages = dto.menuImages ?? [];
+    const coverImageUrl = dto.coverImageUrl || venuePhotos[0] || null;
+    const openingHours =
+      dto.openingHours ?? {
+        senin_jumat: '08:00 - 23:00',
+        sabtu_minggu: '08:00 - 00:00',
+      };
 
-    // Tempat baru yang diajukan (baik reguler maupun kemitraan) selalu berstatus 'pending'
-    // sampai diverifikasi dan disetujui oleh admin, sehingga tidak langsung muncul di Explore.
-    const defaultStatus = 'pending';
+    const result = await this.prisma.$transaction(async (tx) => {
+      const createdPlace = await tx.place.create({
+        data: {
+          name: dto.name,
+          slug: generatedSlug,
+          category: categoryEnum,
+          address: dto.address,
+          city: dto.city,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          coverImageUrl,
+          priceRange: dto.priceRange || null,
+          openStatus: dto.openStatus || null,
+          status: PlaceStatus.PENDING,
+          isPartner: false,
+          partnershipStatus,
+          addedById: userId,
+        },
+      });
 
-    const client = this.supabaseService.getAdminClient();
-    const generatedSlug = (placeData.name || 'spot')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)+/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
+      const createdDetail = await tx.placeDetail.create({
+        data: {
+          placeId: createdPlace.id,
+          description: dto.description || '',
+          openingHours: openingHours as Prisma.InputJsonValue,
+          facilities: dto.facilities ?? [],
+          recommendedMenu: dto.recommendedMenu || '',
+          menus: (dto.menus ?? []) as unknown as Prisma.InputJsonValue,
+          menuImages,
+          venuePhotos,
+          bookingUrl: dto.bookingUrl || null,
+          contactPhone: dto.contactPhone || null,
+          instagram: dto.instagram || null,
+        },
+      });
 
-    const insertPayload: any = {
-      name: placeData.name || 'Tempat Baru',
-      slug: (placeData as any).slug || generatedSlug,
-      category: normalizePlaceCategory(placeData.category),
-      address: placeData.address || '',
-      city: placeData.city || 'Bandung',
-      latitude: Number(placeData.latitude) || -6.89,
-      longitude: Number(placeData.longitude) || 107.61,
-      cover_image_url:
-        placeData.cover_image_url || '',
-      price_range: placeData.price_range || '',
-      open_status: placeData.open_status || '',
-      status: defaultStatus,
-      is_partner: isPartner,
-      partnership_status: partnershipStatus,
-    };
+      if (requestPartnership) {
+        const ticketCode = `PTR-${randomBytes(3).toString('hex').toUpperCase()}`;
+        await tx.businessClaim.create({
+          data: {
+            userId,
+            placeId: createdPlace.id,
+            businessName: createdPlace.name,
+            contactPerson: `${dto.picName || 'Owner'} (${dto.picRole || 'Pemilik Usaha'})`,
+            whatsappNumber: dto.contactPhone || '-',
+            socialMediaLink: dto.instagram || dto.picEmail || null,
+            status: BusinessClaimStatus.PENDING,
+            adminNotes: `[${ticketCode}] Pengajuan Kemitraan: ${dto.partnershipServices || 'Official Partner'}. Dokumen: ${dto.legalDoc || '-'}. Bukti: ${dto.proofUrl || '-'}. Catatan: ${dto.partnershipNotes || '-'}`,
+          },
+        });
+      }
 
-    if (
-      placeData.added_by &&
-      typeof placeData.added_by === 'string' &&
-      placeData.added_by.trim().length > 10
-    ) {
-      insertPayload.added_by = placeData.added_by.trim();
-    }
+      const gamificationTotals = await this.gamificationService.awardContribution(
+        tx,
+        userId,
+        XP_REWARDS.ADD_PLACE,
+        XP_REWARDS.ADD_PLACE,
+      );
 
-    const { data, error } = await client
-      .from('places')
-      .insert(insertPayload)
-      .select()
-      .single();
+      const badge = gamificationTotals.badgeId
+        ? await tx.badge.findUnique({
+            where: { id: gamificationTotals.badgeId },
+            select: {
+              id: true,
+              name: true,
+              tierName: true,
+              minXp: true,
+              maxXp: true,
+              icon: true,
+              badgeColor: true,
+            },
+          })
+        : null;
 
-    if (error || !data) {
-      throw new Error(`Gagal menyimpan tempat ke Supabase: ${error?.message}`);
-    }
+      const createdNotification = await tx.notification.create({
+        data: {
+          userId,
+          title: requestPartnership
+            ? 'Pengajuan Tempat & Kemitraan Diterima (+50 XP)'
+            : 'Pengajuan Tempat Baru Diterima (+50 XP)',
+          message: `Tempat "${createdPlace.name}" telah tercatat dan menunggu verifikasi admin. Kamu memperoleh +${XP_REWARDS.ADD_PLACE} XP dan +${XP_REWARDS.ADD_PLACE} Poin Hadiah.`,
+          type: 'place_submission',
+          isRead: false,
+          targetUrl: '#profile',
+        },
+      });
 
-    await client.from('place_details').insert({
-      place_id: data.id,
-      facilities: placeData.facilities || [],
-      recommended_menu: placeData.recommended_menu || '',
-      booking_url: placeData.booking_url || '',
-      description: (placeData as any).description || '',
-      opening_hours: (placeData as any).opening_hours || null,
-      menus: (placeData as any).menus || null,
-      menu_images: (placeData as any).menu_images || null,
-      venue_photos: (placeData as any).venue_photos || null,
-      contact_phone: (placeData as any).contact_phone || null,
-      instagram: (placeData as any).instagram || null,
+      return {
+        place: { ...createdPlace, detail: createdDetail },
+        gamification: {
+          xpAwarded: XP_REWARDS.ADD_PLACE,
+          pointsAwarded: XP_REWARDS.ADD_PLACE,
+          xpPoints: gamificationTotals.xpPoints,
+          pointsBalance: gamificationTotals.pointsBalance,
+          badgeId: gamificationTotals.badgeId,
+          badge,
+        },
+        notification: {
+          id: createdNotification.id,
+          title: createdNotification.title,
+          message: createdNotification.message,
+          type: createdNotification.type,
+          targetUrl: createdNotification.targetUrl,
+          createdAt:
+            createdNotification.createdAt instanceof Date
+              ? createdNotification.createdAt.toISOString()
+              : new Date(createdNotification.createdAt).toISOString(),
+        },
+      };
     });
 
-    if (partnershipStatus !== 'none' && insertPayload.added_by) {
-      try {
-        const ticketCode = `PTR-${Math.floor(100000 + Math.random() * 900000)}`;
-        await client.from('business_claims').insert({
-          user_id: insertPayload.added_by,
-          place_id: data.id,
-          business_name: data.name,
-          contact_person: `${(placeData as any).pic_name || 'Owner'} (${(placeData as any).pic_role || 'Pemilik Usaha'})`,
-          whatsapp_number: (placeData as any).contact_phone || '',
-          social_media_link: (placeData as any).instagram || (placeData as any).pic_email || '',
-          status: 'pending',
-          admin_notes: `[${ticketCode}] Pengajuan Kemitraan Langsung: ${(placeData as any).partnership_services || 'Official Partner'}. Dokumen: ${(placeData as any).legal_doc || '-'}. Catatan: ${(placeData as any).partnership_notes || '-'}`,
-        });
-      } catch (claimErr: any) {
-        this.logger.warn(`Could not auto-create business claim: ${claimErr?.message}`);
-      }
-    }
-
     this.invalidateCatalogCache();
-    try {
-      return await this.findOne(data.id);
-    } catch {
-      // Fallback to Supabase insert payload when not yet synced in read layer
-    }
-
     return {
-      ...insertPayload,
-      id: data.id,
-      rating: 0,
-      review_count: 0,
-      distanceKm: 1.2,
-      facilities: placeData.facilities || [],
-      recommended_menu: placeData.recommended_menu || '',
-      booking_url: placeData.booking_url || '',
-      description: (placeData as any).description || '',
-      opening_hours: (placeData as any).opening_hours || null,
-      menus: (placeData as any).menus || [],
-      menu_images: (placeData as any).menu_images || [],
-      venue_photos: (placeData as any).venue_photos || [],
-      contact_phone: (placeData as any).contact_phone || null,
-      instagram: (placeData as any).instagram || null,
+      ...this.mapPrismaPlaceToPublicItem(result.place),
+      gamification: result.gamification,
+      notification: result.notification,
     };
   }
 
-  async findMyPlaces(userId?: string): Promise<PlaceItem[]> {
-    if (!userId) {
+  async findMyPlaces(userId?: string): Promise<PublicPlaceItem[]> {
+    const cleanUserId = String(userId || '').trim();
+    if (!UUID_REGEX.test(cleanUserId)) {
       return [];
     }
 
-    const client = this.supabaseService.getAdminClient();
-    const { data, error } = await client
-      .from('places')
-      .select('*, place_details(*)')
-      .eq('added_by', userId)
-      .order('created_at', { ascending: false });
-
-    if (error || !Array.isArray(data)) {
-      return [];
-    }
-
-    return data.map((item: any) => {
-      const details = Array.isArray(item.place_details)
-        ? item.place_details[0]
-        : item.place_details;
-      return {
-        id: item.id,
-        name: item.name,
-        category: item.category,
-        address: item.address,
-        city: item.city || 'Bandung',
-        latitude: item.latitude,
-        longitude: item.longitude,
-        cover_image_url: item.cover_image_url,
-        imageUrl: item.cover_image_url,
-        rating: Number(item.rating) || 0,
-        review_count: item.review_count || 0,
-        price_range: item.price_range || 'Rp 20.000 - Rp 40.000',
-        open_status: item.open_status || 'Buka',
-        status: item.status || 'approved',
-        facilities: details?.facilities || [],
-        recommended_menu: details?.recommended_menu || '',
-        booking_url: details?.booking_url || null,
-        is_partner: Boolean(item.is_partner) && item.partnership_status === 'approved',
-        partnership_status: item.partnership_status || 'none',
-        description: details?.description || '',
-        opening_hours: details?.opening_hours || null,
-        menus: details?.menus || [],
-        menu_images: details?.menu_images || [],
-        venue_photos: details?.venue_photos || [],
-        contact_phone: details?.contact_phone || null,
-        instagram: details?.instagram || null,
-        added_by: item.added_by,
-        owner_id: item.owner_id || item.added_by || null,
-      };
+    const places = await this.prisma.place.findMany({
+      where: { addedById: cleanUserId },
+      include: { detail: true },
+      orderBy: { createdAt: 'desc' },
     });
+
+    return places.map((place) => this.mapPrismaPlaceToPublicItem(place));
   }
 
   async applyPartnership(
@@ -1016,54 +1051,100 @@ export class PlacesService {
   }
 
   async delete(
-    placeId: string,
-    userId?: string,
-  ): Promise<{ success: boolean; roleReverted: boolean }> {
-    const client = this.supabaseService.getAdminClient();
-
-    const affectedUserIds = new Set<string>();
-    if (userId) affectedUserIds.add(userId);
-
-    const { data: placeData } = await client
-      .from('places')
-      .select('added_by, owner_id')
-      .eq('id', placeId)
-      .single();
-
-    if (placeData?.added_by) affectedUserIds.add(placeData.added_by);
-    if (placeData?.owner_id) affectedUserIds.add(placeData.owner_id);
-
-    const { data: claimsData } = await client
-      .from('business_claims')
-      .select('user_id')
-      .eq('place_id', placeId);
-
-    if (Array.isArray(claimsData)) {
-      claimsData.forEach((c) => {
-        if (c.user_id) affectedUserIds.add(c.user_id);
+    idOrSlug: string,
+    actor: AuthenticatedUser,
+  ): Promise<DeletePlaceResponse> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const place = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        select: { id: true, addedById: true, ownerId: true },
       });
-    }
 
-    await client.from('place_details').delete().eq('place_id', placeId);
-    await client.from('business_claims').delete().eq('place_id', placeId);
-    await client.from('ratings').delete().eq('place_id', placeId);
-    await client.from('reservations').delete().eq('place_id', placeId);
-
-    const { error } = await client.from('places').delete().eq('id', placeId);
-    if (error) {
-      throw new Error(`Gagal menghapus tempat: ${error.message}`);
-    }
-
-    let roleReverted = false;
-    for (const uid of affectedUserIds) {
-      const reverted = await this.verifyUserOwnerRole(uid);
-      if (userId && uid === userId && reverted) {
-        roleReverted = true;
+      if (!place) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
       }
-    }
+
+      const isAdminActor =
+        actor.role === UserRole.ADMIN || actor.role === UserRole.SUPER_ADMIN;
+      const isOriginalCreator =
+        Boolean(place.addedById) && place.addedById === actor.sub;
+
+      if (!isAdminActor && !isOriginalCreator) {
+        throw new ForbiddenException(
+          'Anda tidak berwenang menghapus tempat ini.',
+        );
+      }
+
+      const affectedUserIds = new Set<string>();
+      if (place.addedById) affectedUserIds.add(place.addedById);
+      if (place.ownerId) affectedUserIds.add(place.ownerId);
+
+      const claims = await tx.businessClaim.findMany({
+        where: { placeId: place.id },
+        select: { userId: true },
+      });
+      for (const claim of claims) {
+        if (claim.userId) affectedUserIds.add(claim.userId);
+      }
+
+      await tx.businessClaim.deleteMany({ where: { placeId: place.id } });
+      await tx.place.delete({ where: { id: place.id } });
+
+      let roleReverted = false;
+      for (const uid of affectedUserIds) {
+        const userRecord = await tx.user.findUnique({
+          where: { id: uid },
+          select: { role: true },
+        });
+        if (!userRecord || userRecord.role !== UserRole.OWNER) {
+          continue;
+        }
+
+        const remainingPartnerPlaceCount = await tx.place.count({
+          where: {
+            OR: [{ addedById: uid }, { ownerId: uid }],
+            AND: {
+              OR: [
+                { isPartner: true },
+                {
+                  partnershipStatus: {
+                    in: [PartnershipStatus.APPROVED, PartnershipStatus.PENDING],
+                  },
+                },
+              ],
+            },
+          },
+        });
+        const remainingActiveClaimCount = await tx.businessClaim.count({
+          where: {
+            userId: uid,
+            status: {
+              in: [BusinessClaimStatus.APPROVED, BusinessClaimStatus.PENDING],
+            },
+          },
+        });
+
+        if (remainingPartnerPlaceCount === 0 && remainingActiveClaimCount === 0) {
+          await tx.user.update({
+            where: { id: uid },
+            data: { role: UserRole.MAHASISWA },
+          });
+          if (uid === actor.sub) {
+            roleReverted = true;
+          }
+        }
+      }
+
+      return {
+        deleted: true,
+        success: true,
+        placeId: place.id,
+        roleReverted,
+      };
+    });
 
     this.invalidateCatalogCache();
-    return { success: true, roleReverted };
+    return result;
   }
 
   async findAdminPlaces(status?: string, partnershipStatus?: string): Promise<PlaceItem[]> {

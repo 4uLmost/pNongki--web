@@ -7,6 +7,8 @@ import {
   createSpotPinHtml,
   computeMapFocusBounds,
   buildGoogleMapsDirectionsUrl,
+  formatPickerCoordinate,
+  parsePickerCoordinates,
 } from './mapPins.js';
 
 describe('mapPins utility', () => {
@@ -128,5 +130,19 @@ describe('mapPins utility', () => {
     });
     assert.ok(withOrigin.includes('origin=-6.8915%2C107.6107'));
     assert.ok(withOrigin.includes('travelmode=transit'));
+  });
+
+  it('formats and parses map picker coordinates safely', () => {
+    assert.equal(formatPickerCoordinate(-6.8918234), '-6.891823');
+    assert.equal(formatPickerCoordinate('107.61194'), '107.611940');
+    assert.equal(formatPickerCoordinate(''), '');
+    assert.equal(formatPickerCoordinate(null), '');
+
+    assert.deepEqual(parsePickerCoordinates('-6.891823', '107.611940'), {
+      latitude: -6.891823,
+      longitude: 107.61194,
+    });
+    assert.equal(parsePickerCoordinates('', '107.61194'), null);
+    assert.equal(parsePickerCoordinates(95, 107.6), null);
   });
 });

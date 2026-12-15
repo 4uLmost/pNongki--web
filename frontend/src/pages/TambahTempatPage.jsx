@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/useAuth';
-import { api } from '../lib/api';
+import { api, validateImageFile } from '../lib/api';
+import { parsePickerCoordinates } from '../components/map/mapPins';
 import {
   DEFAULT_CITIES,
-  BANDUNG_DISTRICTS_MASTER,
   getDistrictsByCity,
-  CATEGORY_OPTIONS,
   FACILITY_OPTIONS,
   STEP_TITLES,
 } from '../components/tambah-tempat/tambahTempatData';
@@ -16,9 +15,12 @@ import TambahTempatStep4 from '../components/tambah-tempat/TambahTempatStep4';
 import TambahTempatSuccessModal from '../components/tambah-tempat/TambahTempatSuccessModal';
 
 export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'normal' }) {
-  const { user } = useAuth();
+  const { user, updateUserData } = useAuth();
   const cleanEmail = (user?.email || '').toLowerCase();
-  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin' || cleanEmail.includes('@admin.pnongki');
+  const isAdmin =
+    user?.role === 'admin' ||
+    user?.role === 'super_admin' ||
+    cleanEmail.includes('@admin.pnongki');
 
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 4;
@@ -28,21 +30,21 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
   const citySectionRef = useRef(null);
   const districtSectionRef = useRef(null);
   const addressInputRef = useRef(null);
+  const mapSectionRef = useRef(null);
+  const objectUrlsRef = useRef(new Set());
 
   const [fieldErrors, setFieldErrors] = useState({});
 
   const [name, setName] = useState('');
   const [categories, setCategories] = useState([]);
-  const [priceRange, setPriceRange] = useState('');
+  const [priceRange, setPriceRange] = useState('20-40');
   const [city, setCity] = useState('');
-  const [cityOptions, setCityOptions] = useState(DEFAULT_CITIES);
   const [district, setDistrict] = useState('');
   const [districtOptions, setDistrictOptions] = useState([]);
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
-  const [pinPosition, setPinPosition] = useState(null);
 
   const [is24Hours, setIs24Hours] = useState(false);
   const [hoursMode, setHoursMode] = useState('everyday');
@@ -56,12 +58,20 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
 
   const [photoCategory, setPhotoCategory] = useState('indoor');
   const [uploadedPhotos, setUploadedPhotos] = useState([]);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState('');
 
   const [menuRecommendations, setMenuRecommendations] = useState([]);
+  const [uploadingMenuItemId, setUploadingMenuItemId] = useState(null);
   const [uploadedMenuBookPhotos, setUploadedMenuBookPhotos] = useState([]);
+  const [isUploadingMenuBook, setIsUploadingMenuBook] = useState(false);
+  const [menuUploadError, setMenuUploadError] = useState('');
+
   const [contactPhone, setContactPhone] = useState('');
   const [instagram, setInstagram] = useState('');
-  const [requestPartnership, setRequestPartnership] = useState(() => mode === 'partnership');
+  const [requestPartnership, setRequestPartnership] = useState(
+    () => mode === 'partnership',
+  );
   const [picName, setPicName] = useState(() => user?.name || user?.full_name || '');
   const [picRole, setPicRole] = useState('');
   const [picEmail, setPicEmail] = useState(() => user?.email || '');
@@ -71,26 +81,45 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
   const [partnershipNotes, setPartnershipNotes] = useState('');
   const [agreementChecked, setAgreementChecked] = useState(false);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [successModalOpen, setSuccessModalOpen] = useState(false);
+  const [submissionId, setSubmissionId] = useState('');
+  const [submissionGamification, setSubmissionGamification] = useState(null);
+  const [toastMessage, setToastMessage] = useState('');
+
+  const isAnyUploadPending =
+    isUploadingPhoto || Boolean(uploadingMenuItemId) || isUploadingMenuBook;
+
+  useEffect(() => {
+    const trackedUrls = objectUrlsRef.current;
+    return () => {
+      for (const url of trackedUrls) {
+        URL.revokeObjectURL(url);
+      }
+      trackedUrls.clear();
+    };
+  }, []);
+
   useEffect(() => {
     if (mode === 'partnership') {
       setRequestPartnership(true);
     }
   }, [mode]);
 
-  const togglePartnershipService = (serviceId) => {
-    setPartnershipServices((prev) =>
-      prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]
-    );
-    if (fieldErrors.services) {
-      setFieldErrors((prev) => ({ ...prev, services: null }));
-    }
+  const trackObjectUrl = (file) => {
+    const objectUrl = URL.createObjectURL(file);
+    objectUrlsRef.current.add(objectUrl);
+    return objectUrl;
   };
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
-  const [successModalOpen, setSuccessModalOpen] = useState(false);
-  const [submissionId, setSubmissionId] = useState('');
-  const [toastMessage, setToastMessage] = useState('');
+  const releaseObjectUrl = (url) => {
+    if (!url) return;
+    if (objectUrlsRef.current.has(url)) {
+      URL.revokeObjectURL(url);
+      objectUrlsRef.current.delete(url);
+    }
+  };
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -106,14 +135,21 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     setDistrictOptions(matched);
   }, [city]);
 
+  const togglePartnershipService = (serviceId) => {
+    setPartnershipServices((prev) =>
+      prev.includes(serviceId)
+        ? prev.filter((id) => id !== serviceId)
+        : [...prev, serviceId],
+    );
+    if (fieldErrors.services) {
+      setFieldErrors((prev) => ({ ...prev, services: null }));
+    }
+  };
+
   const handleToggleCategory = (catVal) => {
-    setCategories((prev) => {
-      if (prev.includes(catVal)) {
-        return prev.filter((c) => c !== catVal);
-      } else {
-        return [...prev, catVal];
-      }
-    });
+    setCategories((prev) =>
+      prev.includes(catVal) ? prev.filter((c) => c !== catVal) : [...prev, catVal],
+    );
     if (fieldErrors.categories) {
       setFieldErrors((prev) => ({ ...prev, categories: null }));
     }
@@ -121,7 +157,9 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
 
   const toggleFacility = (facilityId) => {
     setFacilities((prev) =>
-      prev.includes(facilityId) ? prev.filter((id) => id !== facilityId) : [...prev, facilityId]
+      prev.includes(facilityId)
+        ? prev.filter((id) => id !== facilityId)
+        : [...prev, facilityId],
     );
     if (fieldErrors.facilities) {
       setFieldErrors((prev) => ({ ...prev, facilities: null }));
@@ -146,97 +184,58 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     showToast(`Jam diatur ke ${open} - ${close}`);
   };
 
-  const handleTriggerGPS = () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const lat = pos.coords.latitude.toFixed(5);
-          const lng = pos.coords.longitude.toFixed(5);
-          setLatitude(lat);
-          setLongitude(lng);
-          setPinPosition({ x: 50, y: 50 });
-          showToast(`GPS terdeteksi: ${lat}, ${lng}`);
-        },
-        () => {
-          setLatitude('-6.89182');
-          setLongitude('107.61194');
-          setPinPosition({ x: 50, y: 50 });
-          showToast('Titik default Dago Bandung dipilih (±3m).');
-        },
-        { enableHighAccuracy: true, timeout: 5000 }
-      );
-    } else {
-      setLatitude('-6.89182');
-      setLongitude('107.61194');
-      setPinPosition({ x: 50, y: 50 });
-      showToast('Titik default Dago Bandung dipilih.');
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setPhotoUploadError('');
+    try {
+      validateImageFile(file);
+    } catch (err) {
+      const msg = err?.message || 'Berkas gambar tidak valid.';
+      setPhotoUploadError(msg);
+      showToast(msg);
+      return;
     }
-  };
 
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        showToast('Ukuran gambar maksimal 10 MB.');
-        return;
+    setIsUploadingPhoto(true);
+    try {
+      const res = await api.uploadImage(file, { folder: 'places' });
+      const uploadedUrl = res?.url;
+      if (!uploadedUrl) {
+        throw new Error('URL gambar dari Cloudflare R2 tidak tersedia.');
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const rawDataUrl = event.target.result;
-        const img = new Image();
-        img.onload = () => {
-          const maxDim = 1280;
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      const previewUrl = trackObjectUrl(file);
+      const badgeText =
+        photoCategory === 'indoor'
+          ? 'Area Indoor'
+          : photoCategory === 'outdoor'
+            ? 'Area Outdoor'
+            : 'Fasilitas';
 
-          const newPhoto = {
-            id: Date.now(),
-            name: file.name,
-            size: `${(compressedDataUrl.length / (1024 * 1.37)).toFixed(0)} KB`,
-            desc: photoCategory === 'indoor' ? 'Area Indoor' : photoCategory === 'outdoor' ? 'Area Outdoor' : 'Fasilitas',
-            category: photoCategory,
-            badge: photoCategory === 'indoor' ? 'Area Indoor' : photoCategory === 'outdoor' ? 'Area Outdoor' : 'Fasilitas',
-            isCover: uploadedPhotos.length === 0,
-            image: compressedDataUrl,
-          };
-          setUploadedPhotos((prev) => [...prev, newPhoto]);
-          if (fieldErrors.photos) {
-            setFieldErrors((prev) => ({ ...prev, photos: null }));
-          }
-          showToast('Foto berhasil ditambahkan & dioptimalkan!');
-        };
-        img.onerror = () => {
-          const fallbackPhoto = {
-            id: Date.now(),
-            name: file.name,
-            size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-            desc: photoCategory === 'indoor' ? 'Area Indoor' : photoCategory === 'outdoor' ? 'Area Outdoor' : 'Fasilitas',
-            category: photoCategory,
-            badge: photoCategory === 'indoor' ? 'Area Indoor' : photoCategory === 'outdoor' ? 'Area Outdoor' : 'Fasilitas',
-            isCover: uploadedPhotos.length === 0,
-            image: rawDataUrl,
-          };
-          setUploadedPhotos((prev) => [...prev, fallbackPhoto]);
-          showToast('Foto berhasil ditambahkan!');
-        };
-        img.src = rawDataUrl;
-      };
-      reader.readAsDataURL(file);
+      setUploadedPhotos((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          category: photoCategory,
+          badge: badgeText,
+          isCover: prev.length === 0,
+          url: uploadedUrl,
+          previewUrl,
+        },
+      ]);
+      if (fieldErrors.photos) {
+        setFieldErrors((prev) => ({ ...prev, photos: null }));
+      }
+      showToast('Foto berhasil diunggah ke Cloudflare R2.');
+    } catch (err) {
+      const msg = err?.message || 'Gagal mengunggah foto ke Cloudflare R2.';
+      setPhotoUploadError(msg);
+      showToast(msg);
+    } finally {
+      setIsUploadingPhoto(false);
     }
   };
 
@@ -245,16 +244,20 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       prev.map((p) => ({
         ...p,
         isCover: p.id === photoId,
-      }))
+      })),
     );
     showToast('Foto sampul utama diperbarui.');
   };
 
   const handleDeletePhoto = (photoId) => {
     setUploadedPhotos((prev) => {
+      const target = prev.find((p) => p.id === photoId);
+      if (target?.previewUrl) {
+        releaseObjectUrl(target.previewUrl);
+      }
       const filtered = prev.filter((p) => p.id !== photoId);
       if (filtered.length > 0 && !filtered.some((p) => p.isCover)) {
-        filtered[0].isCover = true;
+        filtered[0] = { ...filtered[0], isCover: true };
       }
       return filtered;
     });
@@ -264,12 +267,26 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
   const handleAddMenuRecommendation = () => {
     setMenuRecommendations((prev) => [
       ...prev,
-      { id: Date.now(), name: '', price: '', priceRaw: '', category: 'kopi', image: '' },
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: '',
+        price: '',
+        priceRaw: '',
+        category: 'kopi',
+        image: '',
+        previewUrl: '',
+      },
     ]);
   };
 
   const handleRemoveMenuRecommendation = (id) => {
-    setMenuRecommendations((prev) => prev.filter((item) => item.id !== id));
+    setMenuRecommendations((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) {
+        releaseObjectUrl(target.previewUrl);
+      }
+      return prev.filter((item) => item.id !== id);
+    });
   };
 
   const handleUpdateMenuRecommendation = (id, field, value, rawValue) => {
@@ -281,112 +298,124 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
           updated.priceRaw = rawValue;
         }
         return updated;
-      })
+      }),
     );
   };
 
-  const handleMenuPhotoUpload = (itemId, e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        showToast('Ukuran gambar menu maksimal 10 MB.');
-        return;
+  const handleMenuPhotoUpload = async (itemId, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setMenuUploadError('');
+    try {
+      validateImageFile(file);
+    } catch (err) {
+      const msg = err?.message || 'Berkas gambar menu tidak valid.';
+      setMenuUploadError(msg);
+      showToast(msg);
+      return;
+    }
+
+    setUploadingMenuItemId(itemId);
+    try {
+      const res = await api.uploadImage(file, { folder: 'menus' });
+      const uploadedUrl = res?.url;
+      if (!uploadedUrl) {
+        throw new Error('URL foto menu dari Cloudflare R2 tidak tersedia.');
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const rawDataUrl = event.target.result;
-        const img = new Image();
-        img.onload = () => {
-          const maxDim = 800;
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
+      const previewUrl = trackObjectUrl(file);
+      setMenuRecommendations((prev) =>
+        prev.map((item) => {
+          if (item.id !== itemId) return item;
+          if (item.previewUrl) {
+            releaseObjectUrl(item.previewUrl);
           }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL('image/jpeg', 0.8);
-          handleUpdateMenuRecommendation(itemId, 'image', compressed);
-          showToast('Foto menu berhasil ditambahkan!');
-        };
-        img.onerror = () => {
-          handleUpdateMenuRecommendation(itemId, 'image', rawDataUrl);
-          showToast('Foto menu berhasil ditambahkan!');
-        };
-        img.src = rawDataUrl;
-      };
-      reader.readAsDataURL(file);
+          return { ...item, image: uploadedUrl, previewUrl };
+        }),
+      );
+      showToast('Foto menu berhasil diunggah ke Cloudflare R2.');
+    } catch (err) {
+      const msg = err?.message || 'Gagal mengunggah foto menu ke Cloudflare R2.';
+      setMenuUploadError(msg);
+      showToast(msg);
+    } finally {
+      setUploadingMenuItemId(null);
     }
   };
 
   const handleRemoveMenuPhoto = (itemId) => {
-    handleUpdateMenuRecommendation(itemId, 'image', '');
+    setMenuRecommendations((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        if (item.previewUrl) {
+          releaseObjectUrl(item.previewUrl);
+        }
+        return { ...item, image: '', previewUrl: '' };
+      }),
+    );
   };
 
-  const handleMenuBookPhotoUpload = (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        showToast('Ukuran foto buku menu maksimal 10 MB.');
-        return;
+  const handleMenuBookPhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setMenuUploadError('');
+    try {
+      validateImageFile(file);
+    } catch (err) {
+      const msg = err?.message || 'Berkas foto buku menu tidak valid.';
+      setMenuUploadError(msg);
+      showToast(msg);
+      return;
+    }
+
+    setIsUploadingMenuBook(true);
+    try {
+      const res = await api.uploadImage(file, { folder: 'menus' });
+      const uploadedUrl = res?.url;
+      if (!uploadedUrl) {
+        throw new Error('URL foto buku menu dari Cloudflare R2 tidak tersedia.');
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const rawDataUrl = event.target.result;
-        const img = new Image();
-        img.onload = () => {
-          const maxDim = 1280;
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL('image/jpeg', 0.82);
-          setUploadedMenuBookPhotos((prev) => [
-            ...prev,
-            { id: Date.now(), name: file.name, image: compressed },
-          ]);
-          showToast('Foto buku menu berhasil diunggah!');
-        };
-        img.onerror = () => {
-          setUploadedMenuBookPhotos((prev) => [
-            ...prev,
-            { id: Date.now(), name: file.name, image: rawDataUrl },
-          ]);
-          showToast('Foto buku menu berhasil diunggah!');
-        };
-        img.src = rawDataUrl;
-      };
-      reader.readAsDataURL(file);
+      const previewUrl = trackObjectUrl(file);
+      setUploadedMenuBookPhotos((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          url: uploadedUrl,
+          previewUrl,
+        },
+      ]);
+      showToast('Foto buku menu berhasil diunggah ke Cloudflare R2.');
+    } catch (err) {
+      const msg =
+        err?.message || 'Gagal mengunggah foto buku menu ke Cloudflare R2.';
+      setMenuUploadError(msg);
+      showToast(msg);
+    } finally {
+      setIsUploadingMenuBook(false);
     }
   };
 
   const handleDeleteMenuBookPhoto = (photoId) => {
-    setUploadedMenuBookPhotos((prev) => prev.filter((p) => p.id !== photoId));
+    setUploadedMenuBookPhotos((prev) => {
+      const target = prev.find((p) => p.id === photoId);
+      if (target?.previewUrl) {
+        releaseObjectUrl(target.previewUrl);
+      }
+      return prev.filter((p) => p.id !== photoId);
+    });
     showToast('Foto buku menu dihapus.');
   };
 
   const handleNextStep = () => {
+    if (isAnyUploadPending) {
+      showToast('Tunggu proses unggah gambar selesai terlebih dahulu.');
+      return;
+    }
+
     if (currentStep === 1) {
       const errors = {};
       if (!name || name.trim().length < 3) {
@@ -404,6 +433,10 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       if (!address || address.trim().length < 8) {
         errors.address = 'Wajib diisi (minimal 8 karakter alamat lengkap)';
       }
+      if (!parsePickerCoordinates(latitude, longitude)) {
+        errors.coordinates =
+          'Wajib diisi: pilih titik lokasi pada peta atau gunakan GPS.';
+      }
 
       if (Object.keys(errors).length > 0) {
         setFieldErrors(errors);
@@ -419,6 +452,8 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
         } else if (errors.address && addressInputRef.current) {
           addressInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
           addressInputRef.current.focus();
+        } else if (errors.coordinates && mapSectionRef.current) {
+          mapSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
         showToast('Ada kolom wajib yang belum diisi.');
         return;
@@ -465,6 +500,21 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
 
   const handleSubmitToAdmin = async (e) => {
     e.preventDefault();
+    if (isAnyUploadPending) {
+      showToast('Tunggu proses unggah gambar selesai terlebih dahulu.');
+      return;
+    }
+
+    const parsedCoords = parsePickerCoordinates(latitude, longitude);
+    if (!parsedCoords) {
+      setCurrentStep(1);
+      setFieldErrors({
+        coordinates: 'Wajib diisi: pilih titik lokasi pada peta atau gunakan GPS.',
+      });
+      showToast('Titik lokasi pada peta wajib dipilih.');
+      return;
+    }
+
     if (!agreementChecked) {
       setFieldErrors({ agreement: 'Wajib dicentang sebelum mengirim pengajuan.' });
       showToast('Setujui pedoman komunitas terlebih dahulu.');
@@ -498,9 +548,6 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     try {
       const coverPhoto = uploadedPhotos.find((p) => p.isCover) || uploadedPhotos[0];
       const primaryCat = categories[0] || 'nongkrong';
-      const dbCategory = primaryCat.includes('fasilitas')
-        ? 'fasilitas_publik'
-        : primaryCat.replace('-', '_');
 
       const priceLabelMap = {
         under20: '< Rp 20.000',
@@ -514,29 +561,24 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
         const found = FACILITY_OPTIONS.find((opt) => opt.id === f);
         return found ? found.label : f;
       });
-      const allFacilities = [
-        ...facilityLabels,
-        ...customFacilities,
-      ];
+      const allFacilities = [...facilityLabels, ...customFacilities];
 
       const fullHoursStr = is24Hours
         ? 'Buka 24 Jam'
         : weekdayOpen && weekdayClose
-        ? `Buka ${weekdayOpen} - ${weekdayClose}`
-        : 'Sesuai info pengelola';
+          ? `Buka ${weekdayOpen} - ${weekdayClose}`
+          : 'Sesuai info pengelola';
 
-      const venuePhotos = uploadedPhotos.map((p) => ({
-        image: p.image,
-        category: p.category,
-        label: p.badge || (p.category === 'indoor' ? 'Area Indoor' : p.category === 'outdoor' ? 'Area Outdoor' : 'Fasilitas & Penunjang'),
-      }));
+      const venuePhotos = uploadedPhotos.map((p) => p.url).filter(Boolean);
 
       const formattedMenus = menuRecommendations
         .filter((m) => m.name && m.name.trim() !== '')
         .map((m) => {
-          const priceStr = m.price || (m.priceRaw ? `Rp ${Number(m.priceRaw).toLocaleString('id-ID')}` : '');
+          const priceStr =
+            m.price ||
+            (m.priceRaw ? `Rp ${Number(m.priceRaw).toLocaleString('id-ID')}` : '');
           return {
-            id: m.id,
+            id: String(m.id),
             name: m.name.trim(),
             price: priceStr || 'Rp 20.000',
             category: m.category || 'kopi',
@@ -545,61 +587,80 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
           };
         });
 
-      const menuBookImages = uploadedMenuBookPhotos.map((p) => p.image).filter(Boolean);
+      const menuImages = uploadedMenuBookPhotos.map((p) => p.url).filter(Boolean);
 
       const placePayload = {
         name: name.trim(),
-        category: dbCategory,
+        category: primaryCat,
         address: address.trim(),
         city: district && city ? `${district}, ${city}` : city || district || 'Bandung',
-        latitude: parseFloat(latitude) || -6.89182,
-        longitude: parseFloat(longitude) || 107.61194,
-        cover_image_url: coverPhoto?.image || uploadedPhotos[0]?.image || '',
-        price_range: priceLabelMap[priceRange] || '',
-        open_status: fullHoursStr,
-        status: 'pending',
-        added_by: user?.id || null,
+        latitude: parsedCoords.latitude,
+        longitude: parsedCoords.longitude,
+        coverImageUrl: coverPhoto?.url || venuePhotos[0] || undefined,
+        priceRange: priceLabelMap[priceRange] || '',
+        openStatus: fullHoursStr,
         description: description.trim(),
         facilities: allFacilities,
-        opening_hours: {
+        openingHours: {
           is24Hours,
           mode: hoursMode,
           weekday: weekdayOpen && weekdayClose ? `${weekdayOpen} - ${weekdayClose}` : null,
           weekend: weekendOpen && weekendClose ? `${weekendOpen} - ${weekendClose}` : null,
         },
-        recommended_menu: formattedMenus[0]?.name || '',
+        recommendedMenu: formattedMenus[0]?.name || '',
         menus: formattedMenus,
-        menu_images: menuBookImages,
-        venue_photos: venuePhotos,
-        contact_phone: contactPhone.trim() || null,
-        instagram: instagram.trim() || null,
-        is_partner: false,
-        partnership_status: requestPartnership ? 'pending' : 'none',
-        pic_name: requestPartnership ? picName.trim() : null,
-        pic_role: requestPartnership ? picRole : null,
-        pic_email: requestPartnership ? picEmail.trim() : null,
-        legal_doc: requestPartnership ? legalDocNumber.trim() : null,
-        proof_url: requestPartnership ? proofUrl.trim() : null,
-        partnership_services: requestPartnership ? partnershipServices.join(', ') : null,
-        partnership_notes: requestPartnership ? partnershipNotes.trim() : null,
+        menuImages,
+        venuePhotos,
+        contactPhone: contactPhone.trim() || undefined,
+        instagram: instagram.trim() || undefined,
+        requestPartnership,
+        ...(requestPartnership
+          ? {
+              picName: picName.trim(),
+              picRole: picRole || undefined,
+              picEmail: picEmail.trim(),
+              legalDoc: legalDocNumber.trim() || undefined,
+              proofUrl: proofUrl.trim() || undefined,
+              partnershipServices: partnershipServices.join(', '),
+              partnershipNotes: partnershipNotes.trim() || undefined,
+            }
+          : {}),
       };
 
       const created = await api.createPlace(placePayload);
 
+      if (created?.gamification && typeof updateUserData === 'function') {
+        updateUserData({
+          xpPoints: created.gamification.xpPoints,
+          xp_points: created.gamification.xpPoints,
+          pointsBalance: created.gamification.pointsBalance,
+          points_balance: created.gamification.pointsBalance,
+          ...(created.gamification.badgeId
+            ? { badgeId: created.gamification.badgeId }
+            : {}),
+          ...(created.gamification.badge
+            ? { badge: created.gamification.badge }
+            : {}),
+        });
+      }
+
       if (onAddPlace) {
-        onAddPlace(created || placePayload);
+        onAddPlace(created);
       }
 
       const prefix = requestPartnership ? 'PTR' : 'ADM';
       setSubmissionId(
         created?.id
           ? `${prefix}-${String(created.id).slice(0, 6).toUpperCase()}`
-          : `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`
+          : `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`,
       );
+      setSubmissionGamification(created?.gamification || null);
       setSuccessModalOpen(true);
     } catch (err) {
       console.error('Error pengajuan tempat ke admin:', err);
-      setSubmitError(err.message || 'Gagal mengirim data tempat ke database admin.');
+      setSubmitError(
+        err.message || 'Gagal mengirim data tempat ke server.',
+      );
       showToast('Pengajuan gagal terkirim. Silakan coba kembali.');
     } finally {
       setIsSubmitting(false);
@@ -607,16 +668,22 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
   };
 
   return (
-    <div className="w-full bg-[#F8F8F6] min-h-screen text-[#242424] antialiased flex flex-col selection:bg-[#d4e684] selection:text-[#181e00]">
+    <div className="w-full bg-[#F8F8F6] min-h-screen text-[#242424] antialiased flex flex-col overflow-x-clip selection:bg-[#d4e684] selection:text-[#181e00]">
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#242424] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 animate-in fade-in duration-150 border border-white/10 text-xs font-semibold">
-          <span className="material-symbols-outlined text-[18px] text-[#d4e684]">info</span>
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#242424] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 animate-in fade-in duration-150 border border-white/10 text-xs font-semibold max-w-[calc(100vw-3rem)]"
+        >
+          <span className="material-symbols-outlined text-[18px] text-[#d4e684]" aria-hidden="true">
+            info
+          </span>
           <span>{toastMessage}</span>
         </div>
       )}
 
       <div className="max-w-[1120px] w-full mx-auto px-4 md:px-8 py-6 md:py-10 flex flex-col gap-6">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6E6E6B]">
+        <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-[#6E6E6B]">
           <button
             type="button"
             onClick={() => onNavigate && onNavigate('beranda')}
@@ -624,17 +691,21 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
           >
             Beranda
           </button>
-          <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+            chevron_right
+          </span>
           {requestPartnership ? (
             <>
               <button
                 type="button"
-                onClick={() => onNavigate && onNavigate('partnership-modal')}
+                onClick={() => onNavigate && onNavigate('partnership')}
                 className="hover:text-[#242424] transition-colors cursor-pointer"
               >
                 Kemitraan
               </button>
-              <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                chevron_right
+              </span>
               <span className="text-[#242424] font-semibold">Tambah Tempat &amp; Kemitraan</span>
             </>
           ) : (
@@ -646,7 +717,9 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               >
                 Katalog
               </button>
-              <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                chevron_right
+              </span>
               <span className="text-[#242424] font-semibold">Tambah Tempat</span>
             </>
           )}
@@ -657,13 +730,17 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
             {requestPartnership && (
               <div className="flex items-center gap-2 mb-1.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#181e00] bg-[#d4e684] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[12px]">verified</span>
-                  Pendaftaran &amp; Kemitraan Resmi
+                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                    verified
+                  </span>
+                  <span>Pendaftaran &amp; Kemitraan Resmi</span>
                 </span>
               </div>
             )}
             <h1 className="text-2xl md:text-3xl font-extrabold text-[#242424] tracking-tight">
-              {requestPartnership ? 'Tambah Tempat & Pengajuan Kemitraan' : 'Tambah Rekomendasi Tempat'}
+              {requestPartnership
+                ? 'Tambah Tempat & Pengajuan Kemitraan'
+                : 'Tambah Rekomendasi Tempat'}
             </h1>
             <p className="text-xs md:text-sm text-[#6E6E6B] mt-1">
               {requestPartnership
@@ -672,7 +749,7 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
             </p>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-[#6E6E6B] shrink-0 bg-white px-3.5 py-2 rounded-xl border border-[#E8E8E4] shadow-xs">
+          <div className="flex items-center gap-2 text-xs text-[#6E6E6B] shrink-0 bg-white px-3.5 py-2 rounded-xl border border-[#E8E8E4] shadow-xs self-start md:self-auto">
             <span>Tahap:</span>
             <span className="font-bold text-[#242424]">
               {currentStep} / {totalSteps}
@@ -701,12 +778,12 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
                     handleNextStep();
                   }
                 }}
-                className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
+                className={`min-h-[44px] p-3 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   isActive
                     ? 'bg-white border-[#242424] ring-2 ring-[#d4e684] text-[#242424] shadow-sm'
                     : isCompleted
-                    ? 'bg-[#d4e684]/20 border-[#d4e684] text-[#242424] hover:bg-[#d4e684]/30'
-                    : 'bg-white/70 border-[#E8E8E4] text-[#6E6E6B]'
+                      ? 'bg-[#d4e684]/20 border-[#d4e684] text-[#242424] hover:bg-[#d4e684]/30'
+                      : 'bg-white/70 border-[#E8E8E4] text-[#6E6E6B]'
                 }`}
               >
                 <div
@@ -714,12 +791,14 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
                     isCompleted
                       ? 'bg-[#d4e684] text-[#181e00]'
                       : isActive
-                      ? 'bg-[#242424] text-white shadow-xs'
-                      : 'bg-[#F8F8F6] text-[#6E6E6B] border border-[#E8E8E4]'
+                        ? 'bg-[#242424] text-white shadow-xs'
+                        : 'bg-[#F8F8F6] text-[#6E6E6B] border border-[#E8E8E4]'
                   }`}
                 >
                   {isCompleted ? (
-                    <span className="material-symbols-outlined text-[18px]">check</span>
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      check
+                    </span>
                   ) : (
                     <span>{s.step}</span>
                   )}
@@ -734,8 +813,13 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
         </div>
 
         {submitError && (
-          <div className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-center gap-3 text-xs font-medium">
-            <span className="material-symbols-outlined text-[20px] text-red-600">error</span>
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-center gap-3 text-xs font-medium"
+          >
+            <span className="material-symbols-outlined text-[20px] text-red-600" aria-hidden="true">
+              error
+            </span>
             <span>{submitError}</span>
           </div>
         )}
@@ -751,7 +835,7 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               categorySectionRef={categorySectionRef}
               city={city}
               setCity={setCity}
-              cityOptions={cityOptions}
+              cityOptions={DEFAULT_CITIES}
               citySectionRef={citySectionRef}
               district={district}
               setDistrict={setDistrict}
@@ -768,9 +852,7 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               setLatitude={setLatitude}
               longitude={longitude}
               setLongitude={setLongitude}
-              pinPosition={pinPosition}
-              setPinPosition={setPinPosition}
-              handleTriggerGPS={handleTriggerGPS}
+              mapSectionRef={mapSectionRef}
               fieldErrors={fieldErrors}
               setFieldErrors={setFieldErrors}
               showToast={showToast}
@@ -812,6 +894,8 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               handlePhotoUpload={handlePhotoUpload}
               handleSetCoverPhoto={handleSetCoverPhoto}
               handleDeletePhoto={handleDeletePhoto}
+              isUploadingPhoto={isUploadingPhoto}
+              photoUploadError={photoUploadError}
               fieldErrors={fieldErrors}
             />
           )}
@@ -824,9 +908,12 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               handleUpdateMenuRecommendation={handleUpdateMenuRecommendation}
               handleMenuPhotoUpload={handleMenuPhotoUpload}
               handleRemoveMenuPhoto={handleRemoveMenuPhoto}
+              uploadingMenuItemId={uploadingMenuItemId}
               uploadedMenuBookPhotos={uploadedMenuBookPhotos}
               handleMenuBookPhotoUpload={handleMenuBookPhotoUpload}
               handleDeleteMenuBookPhoto={handleDeleteMenuBookPhoto}
+              isUploadingMenuBook={isUploadingMenuBook}
+              menuUploadError={menuUploadError}
               contactPhone={contactPhone}
               setContactPhone={setContactPhone}
               instagram={instagram}
@@ -855,15 +942,17 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
             />
           )}
 
-          <div className="p-4 rounded-2xl bg-white border border-[#E8E8E4] flex items-center justify-between gap-3 shadow-xs">
+          <div className="p-4 rounded-2xl bg-white border border-[#E8E8E4] flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <div>
               {currentStep > 1 ? (
                 <button
                   type="button"
                   onClick={handlePrevStep}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-[#242424] bg-[#F8F8F6] hover:bg-[#E8E8E4] transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-[#242424] bg-[#F8F8F6] hover:bg-[#E8E8E4] transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    arrow_back
+                  </span>
                   <span>Sebelumnya</span>
                 </button>
               ) : (
@@ -874,7 +963,7 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
                       if (onNavigate) onNavigate('explore');
                     }
                   }}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-[#6E6E6B] hover:text-[#242424] transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-[#6E6E6B] hover:text-[#242424] transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
@@ -886,26 +975,37 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="px-6 py-2.5 rounded-xl bg-[#242424] text-white hover:bg-black text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-98 shadow-sm"
+                  disabled={isAnyUploadPending}
+                  className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#242424] text-white hover:bg-black text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-98 shadow-sm"
                 >
                   <span>Lanjut Tahap {currentStep + 1}</span>
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    arrow_forward
+                  </span>
                 </button>
               ) : (
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="px-7 py-3 rounded-xl bg-[#242424] text-white hover:bg-black text-xs font-bold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm active:scale-98"
+                  disabled={isSubmitting || isAnyUploadPending}
+                  className="min-h-[44px] px-6 sm:px-7 py-3 rounded-xl bg-[#242424] text-white hover:bg-black text-xs font-bold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm active:scale-98"
                 >
                   {isSubmitting ? (
                     <>
-                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                      <span
+                        className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"
+                        aria-hidden="true"
+                      ></span>
                       <span>Mengirimkan ke Admin...</span>
                     </>
                   ) : (
                     <>
                       <span>Kirim ke Admin untuk Verifikasi</span>
-                      <span className="material-symbols-outlined text-[16px] text-[#d4e684]">send</span>
+                      <span
+                        className="material-symbols-outlined text-[16px] text-[#d4e684]"
+                        aria-hidden="true"
+                      >
+                        send
+                      </span>
                     </>
                   )}
                 </button>
@@ -921,6 +1021,7 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
         requestPartnership={requestPartnership}
         name={name}
         submissionId={submissionId}
+        gamification={submissionGamification}
         isAdmin={isAdmin}
         onNavigate={onNavigate}
       />

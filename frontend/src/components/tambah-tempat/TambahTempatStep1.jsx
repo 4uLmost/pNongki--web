@@ -1,6 +1,7 @@
 import React from 'react';
 import { CATEGORY_OPTIONS } from './tambahTempatData';
 import SearchableSelect from './SearchableSelect';
+import InteractiveMapPicker from '../map/InteractiveMapPicker';
 
 export default function TambahTempatStep1({
   name,
@@ -28,9 +29,7 @@ export default function TambahTempatStep1({
   setLatitude,
   longitude,
   setLongitude,
-  pinPosition,
-  setPinPosition,
-  handleTriggerGPS,
+  mapSectionRef,
   fieldErrors,
   setFieldErrors,
   showToast,
@@ -96,20 +95,23 @@ export default function TambahTempatStep1({
           {CATEGORY_OPTIONS.map((cat) => {
             const isSelected = categories.includes(cat.val);
             return (
-              <div
+              <button
                 key={cat.val}
+                type="button"
+                aria-pressed={isSelected}
                 onClick={() => handleToggleCategory(cat.val)}
-                className={`p-4 rounded-2xl cursor-pointer transition-all border flex flex-col justify-between gap-3 select-none ${
+                className={`p-4 rounded-2xl cursor-pointer transition-all border flex flex-col justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   isSelected
                     ? 'bg-[#d4e684]/20 border-[#242424] text-[#242424] shadow-xs'
                     : 'bg-[#F8F8F6] border-[#E8E8E4] text-[#6E6E6B] hover:border-[#242424]'
                 }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between w-full">
                   <span
                     className={`material-symbols-outlined text-[24px] ${
                       isSelected ? 'text-[#242424]' : 'text-[#6E6E6B]'
                     }`}
+                    aria-hidden="true"
                   >
                     {cat.icon}
                   </span>
@@ -120,14 +122,18 @@ export default function TambahTempatStep1({
                         : 'border-[#E8E8E4] bg-white'
                     }`}
                   >
-                    {isSelected && <span className="material-symbols-outlined text-[14px]">check</span>}
+                    {isSelected && (
+                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                        check
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div>
                   <p className="text-xs font-bold text-[#242424]">{cat.label}</p>
                   <p className="text-[11px] text-[#6E6E6B] mt-0.5 leading-snug">{cat.desc}</p>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -253,79 +259,22 @@ export default function TambahTempatStep1({
         />
       </div>
 
-      <div className="pt-4 border-t border-[#E8E8E4] flex flex-col gap-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h3 className="text-xs font-bold text-[#242424]">Titik Peta Presisi (GPS)</h3>
-            <p className="text-[11px] text-[#6E6E6B]">
-              Klik peta atau gunakan tombol GPS untuk menyesuaikan titik masuk tempat
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleTriggerGPS}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#d4e684] text-[#181e00] text-xs font-bold hover:bg-[#c5dc69] transition-colors cursor-pointer shadow-2xs"
-          >
-            <span className="material-symbols-outlined text-[16px]">my_location</span>
-            <span>Gunakan Lokasi GPS Saya</span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const x = ((e.clientX - rect.left) / rect.width) * 100;
-              const y = ((e.clientY - rect.top) / rect.height) * 100;
-              setPinPosition({ x, y });
-              setLatitude((-6.89182 + (y - 50) * 0.0004).toFixed(5));
-              setLongitude((107.61194 + (x - 50) * 0.0004).toFixed(5));
-              showToast('Titik koordinat disesuaikan.');
-            }}
-            className="md:col-span-8 relative h-48 rounded-2xl overflow-hidden bg-[#F8F8F6] border border-[#E8E8E4] cursor-crosshair select-none shadow-inner"
-          >
-            <div
-              className="w-full h-full bg-cover bg-center"
-              style={{
-                backgroundImage: `url("https://lh3.googleusercontent.com/aida-public/AB6AXuDAEAej9XGrBjmrT1qtugymayIqSCkz2yqfDrlk6Y8r3P565BzIxeEvYZuRD4Y-Gt_YUSu86SKmmz3KRWsihItR-XxUFfsh505CNY0qUSAk3siIkYGtxCqixB5H4xiIjzvGD2YTGYzoZNk-MXF5-JL4TT3DlmC5PBYRfHGReD-8LX7bBXjdsyaTApH-uoOw390a2ajS-Rk_r2mhyNPOkRrwdOmVu84Crzw-7cQFdl-oi9pdBMGIhQKQOg")`,
-              }}
-            ></div>
-            {pinPosition ? (
-              <div
-                className="absolute -translate-x-1/2 -translate-y-full pointer-events-none transition-all duration-100 flex flex-col items-center"
-                style={{ left: `${pinPosition.x}%`, top: `${pinPosition.y}%` }}
-              >
-                <div className="w-8 h-8 rounded-full bg-[#242424] text-[#d4e684] flex items-center justify-center shadow-lg border-2 border-white">
-                  <span className="material-symbols-outlined text-[18px]">location_on</span>
-                </div>
-              </div>
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
-                <span className="bg-white/90 text-[#242424] px-3 py-1.5 rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[16px] text-[#242424]">touch_app</span>
-                  Klik area peta atau tekan GPS untuk menentukan titik
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="md:col-span-4 flex flex-col gap-2 p-4 bg-[#F8F8F6] rounded-2xl border border-[#E8E8E4] text-xs">
-            <span className="font-bold text-[#242424] text-[11px] uppercase tracking-wider text-[#6E6E6B]">
-              Koordinat Terdeteksi
-            </span>
-            <div className="flex items-center justify-between">
-              <span className="text-[#6E6E6B]">Latitude:</span>
-              <span className="font-mono font-bold text-[#242424]">{latitude || '-'}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[#6E6E6B]">Longitude:</span>
-              <span className="font-mono font-bold text-[#242424]">{longitude || '-'}</span>
-            </div>
-            <span className="text-[10px] text-[#6E6E6B] pt-2 border-t border-[#E8E8E4]">
-              Akurasi ±3m sesuai peta koordinat Kota Bandung.
-            </span>
-          </div>
-        </div>
+      <div ref={mapSectionRef}>
+        <InteractiveMapPicker
+          latitude={latitude}
+          longitude={longitude}
+          categoryKey={categories[0] || 'nongkrong'}
+          hasError={Boolean(fieldErrors.coordinates)}
+          errorMessage={fieldErrors.coordinates || ''}
+          onToast={showToast}
+          onChange={({ latitude: nextLat, longitude: nextLng }) => {
+            setLatitude(nextLat);
+            setLongitude(nextLng);
+            if (fieldErrors.coordinates) {
+              setFieldErrors((prev) => ({ ...prev, coordinates: null }));
+            }
+          }}
+        />
       </div>
     </div>
   );

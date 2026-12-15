@@ -661,26 +661,84 @@ export const api = {
   },
 
   async createPlace(placeData) {
-    const rawCat = String(placeData.category || 'nongkrong').toLowerCase().trim();
-    let cleanCategory = 'nongkrong';
-    if (rawCat.includes('fasilitas') || rawCat.includes('publik') || rawCat.includes('taman')) {
-      cleanCategory = 'fasilitas_publik';
-    } else if (rawCat.includes('nugas') || rawCat.includes('kerja') || rawCat.includes('coworking')) {
-      cleanCategory = 'nugas';
-    } else if (rawCat.includes('olahraga') || rawCat.includes('sport') || rawCat.includes('fitness')) {
-      cleanCategory = 'olahraga';
+    const rawCat = String(placeData.category || 'nongkrong')
+      .toUpperCase()
+      .trim()
+      .replace(/-/g, '_');
+    let cleanCategory = 'NONGKRONG';
+    if (rawCat.includes('FASILITAS') || rawCat.includes('PUBLIK') || rawCat.includes('TAMAN')) {
+      cleanCategory = 'FASILITAS_PUBLIK';
+    } else if (rawCat.includes('NUGAS') || rawCat.includes('KERJA') || rawCat.includes('COWORKING')) {
+      cleanCategory = 'NUGAS';
+    } else if (rawCat.includes('OLAHRAGA') || rawCat.includes('SPORT') || rawCat.includes('FITNESS')) {
+      cleanCategory = 'OLAHRAGA';
     }
 
+    const toStringArray = (list) =>
+      Array.isArray(list)
+        ? list
+            .map((entry) =>
+              typeof entry === 'string'
+                ? entry.trim()
+                : entry?.url || entry?.image || '',
+            )
+            .filter(Boolean)
+        : [];
+
     const payload = {
-      ...placeData,
+      name: String(placeData.name || '').trim(),
       category: cleanCategory,
+      address: String(placeData.address || '').trim(),
+      city: String(placeData.city || '').trim(),
+      latitude: Number(placeData.latitude),
+      longitude: Number(placeData.longitude),
+      coverImageUrl:
+        placeData.coverImageUrl || placeData.cover_image_url || undefined,
+      priceRange: placeData.priceRange ?? placeData.price_range ?? undefined,
+      openStatus: placeData.openStatus ?? placeData.open_status ?? undefined,
+      description: placeData.description ?? '',
+      facilities: Array.isArray(placeData.facilities) ? placeData.facilities : [],
+      openingHours: placeData.openingHours ?? placeData.opening_hours ?? undefined,
+      recommendedMenu:
+        placeData.recommendedMenu ?? placeData.recommended_menu ?? '',
+      menus: Array.isArray(placeData.menus) ? placeData.menus : [],
+      menuImages: toStringArray(placeData.menuImages ?? placeData.menu_images),
+      venuePhotos: toStringArray(placeData.venuePhotos ?? placeData.venue_photos),
+      bookingUrl: placeData.bookingUrl ?? placeData.booking_url ?? undefined,
+      contactPhone:
+        placeData.contactPhone ?? placeData.contact_phone ?? undefined,
+      instagram: placeData.instagram ?? undefined,
+      requestPartnership: Boolean(placeData.requestPartnership),
+      ...(placeData.requestPartnership
+        ? {
+            picName: placeData.picName ?? placeData.pic_name ?? undefined,
+            picRole: placeData.picRole ?? placeData.pic_role ?? undefined,
+            picEmail: placeData.picEmail ?? placeData.pic_email ?? undefined,
+            legalDoc: placeData.legalDoc ?? placeData.legal_doc ?? undefined,
+            proofUrl: placeData.proofUrl ?? placeData.proof_url ?? undefined,
+            partnershipServices:
+              placeData.partnershipServices ??
+              placeData.partnership_services ??
+              undefined,
+            partnershipNotes:
+              placeData.partnershipNotes ??
+              placeData.partnership_notes ??
+              undefined,
+          }
+        : {}),
     };
 
     const result = await request('/places', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    return mapDbPlaceToUi(result);
+
+    const mapped = mapDbPlaceToUi(result);
+    return {
+      ...mapped,
+      gamification: result?.gamification || null,
+      notification: result?.notification || null,
+    };
   },
 
   async applyPartnershipForExistingPlace(placeId, partnershipData) {
@@ -875,9 +933,8 @@ export const api = {
     });
   },
 
-  async deletePlace(placeId, userId) {
-    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
-    return await request(`/places/${placeId}${qs}`, {
+  async deletePlace(placeId) {
+    return await request(`/places/${placeId}`, {
       method: 'DELETE',
     });
   },
