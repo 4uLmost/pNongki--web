@@ -435,7 +435,7 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       }
       if (!parsePickerCoordinates(latitude, longitude)) {
         errors.coordinates =
-          'Wajib diisi: pilih titik lokasi pada peta atau gunakan GPS.';
+          'Wajib diisi: cari lokasi, geser pin pada peta, atau klik Gunakan Lokasi Saya.';
       }
 
       if (Object.keys(errors).length > 0) {
