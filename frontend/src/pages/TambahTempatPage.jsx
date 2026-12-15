@@ -4,6 +4,7 @@ import { api, validateImageFile } from '../lib/api';
 import { parsePickerCoordinates } from '../components/map/mapPins';
 import {
   DEFAULT_CITIES,
+  DAYS_OF_WEEK,
   getDistrictsByCity,
   FACILITY_OPTIONS,
   STEP_TITLES,
@@ -52,6 +53,12 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
   const [weekdayClose, setWeekdayClose] = useState('');
   const [weekendOpen, setWeekendOpen] = useState('');
   const [weekendClose, setWeekendClose] = useState('');
+  const [dailyHours, setDailyHours] = useState(() =>
+    DAYS_OF_WEEK.reduce((acc, day) => {
+      acc[day.id] = { isOpen: true, open: '08:00', close: '22:00' };
+      return acc;
+    }, {}),
+  );
   const [facilities, setFacilities] = useState([]);
   const [customFacilityInput, setCustomFacilityInput] = useState('');
   const [customFacilities, setCustomFacilities] = useState([]);
@@ -175,12 +182,33 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     }
   };
 
+  const handleChangeDailyHour = (dayId, field, value) => {
+    setDailyHours((prev) => ({
+      ...prev,
+      [dayId]: {
+        ...(prev[dayId] || { isOpen: true, open: '08:00', close: '22:00' }),
+        [field]: value,
+      },
+    }));
+  };
+
   const applyHourPreset = (open, close) => {
     setIs24Hours(false);
+    if (hoursMode === '24-hours') {
+      setHoursMode('everyday');
+    }
     setWeekdayOpen(open);
     setWeekdayClose(close);
     setWeekendOpen(open);
     setWeekendClose(close);
+    setDailyHours((prev) => {
+      const next = {};
+      for (const day of DAYS_OF_WEEK) {
+        const current = prev[day.id] || { isOpen: true, open, close };
+        next[day.id] = { ...current, open, close };
+      }
+      return next;
+    });
     showToast(`Jam diatur ke ${open} - ${close}`);
   };
 
@@ -435,7 +463,7 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       }
       if (!parsePickerCoordinates(latitude, longitude)) {
         errors.coordinates =
-          'Wajib diisi: cari lokasi, geser pin pada peta, atau klik Gunakan Lokasi Saya.';
+          'Wajib diisi: geser peta ke titik lokasi, cari alamat, atau klik Gunakan Lokasi Saya.';
       }
 
       if (Object.keys(errors).length > 0) {
@@ -462,8 +490,23 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
 
     if (currentStep === 2) {
       const errors = {};
-      if (!is24Hours && (!weekdayOpen || !weekdayClose)) {
-        errors.hours = 'Wajib diisi: tentukan jam buka dan tutup tempat.';
+      if (!is24Hours) {
+        if (hoursMode === 'custom-days') {
+          const hasAnyValidDay = DAYS_OF_WEEK.some((day) => {
+            const entry = dailyHours[day.id];
+            return entry?.isOpen && entry.open && entry.close;
+          });
+          if (!hasAnyValidDay) {
+            errors.hours = 'Wajib diisi: aktifkan dan tentukan minimal satu jadwal hari buka.';
+          }
+        } else if (!weekdayOpen || !weekdayClose) {
+          errors.hours = 'Wajib diisi: tentukan jam buka dan tutup tempat.';
+        } else if (
+          hoursMode === 'weekday-weekend' &&
+          (!weekendOpen || !weekendClose)
+        ) {
+          errors.hours = 'Wajib diisi: tentukan jam buka dan tutup akhir pekan.';
+        }
       }
       if (!facilities || facilities.length === 0) {
         errors.facilities = 'Wajib diisi: pilih minimal satu fasilitas tersedia.';
@@ -563,11 +606,32 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       });
       const allFacilities = [...facilityLabels, ...customFacilities];
 
+      const isCustomDays = hoursMode === 'custom-days' && !is24Hours;
+      const customDaysPayload = isCustomDays
+        ? DAYS_OF_WEEK.reduce((acc, day) => {
+            const entry = dailyHours[day.id];
+            acc[day.id] =
+              entry?.isOpen && entry.open && entry.close
+                ? `${entry.open} - ${entry.close}`
+                : 'Tutup';
+            return acc;
+          }, {})
+        : undefined;
+      const firstOpenCustomDay = isCustomDays
+        ? DAYS_OF_WEEK.map((d) => dailyHours[d.id]).find(
+            (entry) => entry?.isOpen && entry.open && entry.close,
+          )
+        : null;
+
       const fullHoursStr = is24Hours
         ? 'Buka 24 Jam'
-        : weekdayOpen && weekdayClose
-          ? `Buka ${weekdayOpen} - ${weekdayClose}`
-          : 'Sesuai info pengelola';
+        : isCustomDays
+          ? firstOpenCustomDay
+            ? `Buka ${firstOpenCustomDay.open} - ${firstOpenCustomDay.close}`
+            : 'Sesuai jadwal harian'
+          : weekdayOpen && weekdayClose
+            ? `Buka ${weekdayOpen} - ${weekdayClose}`
+            : 'Sesuai info pengelola';
 
       const venuePhotos = uploadedPhotos.map((p) => p.url).filter(Boolean);
 
@@ -603,9 +667,24 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
         facilities: allFacilities,
         openingHours: {
           is24Hours,
-          mode: hoursMode,
-          weekday: weekdayOpen && weekdayClose ? `${weekdayOpen} - ${weekdayClose}` : null,
-          weekend: weekendOpen && weekendClose ? `${weekendOpen} - ${weekendClose}` : null,
+          mode: is24Hours ? '24-hours' : hoursMode,
+          weekday: isCustomDays
+            ? customDaysPayload?.senin && customDaysPayload.senin !== 'Tutup'
+              ? customDaysPayload.senin
+              : firstOpenCustomDay
+                ? `${firstOpenCustomDay.open} - ${firstOpenCustomDay.close}`
+                : null
+            : weekdayOpen && weekdayClose
+              ? `${weekdayOpen} - ${weekdayClose}`
+              : null,
+          weekend: isCustomDays
+            ? customDaysPayload?.sabtu && customDaysPayload.sabtu !== 'Tutup'
+              ? customDaysPayload.sabtu
+              : null
+            : weekendOpen && weekendClose
+              ? `${weekendOpen} - ${weekendClose}`
+              : null,
+          ...(customDaysPayload ? { days: customDaysPayload } : {}),
         },
         recommendedMenu: formattedMenus[0]?.name || '',
         menus: formattedMenus,
@@ -861,6 +940,8 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               setWeekendOpen={setWeekendOpen}
               weekendClose={weekendClose}
               setWeekendClose={setWeekendClose}
+              dailyHours={dailyHours}
+              onChangeDailyHour={handleChangeDailyHour}
               applyHourPreset={applyHourPreset}
               facilities={facilities}
               toggleFacility={toggleFacility}

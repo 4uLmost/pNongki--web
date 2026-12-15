@@ -146,16 +146,26 @@ export const CATEGORY_OPTIONS = [
 ];
 
 export const FACILITY_OPTIONS = [
-  { id: 'wifi', label: 'Wi-Fi Kencang (> 50 Mbps)', icon: 'wifi' },
-  { id: 'stopkontak', label: 'Stopkontak di Banyak Meja', icon: 'power' },
-  { id: 'kursi', label: 'Kursi Nyaman & Ergonomis', icon: 'chair' },
-  { id: 'ac', label: 'Ruangan AC Dingin (Bebas Asap)', icon: 'ac_unit' },
-  { id: 'outdoor', label: 'Area Outdoor Terpisah (Smoking)', icon: 'deck' },
-  { id: 'musholla', label: 'Musholla Bersih & Terawat', icon: 'mosque' },
-  { id: 'parkir-motor', label: 'Parkir Motor Luas', icon: 'two_wheeler' },
-  { id: 'parkir-mobil', label: 'Parkir Mobil Tersedia', icon: 'directions_car' },
-  { id: 'qris', label: 'Pembayaran QRIS / Non-Tunai', icon: 'qr_code_scanner' },
-  { id: 'cash', label: 'Menerima Tunai (Cash)', icon: 'payments' },
+  { id: 'wifi', label: 'WiFi' },
+  { id: 'stopkontak', label: 'Stopkontak di Banyak Meja' },
+  { id: 'kursi', label: 'Kursi Nyaman & Ergonomis' },
+  { id: 'ac', label: 'Ruangan AC Dingin (Bebas Asap)' },
+  { id: 'outdoor', label: 'Area Outdoor Terpisah (Smoking)' },
+  { id: 'musholla', label: 'Musholla Bersih & Terawat' },
+  { id: 'parkir-motor', label: 'Parkir Motor Luas' },
+  { id: 'parkir-mobil', label: 'Parkir Mobil Tersedia' },
+  { id: 'qris', label: 'Pembayaran QRIS / Non-Tunai' },
+  { id: 'cash', label: 'Menerima Tunai (Cash)' },
+];
+
+export const DAYS_OF_WEEK = [
+  { id: 'senin', label: 'Senin' },
+  { id: 'selasa', label: 'Selasa' },
+  { id: 'rabu', label: 'Rabu' },
+  { id: 'kamis', label: 'Kamis' },
+  { id: 'jumat', label: 'Jumat' },
+  { id: 'sabtu', label: 'Sabtu' },
+  { id: 'minggu', label: 'Minggu' },
 ];
 
 export const OPERATING_HOUR_PRESETS = [

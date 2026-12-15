@@ -1,13 +1,12 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
 import {
   MapContainer,
-  Marker,
   TileLayer,
   useMap,
+  useMapEvents,
 } from 'react-leaflet';
 import {
-  createSpotPinHtml,
+  CATEGORY_PIN_CONFIG,
   formatPickerCoordinate,
   parsePickerCoordinates,
   resolveCategoryPinKey,
@@ -15,21 +14,44 @@ import {
 
 const DEFAULT_CENTER = [-6.8915, 107.6107];
 
-function MapPickerController({ markerCoords, focusTriggerRef }) {
+function MapPickerController({
+  targetCenter,
+  onCenterChange,
+  onMovingChange,
+}) {
   const map = useMap();
+  const isFirstMountRef = useRef(true);
+  const lastProgrammaticRef = useRef('');
+
+  useMapEvents({
+    movestart() {
+      onMovingChange(true);
+    },
+    moveend() {
+      onMovingChange(false);
+      const center = map.getCenter();
+      onCenterChange(center.lat, center.lng, 'pan');
+    },
+  });
 
   useEffect(() => {
-    focusTriggerRef.current = () => {
-      const target = markerCoords || DEFAULT_CENTER;
-      map.setView(target, Math.max(map.getZoom(), 16), { animate: true });
-    };
-  }, [map, markerCoords, focusTriggerRef]);
+    if (!targetCenter) return;
+    const key = `${targetCenter[0].toFixed(6)},${targetCenter[1].toFixed(6)}`;
+    if (lastProgrammaticRef.current === key) return;
 
-  useEffect(() => {
-    if (markerCoords) {
-      map.setView(markerCoords, Math.max(map.getZoom(), 16), { animate: true });
+    const currentCenter = map.getCenter();
+    const isAlreadyClose =
+      Math.abs(currentCenter.lat - targetCenter[0]) < 1e-5 &&
+      Math.abs(currentCenter.lng - targetCenter[1]) < 1e-5;
+
+    if (isAlreadyClose && !isFirstMountRef.current) {
+      return;
     }
-  }, [map, markerCoords]);
+
+    lastProgrammaticRef.current = key;
+    isFirstMountRef.current = false;
+    map.setView(targetCenter, Math.max(map.getZoom(), 16), { animate: true });
+  }, [map, targetCenter]);
 
   useEffect(() => {
     const container = map.getContainer();
@@ -70,9 +92,14 @@ export default function InteractiveMapPicker({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [isMoving, setIsMoving] = useState(false);
+  const [programmaticCenter, setProgrammaticCenter] = useState(() => {
+    const initial = parsePickerCoordinates(latitude, longitude);
+    return initial ? [initial.latitude, initial.longitude] : null;
+  });
 
-  const focusTriggerRef = useRef(() => {});
   const searchAbortRef = useRef(null);
+  const lastEmittedRef = useRef('');
   const searchInputId = useId();
   const coordsErrorId = useId();
 
@@ -87,35 +114,19 @@ export default function InteractiveMapPicker({
     [latitude, longitude],
   );
 
-  const markerCoords = useMemo(
-    () =>
-      parsedCoords
-        ? [parsedCoords.latitude, parsedCoords.longitude]
-        : null,
-    [parsedCoords],
-  );
-
   const normalizedCategory = resolveCategoryPinKey({ categoryKey });
-
-  const spotIcon = useMemo(
-    () =>
-      L.divIcon({
-        className: 'pnongki-map-pin',
-        html: createSpotPinHtml({
-          categoryKey: normalizedCategory,
-          isPartner: false,
-          isHighlighted: true,
-          isActivePage: true,
-        }),
-        iconSize: [38, 38],
-        iconAnchor: [19, 19],
-      }),
-    [normalizedCategory],
-  );
+  const pinConfig =
+    CATEGORY_PIN_CONFIG[normalizedCategory] || CATEGORY_PIN_CONFIG.nongkrong;
 
   const emitCoordinates = (nextLat, nextLng, source) => {
     const formattedLat = formatPickerCoordinate(nextLat);
     const formattedLng = formatPickerCoordinate(nextLng);
+    if (!formattedLat || !formattedLng) return;
+
+    const key = `${formattedLat},${formattedLng}`;
+    if (lastEmittedRef.current === key) return;
+    lastEmittedRef.current = key;
+
     setGpsError('');
     if (onChange) {
       onChange({
@@ -123,13 +134,6 @@ export default function InteractiveMapPicker({
         longitude: formattedLng,
         source,
       });
-    }
-  };
-
-  const handlePinDrag = (latVal, lngVal) => {
-    emitCoordinates(latVal, lngVal, 'drag');
-    if (onToast) {
-      onToast('Posisi pin lokasi diperbarui.');
     }
   };
 
@@ -172,7 +176,7 @@ export default function InteractiveMapPicker({
     } catch (err) {
       if (err?.name === 'AbortError') return;
       setSearchResults([]);
-      setSearchError('Pencarian lokasi gagal dimuat. Silakan geser pin langsung di peta.');
+      setSearchError('Pencarian lokasi gagal dimuat. Silakan geser peta ke titik lokasi.');
     } finally {
       if (!controller.signal.aborted) {
         setIsSearching(false);
@@ -185,19 +189,20 @@ export default function InteractiveMapPicker({
     const lon = Number(item?.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
+    setProgrammaticCenter([lat, lon]);
     emitCoordinates(lat, lon, 'search');
     setSearchQuery(item.display_name || '');
     setSearchResults([]);
     setHasSearched(false);
     if (onToast) {
-      onToast('Lokasi ditemukan. Geser pin jika perlu penyesuaian.');
+      onToast('Lokasi ditemukan. Geser peta untuk menyesuaikan titik pin.');
     }
   };
 
   const handleRequestGps = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGpsError(
-        'Browser ini tidak mendukung geolokasi perangkat. Gunakan pencarian lokasi atau geser pin di peta.',
+        'Browser ini tidak mendukung geolokasi perangkat. Gunakan pencarian atau geser peta.',
       );
       return;
     }
@@ -208,20 +213,23 @@ export default function InteractiveMapPicker({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocatingGps(false);
-        emitCoordinates(pos.coords.latitude, pos.coords.longitude, 'gps');
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setProgrammaticCenter([lat, lng]);
+        emitCoordinates(lat, lng, 'gps');
         if (onToast) {
-          onToast('Lokasi Anda berhasil diterapkan ke pin peta.');
+          onToast('Lokasi Anda berhasil diterapkan ke peta.');
         }
       },
       (err) => {
         setIsLocatingGps(false);
         let msg = 'Gagal mendeteksi lokasi perangkat.';
         if (err?.code === 1) {
-          msg = 'Izin akses lokasi ditolak oleh browser. Aktifkan izin lokasi atau geser pin langsung di peta.';
+          msg = 'Izin akses lokasi ditolak oleh browser. Aktifkan izin lokasi atau geser peta secara manual.';
         } else if (err?.code === 2) {
-          msg = 'Lokasi perangkat tidak tersedia. Silakan cari alamat atau geser pin pada peta.';
+          msg = 'Lokasi perangkat tidak tersedia. Silakan cari alamat atau geser peta secara manual.';
         } else if (err?.code === 3) {
-          msg = 'Permintaan lokasi habis waktu. Coba lagi atau geser pin pada peta.';
+          msg = 'Permintaan lokasi habis waktu. Coba lagi atau geser peta secara manual.';
         }
         setGpsError(msg);
       },
@@ -229,40 +237,24 @@ export default function InteractiveMapPicker({
     );
   };
 
+  const initialCenter = parsedCoords
+    ? [parsedCoords.latitude, parsedCoords.longitude]
+    : DEFAULT_CENTER;
+
   return (
     <div className="pt-4 border-t border-border-hairline flex flex-col gap-3">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div>
-          <h3 className="text-xs font-bold text-on-surface">
-            Titik Peta Lokasi <span className="text-red-600">*</span>
-          </h3>
-          <p className="text-[11px] text-charcoal-subtle">
-            Cari lokasi, geser pin pada peta, atau gunakan lokasi perangkat Anda.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleRequestGps}
-          disabled={isLocatingGps}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-container text-on-primary-fixed text-xs font-bold hover:brightness-95 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shrink-0"
-        >
-          <span
-            className={`material-symbols-outlined text-[16px] ${
-              isLocatingGps ? 'animate-spin' : ''
-            }`}
-            aria-hidden="true"
-          >
-            {isLocatingGps ? 'progress_activity' : 'my_location'}
-          </span>
-          <span>
-            {isLocatingGps ? 'Mendeteksi Lokasi...' : 'Gunakan Lokasi Saya'}
-          </span>
-        </button>
+      <div>
+        <h3 className="text-xs font-bold text-on-surface">
+          Titik Peta Lokasi <span className="text-red-600">*</span>
+        </h3>
+        <p className="text-[11px] text-charcoal-subtle">
+          Geser peta hingga garis bawah pin tepat berada di lokasi tempat, cari alamat, atau gunakan lokasi Anda.
+        </p>
       </div>
 
       <div className="relative" role="search" aria-label="Cari lokasi di peta">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 min-w-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <div className="relative w-full sm:w-auto sm:flex-1 min-w-0">
             <label htmlFor={searchInputId} className="sr-only">
               Cari alamat atau nama lokasi di peta
             </label>
@@ -314,20 +306,46 @@ export default function InteractiveMapPicker({
               </button>
             )}
           </div>
-          <button
-            type="button"
-            onClick={handleSearchLocation}
-            disabled={isSearching || searchQuery.trim().length < 2}
-            className="min-h-[44px] px-4 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            {isSearching ? 'Mencari...' : 'Cari'}
-          </button>
+
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleSearchLocation}
+              disabled={isSearching || searchQuery.trim().length < 2}
+              className="min-h-[44px] px-4 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {isSearching ? 'Mencari...' : 'Cari'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRequestGps}
+              disabled={isLocatingGps}
+              className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-container text-on-primary-fixed text-xs font-bold hover:brightness-95 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shrink-0"
+            >
+              <span
+                className={`material-symbols-outlined text-[16px] ${
+                  isLocatingGps ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              >
+                {isLocatingGps ? 'progress_activity' : 'my_location'}
+              </span>
+              <span>
+                {isLocatingGps ? 'Mendeteksi...' : 'Gunakan Lokasi Saya'}
+              </span>
+            </button>
+          </div>
         </div>
 
         {(searchResults.length > 0 || (hasSearched && !isSearching && !searchError)) && (
           <div className="mt-1.5 rounded-2xl bg-surface-card border border-border-hairline shadow-lg overflow-hidden z-[500] relative">
             {searchResults.length > 0 ? (
-              <ul role="listbox" aria-label="Hasil pencarian lokasi" className="divide-y divide-border-hairline max-h-56 overflow-y-auto">
+              <ul
+                role="listbox"
+                aria-label="Hasil pencarian lokasi"
+                className="divide-y divide-border-hairline max-h-56 overflow-y-auto"
+              >
                 {searchResults.map((item) => (
                   <li key={item.place_id}>
                     <button
@@ -348,7 +366,7 @@ export default function InteractiveMapPicker({
               </ul>
             ) : (
               <p className="px-3.5 py-3 text-xs text-charcoal-subtle">
-                Lokasi tidak ditemukan. Coba kata kunci jalan atau kawasan lain, lalu geser pin di peta.
+                Lokasi tidak ditemukan. Coba kata kunci jalan atau kawasan lain, lalu geser peta.
               </p>
             )}
           </div>
@@ -368,13 +386,14 @@ export default function InteractiveMapPicker({
       )}
 
       <div
+        aria-describedby={hasError && errorMessage ? coordsErrorId : undefined}
         className={`relative isolate z-0 w-full h-72 sm:h-80 rounded-2xl overflow-hidden bg-surface-container border ${
           hasError ? 'border-2 border-red-500 ring-2 ring-red-400/20' : 'border-border-hairline'
         }`}
       >
         <MapContainer
-          center={markerCoords || DEFAULT_CENTER}
-          zoom={markerCoords ? 16 : 15}
+          center={initialCenter}
+          zoom={15}
           scrollWheelZoom={true}
           zoomControl={true}
           attributionControl={false}
@@ -385,33 +404,31 @@ export default function InteractiveMapPicker({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <MapPickerController
-            markerCoords={markerCoords}
-            focusTriggerRef={focusTriggerRef}
-          />
-          <Marker
-            position={markerCoords || DEFAULT_CENTER}
-            icon={spotIcon}
-            draggable={true}
-            eventHandlers={{
-              dragend(e) {
-                const pos = e.target.getLatLng();
-                handlePinDrag(pos.lat, pos.lng);
-              },
-            }}
+            targetCenter={programmaticCenter}
+            onCenterChange={emitCoordinates}
+            onMovingChange={setIsMoving}
           />
         </MapContainer>
 
-        <button
-          type="button"
-          onClick={() => focusTriggerRef.current()}
-          aria-label="Fokus ke pin lokasi"
-          title="Fokus ke pin lokasi"
-          className="absolute top-3 right-3 z-[450] min-w-[44px] min-h-[44px] rounded-xl bg-surface-card/95 border border-border-hairline text-on-surface hover:bg-surface-container shadow-xs flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        {/* Pin selalu di tengah peta dengan garis penunjuk di bawahnya tepat ke titik pusat */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full z-[450] flex flex-col items-center"
         >
-          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-            center_focus_strong
-          </span>
-        </button>
+          <div
+            className={`flex flex-col items-center transition-transform duration-150 ${
+              isMoving ? '-translate-y-1.5 scale-105' : ''
+            }`}
+          >
+            <div
+              className="w-9 h-9 rounded-full border-2 border-white shadow-lg flex items-center justify-center"
+              style={{ backgroundColor: pinConfig.bg, color: pinConfig.fg }}
+              dangerouslySetInnerHTML={{ __html: pinConfig.iconSvg }}
+            />
+            <span className="w-[3px] h-4 bg-[#242424] rounded-b-full shadow-xs" />
+          </div>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#242424]/80 border-2 border-white -mt-0.5 shadow-xs" />
+        </div>
       </div>
 
       {hasError && errorMessage && (
