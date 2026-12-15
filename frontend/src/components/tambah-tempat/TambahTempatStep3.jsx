@@ -32,7 +32,7 @@ export default function TambahTempatStep3({
             Unggah minimal 1 foto sudut ruangan ke Cloudflare R2 untuk diverifikasi
           </p>
         </div>
-        <span className="text-[11px] font-bold text-[#181e00] bg-[#d4e684] px-3 py-1 rounded-full uppercase tracking-wider shrink-0">
+        <span className="text-[11px] font-semibold text-[#6E6E6B] uppercase tracking-wider shrink-0">
           Langkah 3 dari 4
         </span>
       </div>

@@ -69,7 +69,7 @@ export default function TambahTempatStep4({
           <h2 className="text-lg font-bold text-[#242424]">Menu Rekomendasi &amp; Konfirmasi Akhir</h2>
           <p className="text-xs text-[#6E6E6B]">Tinjau rekomendasi menu sebelum data diajukan ke antrean admin</p>
         </div>
-        <span className="text-[11px] font-bold text-[#181e00] bg-[#d4e684] px-3 py-1 rounded-full uppercase tracking-wider shrink-0">
+        <span className="text-[11px] font-semibold text-[#6E6E6B] uppercase tracking-wider shrink-0">
           Langkah 4 dari 4
         </span>
       </div>

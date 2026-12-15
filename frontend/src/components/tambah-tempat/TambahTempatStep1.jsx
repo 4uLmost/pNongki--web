@@ -41,7 +41,7 @@ export default function TambahTempatStep1({
           <h2 className="text-lg font-bold text-[#242424]">Informasi Tempat &amp; Titik Lokasi</h2>
           <p className="text-xs text-[#6E6E6B]">Pastikan data yang kamu masukkan sesuai kondisi fisik lapangan</p>
         </div>
-        <span className="text-[11px] font-bold text-[#181e00] bg-[#d4e684] px-3 py-1 rounded-full uppercase tracking-wider">
+        <span className="text-[11px] font-semibold text-[#6E6E6B] uppercase tracking-wider shrink-0">
           Langkah 1 dari 4
         </span>
       </div>
@@ -78,17 +78,12 @@ export default function TambahTempatStep1({
       </div>
 
       <div className="flex flex-col gap-2" ref={categorySectionRef}>
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-bold text-[#242424]">
-            Kategori Utama <span className="text-red-500">*</span>
-          </label>
-          <span className="text-[11px] font-semibold bg-[#d4e684] text-[#181e00] px-2.5 py-0.5 rounded-full">
-            {categories.length} Kategori Dipilih
-          </span>
-        </div>
+        <label className="text-xs font-bold text-[#242424]">
+          Kategori Utama <span className="text-red-500">*</span>
+        </label>
 
         <div
-          className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-1 rounded-2xl ${
+          className={`grid grid-cols-2 lg:grid-cols-4 gap-2.5 p-1 rounded-2xl ${
             fieldErrors.categories ? 'border-2 border-red-500 bg-red-50/30' : ''
           }`}
         >
@@ -100,39 +95,28 @@ export default function TambahTempatStep1({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => handleToggleCategory(cat.val)}
-                className={`p-4 rounded-2xl cursor-pointer transition-all border flex flex-col justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                className={`min-h-[44px] px-3.5 py-3 rounded-2xl cursor-pointer transition-all border flex items-center justify-between gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   isSelected
                     ? 'bg-[#d4e684]/20 border-[#242424] text-[#242424] shadow-xs'
                     : 'bg-[#F8F8F6] border-[#E8E8E4] text-[#6E6E6B] hover:border-[#242424]'
                 }`}
               >
-                <div className="flex items-center justify-between w-full">
-                  <span
-                    className={`material-symbols-outlined text-[24px] ${
-                      isSelected ? 'text-[#242424]' : 'text-[#6E6E6B]'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {cat.icon}
-                  </span>
-                  <div
-                    className={`w-5 h-5 rounded-md flex items-center justify-center border text-[14px] ${
-                      isSelected
-                        ? 'bg-[#242424] text-white border-[#242424]'
-                        : 'border-[#E8E8E4] bg-white'
-                    }`}
-                  >
-                    {isSelected && (
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                        check
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-[#242424]">{cat.label}</p>
-                  <p className="text-[11px] text-[#6E6E6B] mt-0.5 leading-snug">{cat.desc}</p>
-                </div>
+                <span className="text-xs font-bold text-[#242424] leading-snug">
+                  {cat.label}
+                </span>
+                <span
+                  className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 text-[14px] ${
+                    isSelected
+                      ? 'bg-[#242424] text-white border-[#242424]'
+                      : 'border-[#E8E8E4] bg-white'
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      check
+                    </span>
+                  )}
+                </span>
               </button>
             );
           })}

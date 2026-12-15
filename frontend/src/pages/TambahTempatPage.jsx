@@ -725,92 +725,80 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
           )}
         </nav>
 
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#E8E8E4]">
-          <div>
-            {requestPartnership && (
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#181e00] bg-[#d4e684] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
-                    verified
-                  </span>
-                  <span>Pendaftaran &amp; Kemitraan Resmi</span>
+        <div className="pb-3 border-b border-[#E8E8E4]">
+          {requestPartnership && (
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#181e00] bg-[#d4e684] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                  verified
                 </span>
-              </div>
-            )}
-            <h1 className="text-2xl md:text-3xl font-extrabold text-[#242424] tracking-tight">
-              {requestPartnership
-                ? 'Tambah Tempat & Pengajuan Kemitraan'
-                : 'Tambah Rekomendasi Tempat'}
-            </h1>
-            <p className="text-xs md:text-sm text-[#6E6E6B] mt-1">
-              {requestPartnership
-                ? 'Daftarkan profil tempat usaha baru Anda sekaligus lengkapi dokumen penanggung jawab untuk menjadi Mitra Resmi pNongki!.'
-                : 'Bantu mahasiswa dan komunitas menemukan spot nugas, nongki, dan fasilitas terbaik di kotamu.'}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs text-[#6E6E6B] shrink-0 bg-white px-3.5 py-2 rounded-xl border border-[#E8E8E4] shadow-xs self-start md:self-auto">
-            <span>Tahap:</span>
-            <span className="font-bold text-[#242424]">
-              {currentStep} / {totalSteps}
-            </span>
-            <div className="w-24 bg-[#F8F8F6] rounded-full h-2 overflow-hidden border border-[#E8E8E4]">
-              <div
-                className="bg-[#d4e684] h-full transition-all duration-300 rounded-full"
-                style={{ width: `${(currentStep / totalSteps) * 100}%` }}
-              ></div>
+                <span>Pendaftaran &amp; Kemitraan Resmi</span>
+              </span>
             </div>
-          </div>
+          )}
+          <h1 className="text-2xl md:text-3xl font-extrabold text-[#242424] tracking-tight">
+            {requestPartnership
+              ? 'Tambah Tempat & Pengajuan Kemitraan'
+              : 'Tambah Rekomendasi Tempat'}
+          </h1>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {STEP_TITLES.map((s) => {
-            const isActive = currentStep === s.step;
-            const isCompleted = currentStep > s.step;
-            return (
-              <button
-                key={s.step}
-                type="button"
-                onClick={() => {
-                  if (s.step < currentStep) {
-                    setCurrentStep(s.step);
-                  } else if (s.step > currentStep) {
-                    handleNextStep();
-                  }
-                }}
-                className={`min-h-[44px] p-3 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  isActive
-                    ? 'bg-white border-[#242424] ring-2 ring-[#d4e684] text-[#242424] shadow-sm'
-                    : isCompleted
-                      ? 'bg-[#d4e684]/20 border-[#d4e684] text-[#242424] hover:bg-[#d4e684]/30'
-                      : 'bg-white/70 border-[#E8E8E4] text-[#6E6E6B]'
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
-                    isCompleted
-                      ? 'bg-[#d4e684] text-[#181e00]'
-                      : isActive
-                        ? 'bg-[#242424] text-white shadow-xs'
-                        : 'bg-[#F8F8F6] text-[#6E6E6B] border border-[#E8E8E4]'
-                  }`}
-                >
-                  {isCompleted ? (
-                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                      check
-                    </span>
-                  ) : (
-                    <span>{s.step}</span>
+        <nav aria-label="Tahapan formulir" className="w-full py-1">
+          <ol className="flex items-center w-full gap-1.5 sm:gap-3">
+            {STEP_TITLES.map((s, idx) => {
+              const isActive = currentStep === s.step;
+              const isCompleted = currentStep > s.step;
+              const isLast = idx === STEP_TITLES.length - 1;
+              return (
+                <React.Fragment key={s.step}>
+                  <li className={`flex items-center min-w-0 ${isActive ? 'shrink' : 'shrink-0'}`}>
+                    <button
+                      type="button"
+                      aria-current={isActive ? 'step' : undefined}
+                      onClick={() => {
+                        if (s.step < currentStep) {
+                          setCurrentStep(s.step);
+                        } else if (s.step > currentStep) {
+                          handleNextStep();
+                        }
+                      }}
+                      className="min-h-[44px] max-w-full min-w-0 inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <span
+                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
+                          isActive
+                            ? 'bg-[#242424] text-white'
+                            : isCompleted
+                              ? 'bg-[#d4e684] text-[#181e00]'
+                              : 'bg-white text-[#6E6E6B] border border-[#E8E8E4]'
+                        }`}
+                      >
+                        {s.step}
+                      </span>
+                      <span
+                        className={
+                          isActive
+                            ? 'inline min-w-0 text-[11px] sm:text-xs font-bold text-[#242424] truncate'
+                            : 'hidden md:inline text-xs font-semibold text-[#6E6E6B] whitespace-nowrap'
+                        }
+                      >
+                        {s.title}
+                      </span>
+                    </button>
+                  </li>
+                  {!isLast && (
+                    <li
+                      aria-hidden="true"
+                      className={`flex-1 min-w-[8px] h-[2px] rounded-full transition-colors ${
+                        currentStep > s.step ? 'bg-[#d4e684]' : 'bg-[#E8E8E4]'
+                      }`}
+                    />
                   )}
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-bold block truncate text-[#242424]">{s.title}</span>
-                  <span className="text-[11px] text-[#6E6E6B] block truncate">{s.subtitle}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                </React.Fragment>
+              );
+            })}
+          </ol>
+        </nav>
 
         {submitError && (
           <div

@@ -32,7 +32,7 @@ export default function TambahTempatStep2({
           <h2 className="text-lg font-bold text-[#242424]">Jam Operasional &amp; Fasilitas</h2>
           <p className="text-xs text-[#6E6E6B]">Gunakan tombol preset cepat untuk mengatur jam buka</p>
         </div>
-        <span className="text-[11px] font-bold text-[#181e00] bg-[#d4e684] px-3 py-1 rounded-full uppercase tracking-wider">
+        <span className="text-[11px] font-semibold text-[#6E6E6B] uppercase tracking-wider shrink-0">
           Langkah 2 dari 4
         </span>
       </div>
