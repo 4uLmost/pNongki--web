@@ -1,8 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getTotalCommentsCount } from './feedData';
+
+function flattenReplies(replies = []) {
+  const flat = [];
+  for (const reply of replies) {
+    flat.push(reply);
+    if (Array.isArray(reply.replies) && reply.replies.length > 0) {
+      flat.push(...flattenReplies(reply.replies));
+    }
+  }
+  return flat;
+}
 
 export default function FeedDetailView({
   activeDetailPost,
+  canDelete = false,
+  isDeleting = false,
+  onDeletePost,
+  onTriggerAppModal,
   onNavigate,
   onBackToTimeline,
   onOpenReplyModal,
@@ -14,8 +29,20 @@ export default function FeedDetailView({
   inlineReplyText,
   setInlineReplyText,
   onSubmitInlineReply,
+  isSubmittingInlineReply = false,
+  currentUserInitials = 'PN',
 }) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const [placeImageFailed, setPlaceImageFailed] = useState(false);
+
   if (!activeDetailPost) return null;
+
+  const displayImage = activeDetailPost.previewUrl || activeDetailPost.imageUrl;
+  const placeImage =
+    activeDetailPost.taggedPlace?.imageUrl || activeDetailPost.taggedPlace?.coverImageUrl;
+  const totalComments = getTotalCommentsCount(activeDetailPost);
+  const isHangout = activeDetailPost.postType === 'hangout';
 
   return (
     <div className="max-w-[860px] w-full mx-auto px-4 md:px-8 py-6 md:py-10 flex flex-col gap-6 animate-in fade-in duration-200">
@@ -30,7 +57,7 @@ export default function FeedDetailView({
         >
           Beranda
         </button>
-        <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chevron_right</span>
         <button
           type="button"
           onClick={onBackToTimeline}
@@ -38,17 +65,17 @@ export default function FeedDetailView({
         >
           Feed Komunitas
         </button>
-        <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chevron_right</span>
         <span className="text-primary font-bold">Detail Postingan</span>
       </nav>
 
-      <div className="sticky top-20 z-30 py-3 -my-2 bg-surface/90 backdrop-blur-md border-b border-border-hairline flex items-center justify-between transition-all">
+      <div className="sticky top-20 z-30 py-3 -my-2 bg-surface/90 backdrop-blur-md border-b border-border-hairline flex flex-wrap items-center justify-between gap-2 transition-all">
         <button
           type="button"
           onClick={onBackToTimeline}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-surface-card hover:bg-surface-container border border-border-hairline text-xs font-bold text-on-surface transition-all cursor-pointer shadow-xs group"
+          className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-surface-card hover:bg-surface-container border border-border-hairline text-xs font-bold text-on-surface transition-all cursor-pointer shadow-xs group"
         >
-          <span className="material-symbols-outlined text-[18px] group-hover:-translate-x-1 transition-transform">
+          <span className="material-symbols-outlined text-[18px] group-hover:-translate-x-1 transition-transform" aria-hidden="true">
             arrow_back
           </span>
           <span>Kembali ke Linimasa</span>
@@ -56,24 +83,57 @@ export default function FeedDetailView({
 
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-charcoal-subtle hidden sm:inline">
-            {activeDetailPost.postType === 'hangout' ? 'Ajakan Nongkrong' : 'Utas Diskusi'}
+            {isHangout ? 'Ajakan Nongkrong' : 'Utas Diskusi'}
           </span>
           <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-surface-container text-on-surface">
-            💬 {getTotalCommentsCount(activeDetailPost)} Balasan
+            {totalComments} Balasan
           </span>
+
+          {canDelete && onDeletePost && (
+            confirmingDelete ? (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => onDeletePost(activeDetailPost.id)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-error text-white text-xs font-bold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                >
+                  {isDeleting ? 'Menghapus...' : 'Yakin Hapus?'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setConfirmingDelete(false)}
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl border border-border-hairline text-xs font-semibold text-charcoal-subtle hover:bg-surface-container cursor-pointer"
+                >
+                  Batal
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                aria-label="Hapus postingan"
+                className="min-h-[44px] px-3 py-2 rounded-xl border border-border-hairline hover:bg-error/10 hover:text-error hover:border-error/30 text-xs font-semibold text-charcoal-subtle inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
+                <span>Hapus</span>
+              </button>
+            )
+          )}
         </div>
       </div>
 
       <article className="bg-surface-card rounded-3xl p-6 md:p-8 shadow-xs border border-border-hairline flex flex-col gap-5">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div
-              className={`w-12 h-12 rounded-2xl ${activeDetailPost.author.avatarBg} text-on-surface font-bold text-base flex items-center justify-center shrink-0 shadow-2xs`}
+              className={`w-12 h-12 rounded-2xl ${activeDetailPost.author.avatarBg || 'bg-surface-container-high'} text-on-surface font-bold text-base flex items-center justify-center shrink-0 shadow-2xs`}
             >
               {activeDetailPost.author.initials}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-base md:text-lg text-on-surface">
                   {activeDetailPost.author.name}
                 </h3>
@@ -81,28 +141,16 @@ export default function FeedDetailView({
                   <span
                     className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border flex items-center gap-1 ${activeDetailPost.author.badge.color}`}
                   >
-                    <span className="material-symbols-outlined text-[12px]">
+                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
                       {activeDetailPost.author.badge.icon}
                     </span>
                     <span>{activeDetailPost.author.badge.name}</span>
                   </span>
                 )}
               </div>
-              <p className="text-xs text-charcoal-subtle">{activeDetailPost.author.campus}</p>
+              <p className="text-xs text-charcoal-subtle truncate">{activeDetailPost.author.campus}</p>
             </div>
           </div>
-
-          {activeDetailPost.category && (
-            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-surface-container text-on-surface">
-              {activeDetailPost.category === 'nugas'
-                ? '💻 Nugas & Kerja'
-                : activeDetailPost.category === 'nongkrong'
-                ? '☕ Nongkrong Santai'
-                : activeDetailPost.category === 'olahraga'
-                ? '🏸 Olahraga'
-                : '🏛️ Fasilitas Publik'}
-            </span>
-          )}
         </div>
 
         <div className="flex flex-col gap-3">
@@ -111,23 +159,36 @@ export default function FeedDetailView({
               {activeDetailPost.title}
             </h1>
           )}
-          <p className="text-base text-on-surface-variant leading-relaxed whitespace-pre-line">
+          <p className="text-base text-on-surface-variant leading-relaxed whitespace-pre-line break-words">
             {activeDetailPost.content}
           </p>
         </div>
 
-        {activeDetailPost.imageUrl && (
+        {displayImage && !imageFailed && (
           <div className="rounded-2xl overflow-hidden border border-border-hairline max-h-[500px] bg-surface-container-low">
             <img
-              src={activeDetailPost.imageUrl}
+              src={displayImage}
               alt="Lampiran postingan"
+              width={720}
+              height={420}
+              onError={() => setImageFailed(true)}
               className="w-full h-auto object-cover max-h-[500px]"
             />
           </div>
         )}
 
+        {displayImage && imageFailed && (
+          <div className="rounded-2xl border border-dashed border-border-hairline bg-surface-container-low p-4 flex items-center gap-2.5 text-xs text-charcoal-subtle">
+            <span className="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">
+              image
+            </span>
+            <span>Foto tersimpan di Cloudflare R2, namun pratinjau tidak dapat dimuat pada jaringan ini.</span>
+          </div>
+        )}
+
         {activeDetailPost.taggedPlace && (
-          <div
+          <button
+            type="button"
             onClick={() => {
               if (onSelectPlace) {
                 onSelectPlace(activeDetailPost.taggedPlace);
@@ -135,60 +196,70 @@ export default function FeedDetailView({
                 onNavigate('detail', { place: activeDetailPost.taggedPlace });
               }
             }}
-            className="p-4 bg-surface-container-low rounded-2xl border border-border-hairline hover:bg-surface-container transition-all flex items-center justify-between gap-4 cursor-pointer group"
+            className="w-full text-left p-4 bg-surface-container-low rounded-2xl border border-border-hairline hover:bg-surface-container transition-all flex items-center justify-between gap-4 cursor-pointer group"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <img
-                src={activeDetailPost.taggedPlace.imageUrl}
-                alt=""
-                className="w-14 h-14 rounded-xl object-cover shrink-0 border border-border-hairline group-hover:scale-105 transition-transform"
-              />
+              {placeImage && !placeImageFailed ? (
+                <img
+                  src={placeImage}
+                  alt={activeDetailPost.taggedPlace.name}
+                  width={56}
+                  height={56}
+                  onError={() => setPlaceImageFailed(true)}
+                  className="w-14 h-14 rounded-xl object-cover shrink-0 border border-border-hairline group-hover:scale-105 transition-transform"
+                />
+              ) : (
+                <div className="w-14 h-14 rounded-xl bg-surface-container flex items-center justify-center shrink-0 border border-border-hairline">
+                  <span className="material-symbols-outlined text-[24px] text-primary" aria-hidden="true">
+                    location_on
+                  </span>
+                </div>
+              )}
               <div className="min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                  📍 {activeDetailPost.taggedPlace.category}
+                  {activeDetailPost.taggedPlace.category}
                 </span>
                 <h4 className="text-sm md:text-base font-bold text-on-surface truncate">
                   {activeDetailPost.taggedPlace.name}
                 </h4>
                 <p className="text-xs text-charcoal-subtle truncate">
-                  {activeDetailPost.taggedPlace.address}
+                  {activeDetailPost.taggedPlace.address || activeDetailPost.taggedPlace.city}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-1 text-xs font-bold text-primary shrink-0">
               <span>Buka Kafe</span>
-              <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
             </div>
-          </div>
+          </button>
         )}
 
-        {activeDetailPost.postType === 'hangout' && (
-          <div className="p-4 rounded-2xl bg-surface-container-low border border-border-hairline flex flex-col gap-3 text-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px] text-primary">
-                  schedule
-                </span>
-                <span className="font-semibold text-on-surface">
-                  {activeDetailPost.hangoutTime}
-                </span>
-              </div>
-              <span className="font-bold text-primary">
-                Kapasitas: {activeDetailPost.slotCapacity} Orang
+        {isHangout && (
+          <div className="p-4 rounded-2xl bg-surface-container-low border border-border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+                schedule
+              </span>
+              <span className="font-semibold text-on-surface">
+                {activeDetailPost.hangoutTime || 'Jadwal menyusul'}
               </span>
             </div>
-            <div className="flex items-center justify-between pt-2 border-t border-border-hairline">
-              <span className="text-charcoal-subtle">Kawan yang Bergabung:</span>
-              <div className="flex items-center gap-1.5">
-                {activeDetailPost.joinedUsers?.map((u, i) => (
-                  <span
-                    key={i}
-                    className="px-2.5 py-0.5 rounded-full bg-surface-card border text-[11px] font-bold"
-                  >
-                    {u.name}
-                  </span>
-                ))}
-              </div>
+            <div className="flex items-center gap-3">
+              {activeDetailPost.slotCapacity && (
+                <span className="font-bold text-primary">
+                  Kapasitas: {activeDetailPost.slotCapacity} Orang
+                </span>
+              )}
+              {onTriggerAppModal && (
+                <button
+                  type="button"
+                  onClick={(e) => onTriggerAppModal('contact', e)}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-primary-container hover:bg-accent-hover text-on-primary-fixed font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">smartphone</span>
+                  <span>Hubungi Pengajak</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -198,34 +269,35 @@ export default function FeedDetailView({
           <div className="flex items-center gap-4">
             <span>
               <strong className="text-on-surface font-bold">
-                {activeDetailPost.likesCount}
+                {activeDetailPost.likesCount ?? activeDetailPost.likes ?? 0}
               </strong>{' '}
               Suka
             </span>
             <span>
               <strong className="text-on-surface font-bold">
-                {getTotalCommentsCount(activeDetailPost)}
+                {totalComments}
               </strong>{' '}
               Balasan
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => onOpenReplyModal(activeDetailPost)}
-              className="px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
             >
-              <span className="material-symbols-outlined text-[18px]">reply</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">reply</span>
               <span>Balas Postingan</span>
             </button>
 
             <button
               type="button"
               onClick={(e) => onToggleLike(activeDetailPost.id, e)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              aria-pressed={Boolean(activeDetailPost.isLiked)}
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeDetailPost.isLiked
                   ? 'bg-rose-50 text-rose-600 font-bold'
                   : 'hover:bg-surface-container text-charcoal-subtle hover:text-on-surface'
@@ -235,10 +307,11 @@ export default function FeedDetailView({
                 className={`material-symbols-outlined text-[18px] ${
                   activeDetailPost.isLiked ? 'text-rose-600 fill-1' : ''
                 }`}
+                aria-hidden="true"
               >
                 favorite
               </span>
-              <span>{activeDetailPost.likesCount}</span>
+              <span>{activeDetailPost.likesCount ?? activeDetailPost.likes ?? 0}</span>
             </button>
           </div>
 
@@ -246,44 +319,42 @@ export default function FeedDetailView({
             type="button"
             onClick={() => {
               if (navigator.clipboard) {
-                navigator.clipboard.writeText(`https://pnongki.id/feed/${activeDetailPost.id}`);
+                navigator.clipboard.writeText(`${window.location.origin}/#feeds`);
               }
               showToast('Tautan postingan disalin!');
             }}
-            className="p-2 rounded-full hover:bg-surface-container text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer"
-            title="Salin Tautan"
+            aria-label="Salin tautan postingan"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-surface-container text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[20px]">share</span>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">share</span>
           </button>
         </div>
       </article>
 
-      <div
+      <button
+        type="button"
         onClick={() => onOpenReplyModal(activeDetailPost)}
-        className="flex items-center gap-3 p-4 rounded-2xl bg-surface-card border border-border-hairline cursor-pointer hover:bg-surface-container transition-all group shadow-xs"
+        className="w-full text-left flex items-center gap-3 p-4 rounded-2xl bg-surface-card border border-border-hairline cursor-pointer hover:bg-surface-container transition-all group shadow-xs"
       >
         <div className="w-9 h-9 rounded-xl bg-primary-container text-on-surface font-bold text-xs flex items-center justify-center shrink-0">
-          AU
+          {currentUserInitials}
         </div>
         <span className="text-xs text-charcoal-subtle group-hover:text-on-surface transition-colors flex-1">
-          Tulis balasan lengkap dengan sematan &amp; gambar...
+          Tulis balasan untuk utas ini...
         </span>
-        <button
-          type="button"
-          className="px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface font-bold text-xs shadow-2xs group-hover:scale-105 transition-all"
-        >
+        <span className="px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface font-bold text-xs shadow-2xs group-hover:scale-105 transition-all">
           Balas
-        </button>
-      </div>
+        </span>
+      </button>
 
       <div className="flex flex-col gap-3">
         <h3 className="font-extrabold text-sm uppercase tracking-wider text-on-surface">
-          Seluruh Balasan ({getTotalCommentsCount(activeDetailPost)})
+          Seluruh Balasan ({totalComments})
         </h3>
 
         {activeDetailPost.comments.length === 0 ? (
           <div className="p-10 text-center bg-surface-card rounded-3xl border border-border-hairline flex flex-col items-center gap-2">
-            <span className="material-symbols-outlined text-[36px] text-charcoal-subtle">
+            <span className="material-symbols-outlined text-[36px] text-charcoal-subtle" aria-hidden="true">
               forum
             </span>
             <p className="text-sm font-bold text-on-surface">Belum ada balasan</p>
@@ -293,7 +364,7 @@ export default function FeedDetailView({
             <button
               type="button"
               onClick={() => onOpenReplyModal(activeDetailPost)}
-              className="mt-2 px-4 py-2 rounded-xl bg-primary-container text-on-primary-fixed font-bold text-xs cursor-pointer"
+              className="mt-2 min-h-[44px] px-4 py-2 rounded-xl bg-primary-container text-on-primary-fixed font-bold text-xs cursor-pointer"
             >
               Tulis Balasan Sekarang
             </button>
@@ -305,25 +376,26 @@ export default function FeedDetailView({
                 inlineReplyTarget &&
                 inlineReplyTarget.commentId === c.id &&
                 inlineReplyTarget.replyId === null;
+              const nestedReplies = flattenReplies(c.replies || []);
 
               return (
                 <div
                   key={c.id}
                   className="p-5 rounded-3xl bg-surface-card border border-border-hairline text-xs flex flex-col gap-3 shadow-2xs"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-8 h-8 rounded-xl bg-surface-container-high text-on-surface font-bold text-xs flex items-center justify-center shrink-0">
-                        {c.author.slice(0, 2).toUpperCase()}
+                        {(c.author || 'PN').slice(0, 2).toUpperCase()}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-sm text-on-surface">
+                          <span className="font-bold text-sm text-on-surface truncate">
                             {c.author}
                           </span>
                           {c.badge && (
                             <span
-                              className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded border ${c.badge.color}`}
+                              className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${c.badge.color}`}
                             >
                               {c.badge.name}
                             </span>
@@ -331,49 +403,14 @@ export default function FeedDetailView({
                         </div>
                       </div>
                     </div>
-                    <span className="text-[11px] text-charcoal-subtle">{c.time}</span>
+                    <span className="text-[11px] text-charcoal-subtle shrink-0">{c.time}</span>
                   </div>
 
-                  <p className="text-xs md:text-sm text-on-surface-variant leading-relaxed whitespace-pre-line pl-10">
-                    {c.text}
+                  <p className="text-xs md:text-sm text-on-surface-variant leading-relaxed whitespace-pre-line break-words pl-10">
+                    {c.text || c.message}
                   </p>
 
-                  {c.imageUrl && (
-                    <div className="rounded-xl overflow-hidden border border-border-hairline max-h-64 bg-surface-container-low ml-10">
-                      <img
-                        src={c.imageUrl}
-                        alt="Lampiran balasan"
-                        className="w-full h-auto object-cover max-h-64"
-                      />
-                    </div>
-                  )}
-
-                  {c.taggedPlace && (
-                    <div
-                      onClick={() => {
-                        if (onSelectPlace) {
-                          onSelectPlace(c.taggedPlace);
-                        } else if (onNavigate) {
-                          onNavigate('detail', { place: c.taggedPlace });
-                        }
-                      }}
-                      className="p-2.5 bg-surface-container-low rounded-xl border border-border-hairline hover:bg-surface-container flex items-center justify-between gap-3 cursor-pointer ml-10"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={c.taggedPlace.imageUrl}
-                          alt=""
-                          className="w-8 h-8 rounded-lg object-cover shrink-0"
-                        />
-                        <p className="text-xs font-bold text-on-surface truncate">
-                          📍 {c.taggedPlace.name}
-                        </p>
-                      </div>
-                      <span className="text-[11px] font-bold text-primary">Lihat</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-2 pt-1 border-t border-border-hairline/60 ml-10">
+                  <div className="flex items-center gap-2 pt-1 border-t border-border-hairline/60 pl-10">
                     <button
                       type="button"
                       onClick={() => {
@@ -382,35 +419,33 @@ export default function FeedDetailView({
                         } else {
                           setInlineReplyTarget({
                             commentId: c.id,
+                            parentId: c.id,
                             replyToAuthor: c.author,
                             replyId: null,
                           });
                           setInlineReplyText('');
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-charcoal-subtle hover:text-primary transition-colors cursor-pointer py-1 px-2.5 rounded-lg hover:bg-surface-container-low"
+                      className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-bold text-charcoal-subtle hover:text-primary transition-colors cursor-pointer py-1 px-2.5 rounded-lg hover:bg-surface-container-low"
                     >
-                      <span className="material-symbols-outlined text-[16px]">reply</span>
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">reply</span>
                       <span>Balas</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() =>
-                        onOpenReplyModal(activeDetailPost, null, c, c.author)
-                      }
-                      className="inline-flex items-center gap-1 text-[11px] text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer py-1 px-2 rounded-lg hover:bg-surface-container-low"
-                      title="Balas dengan lampiran foto atau kafe"
+                      onClick={() => onOpenReplyModal(activeDetailPost, null, c, c.author)}
+                      className="min-h-[44px] inline-flex items-center gap-1 text-[11px] text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer py-1 px-2.5 rounded-lg hover:bg-surface-container-low"
                     >
-                      <span className="material-symbols-outlined text-[14px]">
-                        add_photo_alternate
+                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                        open_in_new
                       </span>
-                      <span className="hidden sm:inline">Balas Lengkap</span>
+                      <span className="hidden sm:inline">Buka Modal Balasan</span>
                     </button>
                   </div>
 
                   {isReplyingToThisComment && (
-                    <div className="ml-10 p-3 rounded-2xl bg-surface-container-low border border-primary/30 flex flex-col gap-2 animate-in fade-in duration-150">
+                    <div className="ml-4 sm:ml-10 p-3 rounded-2xl bg-surface-container-low border border-primary/30 flex flex-col gap-2 animate-in fade-in duration-150">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-charcoal-subtle">
                           Membalas <strong className="text-primary font-bold">@{c.author}</strong>
@@ -421,15 +456,16 @@ export default function FeedDetailView({
                             setInlineReplyTarget(null);
                             setInlineReplyText('');
                           }}
-                          className="text-charcoal-subtle hover:text-black font-semibold cursor-pointer"
+                          className="text-charcoal-subtle hover:text-black font-semibold cursor-pointer px-2 py-1"
                         >
-                          ✕ Batal
+                          Batal
                         </button>
                       </div>
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           autoFocus
+                          aria-label={`Balas komentar ${c.author}`}
                           value={inlineReplyText}
                           onChange={(e) => setInlineReplyText(e.target.value)}
                           onKeyDown={(e) => {
@@ -439,23 +475,23 @@ export default function FeedDetailView({
                             }
                           }}
                           placeholder={`Tulis balasan untuk @${c.author}...`}
-                          className="flex-1 px-3 py-2 text-xs rounded-xl bg-surface-card border border-border-hairline focus:outline-none focus:ring-1 focus:ring-on-surface"
+                          className="flex-1 min-h-[44px] px-3 py-2 text-xs rounded-xl bg-surface-card border border-border-hairline focus:outline-none focus:ring-2 focus:ring-primary"
                         />
                         <button
                           type="button"
-                          disabled={!inlineReplyText.trim()}
+                          disabled={!inlineReplyText.trim() || isSubmittingInlineReply}
                           onClick={() => onSubmitInlineReply(c.id, c.author)}
-                          className="px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-xs"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-xs"
                         >
-                          Kirim
+                          {isSubmittingInlineReply ? 'Mengirim...' : 'Kirim'}
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {c.replies && c.replies.length > 0 && (
+                  {nestedReplies.length > 0 && (
                     <div className="ml-3 sm:ml-8 pl-3.5 sm:pl-5 border-l-2 border-border-hairline space-y-3 mt-1 pt-1">
-                      {c.replies.map((r) => {
+                      {nestedReplies.map((r) => {
                         const isReplyingToThisReply =
                           inlineReplyTarget &&
                           inlineReplyTarget.commentId === c.id &&
@@ -466,18 +502,18 @@ export default function FeedDetailView({
                             key={r.id}
                             className="p-3.5 sm:p-4 rounded-2xl bg-surface-container-low/75 border border-border-hairline text-xs flex flex-col gap-2.5 transition-all"
                           >
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
                                 <div className="w-7 h-7 rounded-lg bg-surface-container-highest text-on-surface font-bold text-[10px] flex items-center justify-center shrink-0">
-                                  {r.author.slice(0, 2).toUpperCase()}
+                                  {(r.author || 'PN').slice(0, 2).toUpperCase()}
                                 </div>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-bold text-xs text-on-surface">
+                                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                  <span className="font-bold text-xs text-on-surface truncate">
                                     {r.author}
                                   </span>
                                   {r.badge && (
                                     <span
-                                      className={`text-[8px] font-extrabold px-1.5 py-0.2 rounded border ${r.badge.color}`}
+                                      className={`text-[8px] font-extrabold px-1.5 py-0.5 rounded border ${r.badge.color}`}
                                     >
                                       {r.badge.name}
                                     </span>
@@ -492,51 +528,16 @@ export default function FeedDetailView({
                                   )}
                                 </div>
                               </div>
-                              <span className="text-[10px] text-charcoal-subtle">
+                              <span className="text-[10px] text-charcoal-subtle shrink-0">
                                 {r.time}
                               </span>
                             </div>
 
-                            <p className="text-xs text-on-surface-variant leading-relaxed whitespace-pre-line pl-9">
-                              {r.text}
+                            <p className="text-xs text-on-surface-variant leading-relaxed whitespace-pre-line break-words pl-9">
+                              {r.text || r.message}
                             </p>
 
-                            {r.imageUrl && (
-                              <div className="rounded-xl overflow-hidden border border-border-hairline max-h-48 bg-surface-card ml-9">
-                                <img
-                                  src={r.imageUrl}
-                                  alt="Lampiran balasan"
-                                  className="w-full h-auto object-cover max-h-48"
-                                />
-                              </div>
-                            )}
-
-                            {r.taggedPlace && (
-                              <div
-                                onClick={() => {
-                                  if (onSelectPlace) {
-                                    onSelectPlace(r.taggedPlace);
-                                  } else if (onNavigate) {
-                                    onNavigate('detail', { place: r.taggedPlace });
-                                  }
-                                }}
-                                className="p-2 bg-surface-card rounded-xl border border-border-hairline hover:bg-surface-container flex items-center justify-between gap-3 cursor-pointer ml-9"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <img
-                                    src={r.taggedPlace.imageUrl}
-                                    alt=""
-                                    className="w-7 h-7 rounded-lg object-cover shrink-0"
-                                  />
-                                  <p className="text-[11px] font-bold text-on-surface truncate">
-                                    📍 {r.taggedPlace.name}
-                                  </p>
-                                </div>
-                                <span className="text-[10px] font-bold text-primary">Lihat</span>
-                              </div>
-                            )}
-
-                            <div className="flex items-center gap-2 pt-1 border-t border-border-hairline/40 ml-9">
+                            <div className="flex items-center gap-2 pt-1 border-t border-border-hairline/40 pl-9">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -545,37 +546,24 @@ export default function FeedDetailView({
                                   } else {
                                     setInlineReplyTarget({
                                       commentId: c.id,
+                                      parentId: r.id,
                                       replyToAuthor: r.author,
                                       replyId: r.id,
                                     });
                                     setInlineReplyText('');
                                   }
                                 }}
-                                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-charcoal-subtle hover:text-primary transition-colors cursor-pointer py-0.5 px-2 rounded-lg hover:bg-surface-card"
+                                className="min-h-[40px] inline-flex items-center gap-1.5 text-[11px] font-bold text-charcoal-subtle hover:text-primary transition-colors cursor-pointer py-0.5 px-2 rounded-lg hover:bg-surface-card"
                               >
-                                <span className="material-symbols-outlined text-[15px]">
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                   reply
                                 </span>
                                 <span>Balas</span>
                               </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onOpenReplyModal(activeDetailPost, null, c, r.author)
-                                }
-                                className="inline-flex items-center gap-1 text-[10px] text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer py-0.5 px-2 rounded-lg hover:bg-surface-card"
-                                title="Balas dengan lampiran foto atau kafe"
-                              >
-                                <span className="material-symbols-outlined text-[13px]">
-                                  add_photo_alternate
-                                </span>
-                                <span className="hidden sm:inline">Balas Lengkap</span>
-                              </button>
                             </div>
 
                             {isReplyingToThisReply && (
-                              <div className="ml-9 p-3 rounded-2xl bg-surface-card border border-primary/30 flex flex-col gap-2 animate-in fade-in duration-150 shadow-xs">
+                              <div className="ml-4 sm:ml-9 p-3 rounded-2xl bg-surface-card border border-primary/30 flex flex-col gap-2 animate-in fade-in duration-150 shadow-xs">
                                 <div className="flex items-center justify-between text-[11px]">
                                   <span className="text-charcoal-subtle">
                                     Membalas balasan dari{' '}
@@ -589,33 +577,34 @@ export default function FeedDetailView({
                                       setInlineReplyTarget(null);
                                       setInlineReplyText('');
                                     }}
-                                    className="text-charcoal-subtle hover:text-black font-semibold cursor-pointer"
+                                    className="text-charcoal-subtle hover:text-black font-semibold cursor-pointer px-2 py-1"
                                   >
-                                    ✕ Batal
+                                    Batal
                                   </button>
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <input
                                     type="text"
                                     autoFocus
+                                    aria-label={`Balas komentar ${r.author}`}
                                     value={inlineReplyText}
                                     onChange={(e) => setInlineReplyText(e.target.value)}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter' && !e.shiftKey) {
                                         e.preventDefault();
-                                        onSubmitInlineReply(c.id, r.author);
+                                        onSubmitInlineReply(r.id, r.author);
                                       }
                                     }}
                                     placeholder={`Tulis balasan untuk @${r.author}...`}
-                                    className="flex-1 px-3 py-2 text-xs rounded-xl bg-surface-container-low border border-border-hairline focus:outline-none focus:ring-1 focus:ring-on-surface"
+                                    className="flex-1 min-h-[44px] px-3 py-2 text-xs rounded-xl bg-surface-container-low border border-border-hairline focus:outline-none focus:ring-2 focus:ring-primary"
                                   />
                                   <button
                                     type="button"
-                                    disabled={!inlineReplyText.trim()}
-                                    onClick={() => onSubmitInlineReply(c.id, r.author)}
-                                    className="px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-xs"
+                                    disabled={!inlineReplyText.trim() || isSubmittingInlineReply}
+                                    onClick={() => onSubmitInlineReply(r.id, r.author)}
+                                    className="min-h-[44px] px-4 py-2 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-xs"
                                   >
-                                    Kirim
+                                    {isSubmittingInlineReply ? 'Mengirim...' : 'Kirim'}
                                   </button>
                                 </div>
                               </div>
@@ -634,4 +623,3 @@ export default function FeedDetailView({
     </div>
   );
 }
-

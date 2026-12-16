@@ -814,30 +814,84 @@ export const api = {
     return Array.isArray(data) ? data : [];
   },
 
-  async getPosts(userId) {
-    const qs = userId ? `?userId=${userId}` : '';
-    const posts = await request(`/posts${qs}`);
-    return Array.isArray(posts) ? posts : [];
+  async getPosts({ page = 1, limit = 10, postType, search } = {}) {
+    const params = new URLSearchParams();
+    params.set('page', String(page));
+    params.set('limit', String(limit));
+    if (postType && postType !== 'all') {
+      params.set('postType', String(postType).trim().toUpperCase());
+    }
+    if (search && String(search).trim()) {
+      params.set('search', String(search).trim());
+    }
+
+    const res = await request(`/posts?${params.toString()}`);
+    if (Array.isArray(res)) {
+      return {
+        data: res,
+        meta: {
+          page: 1,
+          limit: res.length || limit,
+          total: res.length,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPrevPage: false,
+        },
+      };
+    }
+
+    return {
+      data: Array.isArray(res?.data) ? res.data : [],
+      meta: res?.meta || {
+        page,
+        limit,
+        total: 0,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPrevPage: false,
+      },
+    };
   },
 
   async createPost(postData) {
+    const payload = {
+      content: String(postData?.content || '').trim(),
+      postType: postData?.postType
+        ? String(postData.postType).trim().toUpperCase()
+        : 'THREAD',
+    };
+    if (postData?.placeId) payload.placeId = postData.placeId;
+    if (postData?.imageUrl) payload.imageUrl = postData.imageUrl;
+
     return await request('/posts', {
       method: 'POST',
-      body: JSON.stringify(postData),
+      body: JSON.stringify(payload),
     });
   },
 
-  async toggleLikePost(postId, userId) {
+  async toggleLikePost(postId) {
     return await request(`/posts/${postId}/like`, {
       method: 'POST',
-      body: JSON.stringify({ userId }),
     });
   },
 
   async addPostComment(postId, commentData) {
+    const payload = {
+      message: String(commentData?.message ?? commentData?.text ?? '').trim(),
+    };
+    if (commentData?.parentId) {
+      payload.parentId = commentData.parentId;
+    }
+
     return await request(`/posts/${postId}/comments`, {
       method: 'POST',
-      body: JSON.stringify(commentData),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deletePost(postId) {
+    return await request(`/posts/${postId}`, {
+      method: 'DELETE',
     });
   },
 

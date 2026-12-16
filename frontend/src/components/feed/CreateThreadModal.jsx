@@ -1,11 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export default function CreateThreadModal({
   isOpen,
   onClose,
   newThreadContent,
   setNewThreadContent,
-  newThreadPlaceId,
   setNewThreadPlaceId,
   placeSearchQuery,
   setPlaceSearchQuery,
@@ -13,22 +12,41 @@ export default function CreateThreadModal({
   setIsPlaceSearchOpen,
   selectedThreadPlaceObj,
   filteredPlacesForThread,
-  newThreadCategory,
-  setNewThreadCategory,
   threadFileInputRef,
   uploadedImagePreview,
-  setUploadedImagePreview,
+  uploadedImageUrl,
+  isUploadingImage,
+  imageUploadError,
+  isSubmittingThread,
+  threadSubmitError,
   isThreadDragOver,
   setIsThreadDragOver,
-  processImageFile,
+  onUploadFeedImage,
+  onClearUploadedImage,
   handleCreateThreadSubmit,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
+
+  const hasPreviewOrUrl = Boolean(uploadedImagePreview || uploadedImageUrl);
 
   return (
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-thread-title"
     >
       <div
         className="bg-surface-card rounded-3xl max-w-lg w-full p-6 md:p-7 shadow-2xl border border-border-hairline relative max-h-[90vh] overflow-y-auto"
@@ -37,41 +55,59 @@ export default function CreateThreadModal({
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-charcoal-subtle hover:text-black rounded-full hover:bg-surface-container transition-colors cursor-pointer"
+          aria-label="Tutup modal buat utas"
+          className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-charcoal-subtle hover:text-black rounded-full hover:bg-surface-container transition-colors cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[20px]">close</span>
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
         </button>
 
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-2xl bg-primary-container text-on-surface flex items-center justify-center font-bold">
-            <span className="material-symbols-outlined text-[22px]">edit_note</span>
+        <div className="flex items-center gap-3 mb-4 pr-10">
+          <div className="w-10 h-10 rounded-2xl bg-primary-container text-on-surface flex items-center justify-center font-bold shrink-0">
+            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">edit_note</span>
           </div>
           <div>
-            <h3 className="text-lg font-bold text-on-surface">Tulis Utas Diskusi &amp; Review Spot</h3>
+            <h3 id="create-thread-title" className="text-lg font-bold text-on-surface">
+              Tulis Utas Diskusi &amp; Review Spot
+            </h3>
             <p className="text-xs text-charcoal-subtle">
-              Bagikan pengalamanmu &amp; dapatkan <strong className="text-primary">+10 XP</strong>
+              Bagikan pengalamanmu &amp; dapatkan{' '}
+              <strong className="text-primary">+10 XP &amp; +10 Poin Hadiah</strong>
             </p>
           </div>
         </div>
 
         <form onSubmit={handleCreateThreadSubmit} className="space-y-4 text-xs">
+          {threadSubmitError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-error/10 border border-error/30 text-error font-semibold flex items-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
+                error
+              </span>
+              <span>{threadSubmitError}</span>
+            </div>
+          )}
+
           <div>
-            <label className="font-semibold block mb-1 text-on-surface">
+            <label htmlFor="thread-content-input" className="font-semibold block mb-1 text-on-surface">
               Cerita / Ulasan Spot <span className="text-error">*</span>
             </label>
             <textarea
+              id="thread-content-input"
               rows={4}
               required
+              maxLength={2000}
               value={newThreadContent}
               onChange={(e) => setNewThreadContent(e.target.value)}
               placeholder="Ceritakan suasana tempat, kenyamanan kursi, colokan, kecepatan WiFi, atau menu rekomendasi..."
-              className="w-full p-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs focus:outline-none focus:ring-1 focus:ring-on-surface resize-none leading-relaxed"
+              className="w-full p-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs focus:outline-none focus:ring-2 focus:ring-primary resize-none leading-relaxed"
             />
           </div>
 
           <div className="relative">
             <div className="flex items-center justify-between mb-1">
-              <label className="font-semibold text-on-surface">
+              <label htmlFor="thread-place-search" className="font-semibold text-on-surface">
                 Sematkan Kafe / Spot <span className="text-charcoal-subtle font-normal">(Opsional)</span>
               </label>
               {selectedThreadPlaceObj && (
@@ -81,36 +117,47 @@ export default function CreateThreadModal({
                     setNewThreadPlaceId('');
                     setPlaceSearchQuery('');
                   }}
-                  className="text-[11px] font-semibold text-error hover:underline cursor-pointer"
+                  className="text-[11px] font-semibold text-error hover:underline cursor-pointer min-h-[32px] px-1"
                 >
-                  ✕ Hapus Sematan
+                  Hapus Sematan
                 </button>
               )}
             </div>
 
             {selectedThreadPlaceObj ? (
               <div className="flex items-center gap-3 p-3 rounded-xl bg-surface-container-low border border-border-hairline">
-                <img
-                  src={selectedThreadPlaceObj.imageUrl}
-                  alt=""
-                  className="w-10 h-10 rounded-lg object-cover shrink-0"
-                />
+                {selectedThreadPlaceObj.imageUrl ? (
+                  <img
+                    src={selectedThreadPlaceObj.imageUrl}
+                    alt={selectedThreadPlaceObj.name}
+                    width={40}
+                    height={40}
+                    className="w-10 h-10 rounded-lg object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+                      location_on
+                    </span>
+                  </div>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-on-surface truncate">
-                    📍 {selectedThreadPlaceObj.name}
+                    {selectedThreadPlaceObj.name}
                   </p>
                   <p className="text-[11px] text-charcoal-subtle truncate">
-                    {selectedThreadPlaceObj.address || selectedThreadPlaceObj.location}
+                    {selectedThreadPlaceObj.address || selectedThreadPlaceObj.location || selectedThreadPlaceObj.city}
                   </p>
                 </div>
               </div>
             ) : (
               <div className="relative">
-                <div className="flex items-center bg-surface-container-low rounded-xl border border-border-hairline px-3 py-2 focus-within:border-primary">
-                  <span className="material-symbols-outlined text-[18px] text-charcoal-subtle mr-2">
+                <div className="flex items-center bg-surface-container-low rounded-xl border border-border-hairline px-3 py-2.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+                  <span className="material-symbols-outlined text-[18px] text-charcoal-subtle mr-2" aria-hidden="true">
                     search
                   </span>
                   <input
+                    id="thread-place-search"
                     type="text"
                     value={placeSearchQuery}
                     onChange={(e) => {
@@ -139,17 +186,27 @@ export default function CreateThreadModal({
                             setIsPlaceSearchOpen(false);
                             setPlaceSearchQuery('');
                           }}
-                          className="w-full flex items-center gap-2.5 p-2 rounded-lg hover:bg-surface-container text-left transition-colors cursor-pointer"
+                          className="w-full min-h-[44px] flex items-center gap-2.5 p-2 rounded-lg hover:bg-surface-container text-left transition-colors cursor-pointer"
                         >
-                          <img
-                            src={p.imageUrl}
-                            alt=""
-                            className="w-8 h-8 rounded-lg object-cover shrink-0"
-                          />
+                          {p.imageUrl ? (
+                            <img
+                              src={p.imageUrl}
+                              alt=""
+                              width={32}
+                              height={32}
+                              className="w-8 h-8 rounded-lg object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center shrink-0">
+                              <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">
+                                local_cafe
+                              </span>
+                            </div>
+                          )}
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-on-surface truncate">{p.name}</p>
                             <p className="text-[10px] text-charcoal-subtle truncate">
-                              {p.address || p.location}
+                              {p.address || p.location || p.city}
                             </p>
                           </div>
                         </button>
@@ -162,68 +219,72 @@ export default function CreateThreadModal({
           </div>
 
           <div>
-            <label className="font-semibold block mb-1 text-on-surface">
-              Kategori Topik <span className="text-charcoal-subtle font-normal">(Opsional)</span>
-            </label>
-            <select
-              value={newThreadCategory}
-              onChange={(e) => setNewThreadCategory(e.target.value)}
-              className="w-full p-2.5 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold cursor-pointer"
-            >
-              <option value="">Tanpa Kategori (Umum)</option>
-              <option value="nugas">💻 Nugas &amp; Kerja</option>
-              <option value="nongkrong">☕ Nongkrong Santai</option>
-              <option value="olahraga">🏸 Olahraga Bareng</option>
-              <option value="fasilitas_publik">🏛️ Fasilitas Publik</option>
-            </select>
-          </div>
-
-          <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="font-semibold text-on-surface">
+              <label htmlFor="thread-photo-input" className="font-semibold text-on-surface">
                 Lampiran Foto <span className="text-charcoal-subtle font-normal">(Opsional)</span>
               </label>
               <span className="text-[10px] text-charcoal-subtle">
-                Maks. ukuran file: <strong>5 MB</strong> (JPG, PNG, WebP)
+                Maks. <strong>2 MB</strong> (JPG, PNG, WebP)
               </span>
             </div>
 
             <input
+              id="thread-photo-input"
               type="file"
               ref={threadFileInputRef}
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                e.target.value = '';
                 if (file) {
-                  processImageFile(file, (base64) => {
-                    setUploadedImagePreview(base64);
-                  });
+                  onUploadFeedImage(file);
                 }
               }}
               className="hidden"
             />
 
-            {uploadedImagePreview ? (
-              <div className="relative rounded-2xl overflow-hidden border border-border-hairline max-h-48 group">
+            {imageUploadError && (
+              <div
+                role="alert"
+                className="mb-2 p-2.5 rounded-xl bg-error/10 border border-error/30 text-error text-[11px] font-semibold flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+                  warning
+                </span>
+                <span>{imageUploadError}</span>
+              </div>
+            )}
+
+            {isUploadingImage ? (
+              <div className="p-5 rounded-2xl border-2 border-dashed border-primary/50 bg-surface-container-low flex flex-col items-center justify-center gap-2 text-center">
+                <span className="material-symbols-outlined text-[28px] text-primary animate-spin" aria-hidden="true">
+                  progress_activity
+                </span>
+                <p className="font-semibold text-xs text-on-surface">
+                  Mengunggah foto ke Cloudflare R2...
+                </p>
+              </div>
+            ) : hasPreviewOrUrl ? (
+              <div className="relative rounded-2xl overflow-hidden border border-border-hairline max-h-48 group bg-surface-container-low">
                 <img
-                  src={uploadedImagePreview}
-                  alt="Preview utas"
+                  src={uploadedImagePreview || uploadedImageUrl}
+                  alt="Preview lampiran utas"
+                  width={480}
+                  height={192}
                   className="w-full h-48 object-cover"
                 />
                 <button
                   type="button"
-                  onClick={() => {
-                    setUploadedImagePreview('');
-                    if (threadFileInputRef.current) threadFileInputRef.current.value = '';
-                  }}
-                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 text-white hover:bg-black transition-colors cursor-pointer"
-                  title="Hapus Foto"
+                  onClick={onClearUploadedImage}
+                  aria-label="Hapus foto lampiran"
+                  className="absolute top-2 right-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-black/75 text-white hover:bg-black transition-colors cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[18px]">close</span>
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
                 </button>
               </div>
             ) : (
-              <div
+              <button
+                type="button"
                 onDragOver={(e) => {
                   e.preventDefault();
                   setIsThreadDragOver(true);
@@ -237,19 +298,17 @@ export default function CreateThreadModal({
                   setIsThreadDragOver(false);
                   const file = e.dataTransfer.files?.[0];
                   if (file) {
-                    processImageFile(file, (base64) => {
-                      setUploadedImagePreview(base64);
-                    });
+                    onUploadFeedImage(file);
                   }
                 }}
                 onClick={() => threadFileInputRef.current?.click()}
-                className={`p-5 rounded-2xl border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center ${
+                className={`w-full min-h-[112px] p-5 rounded-2xl border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center ${
                   isThreadDragOver
-                    ? 'border-primary bg-primary-container/20 scale-102'
+                    ? 'border-primary bg-primary-container/20 scale-[1.01]'
                     : 'border-border-hairline bg-surface-container-low hover:bg-surface-container hover:border-primary/50'
                 }`}
               >
-                <span className="material-symbols-outlined text-[32px] text-primary">
+                <span className="material-symbols-outlined text-[32px] text-primary" aria-hidden="true">
                   cloud_upload
                 </span>
                 <p className="font-semibold text-xs text-on-surface">
@@ -257,21 +316,24 @@ export default function CreateThreadModal({
                   <span className="text-primary underline">klik untuk memilih</span>
                 </p>
                 <p className="text-[10px] text-charcoal-subtle">
-                  Maksimal ukuran file: <strong>5 MB</strong> (JPG, PNG, WebP)
+                  Disimpan di Cloudflare R2 • Maks. <strong>2 MB</strong> (JPG, PNG, WebP)
                 </p>
-              </div>
+              </button>
             )}
           </div>
 
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-sm shadow-xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+              disabled={isUploadingImage || isSubmittingThread || !newThreadContent.trim()}
+              className="w-full min-h-[44px] py-3 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-sm shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              <span>Terbitkan Utas</span>
-              <span className="text-xs bg-primary-container text-on-primary-fixed px-2 py-0.5 rounded-md">
-                +10 XP
-              </span>
+              <span>{isSubmittingThread ? 'Menerbitkan Utas...' : 'Terbitkan Utas'}</span>
+              {!isSubmittingThread && (
+                <span className="text-xs bg-primary-container text-on-primary-fixed px-2 py-0.5 rounded-md">
+                  +10 XP
+                </span>
+              )}
             </button>
           </div>
         </form>
@@ -279,4 +341,3 @@ export default function CreateThreadModal({
     </div>
   );
 }
-

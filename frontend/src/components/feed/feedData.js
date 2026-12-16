@@ -21,14 +21,25 @@ export const BADGES = {
   },
 };
 
-export function getTotalCommentsCount(comments) {
+function countNestedComments(comments) {
   if (!Array.isArray(comments)) return 0;
   let count = 0;
-  for (const c of comments) {
+  for (const comment of comments) {
     count += 1;
-    if (Array.isArray(c.replies)) {
-      count += c.replies.length;
+    if (Array.isArray(comment?.replies) && comment.replies.length > 0) {
+      count += countNestedComments(comment.replies);
     }
   }
   return count;
+}
+
+export function getTotalCommentsCount(input) {
+  if (!input) return 0;
+  if (Array.isArray(input)) {
+    return countNestedComments(input);
+  }
+  if (Array.isArray(input.comments) && input.comments.length > 0) {
+    return countNestedComments(input.comments);
+  }
+  return Number(input.commentsCount) || 0;
 }

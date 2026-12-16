@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export default function WebAcquisitionModal({
   isOpen,
@@ -6,12 +6,26 @@ export default function WebAcquisitionModal({
   acquisitionReason = 'invite',
   onDownloadApk,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="web-acquisition-title"
     >
       <div
         className="bg-surface-card rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl border border-border-hairline relative text-center"
@@ -20,20 +34,24 @@ export default function WebAcquisitionModal({
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-charcoal-subtle hover:text-black rounded-full hover:bg-surface-container transition-colors cursor-pointer"
+          aria-label="Tutup modal"
+          className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-charcoal-subtle hover:text-black rounded-full hover:bg-surface-container transition-colors cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[20px]">close</span>
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
         </button>
 
         <div className="w-16 h-16 rounded-3xl bg-primary-container text-on-primary-container mx-auto flex items-center justify-center mb-4 shadow-sm">
-          <span className="material-symbols-outlined text-[32px]">group_add</span>
+          <span className="material-symbols-outlined text-[32px]" aria-hidden="true">group_add</span>
         </div>
 
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container/40 text-on-primary-fixed text-xs font-bold mb-2">
-          <span>📱 Fitur Eksklusif Aplikasi Mobile</span>
+          <span>Fitur Eksklusif Aplikasi Mobile</span>
         </div>
 
-        <h3 className="text-xl md:text-2xl font-extrabold text-on-surface tracking-tight mb-2">
+        <h3
+          id="web-acquisition-title"
+          className="text-xl md:text-2xl font-extrabold text-on-surface tracking-tight mb-2"
+        >
           Mau Ikutan Nongkrong?
         </h3>
 
@@ -49,6 +67,7 @@ export default function WebAcquisitionModal({
               className="w-full h-full text-on-surface"
               viewBox="0 0 100 100"
               fill="currentColor"
+              aria-hidden="true"
             >
               <path d="M10 10h30v30h-30zM15 15v20h20v-20z" />
               <path d="M20 20h10v10h-10z" />
@@ -68,9 +87,9 @@ export default function WebAcquisitionModal({
           <button
             type="button"
             onClick={onDownloadApk}
-            className="w-full py-3 px-4 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface font-bold text-xs md:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface font-bold text-xs md:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[18px] text-primary-container">
+            <span className="material-symbols-outlined text-[18px] text-primary-container" aria-hidden="true">
               download
             </span>
             <span>Unduh APK Android (.apk)</span>
@@ -79,7 +98,7 @@ export default function WebAcquisitionModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2.5 text-xs font-semibold text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer"
+            className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-charcoal-subtle hover:text-on-surface transition-colors cursor-pointer"
           >
             Lanjut di Web Saja
           </button>
@@ -88,4 +107,3 @@ export default function WebAcquisitionModal({
     </div>
   );
 }
-

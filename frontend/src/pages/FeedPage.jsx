@@ -1,7 +1,6 @@
-import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { api } from '../lib/api';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
+import { api, validateImageFile } from '../lib/api';
 import { useAuth } from '../context/useAuth';
-import { BADGES } from '../components/feed/feedData';
 import FeedLeftSidebar from '../components/feed/FeedLeftSidebar';
 import FeedRightSidebar from '../components/feed/FeedRightSidebar';
 import FeedPostCard from '../components/feed/FeedPostCard';
@@ -9,6 +8,43 @@ import FeedDetailView from '../components/feed/FeedDetailView';
 import ReplyModal from '../components/feed/ReplyModal';
 import CreateThreadModal from '../components/feed/CreateThreadModal';
 import WebAcquisitionModal from '../components/feed/WebAcquisitionModal';
+
+const FEEDS_PAGE_LIMIT = 10;
+
+function insertCommentIntoTree(comments, parentId, newComment) {
+  const list = Array.isArray(comments) ? comments : [];
+  if (!parentId) {
+    return [...list, newComment];
+  }
+
+  let inserted = false;
+  const next = list.map((comment) => {
+    if (comment.id === parentId) {
+      inserted = true;
+      return {
+        ...comment,
+        replies: [...(comment.replies || []), newComment],
+      };
+    }
+    if (Array.isArray(comment.replies) && comment.replies.length > 0) {
+      const updatedReplies = insertCommentIntoTree(
+        comment.replies,
+        parentId,
+        newComment,
+      );
+      if (updatedReplies !== comment.replies) {
+        inserted = true;
+        return {
+          ...comment,
+          replies: updatedReplies,
+        };
+      }
+    }
+    return comment;
+  });
+
+  return inserted ? next : list;
+}
 
 export default function FeedPage({
   places = [],
@@ -20,11 +56,17 @@ export default function FeedPage({
   const currentUser = propCurrentUser || auth.user || null;
 
   const currentUserId = currentUser?.id || null;
-  const currentUserName = currentUser?.name || currentUser?.full_name || (currentUser?.isDemo ? 'Anak Ulama' : 'Kamu');
-  const currentUserCampus = currentUser?.campus || (currentUser?.isDemo ? 'Informatika • ITB (Kamu)' : 'Mahasiswa pNongki!');
+  const currentUserName = currentUser?.name || currentUser?.fullName || currentUser?.full_name || 'Kamu';
+  const currentUserCampus = currentUser?.campus || 'Mahasiswa pNongki!';
+  const normalizedRole = String(currentUser?.roleCode || currentUser?.role || '').toUpperCase();
+  const isAdminUser = normalizedRole === 'ADMIN' || normalizedRole === 'SUPER_ADMIN';
   const currentUserRole =
-    currentUser?.role === 'owner' ? 'Owner Kafe' : currentUser?.role === 'admin' ? 'Admin' : 'Mahasiswa';
-  const currentUserInitials = (currentUserName || 'AU')
+    normalizedRole === 'OWNER'
+      ? 'Owner Kafe'
+      : isAdminUser
+        ? 'Admin'
+        : 'Mahasiswa';
+  const currentUserInitials = (currentUserName || 'PN')
     .split(' ')
     .filter(Boolean)
     .map((w) => w[0])
@@ -33,6 +75,15 @@ export default function FeedPage({
     .toUpperCase();
 
   const [posts, setPosts] = useState([]);
+  const [page, setPage] = useState(1);
+  const [feedMeta, setFeedMeta] = useState({
+    page: 1,
+    limit: FEEDS_PAGE_LIMIT,
+    total: 0,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [feedError, setFeedError] = useState(null);
   const [selectedFeedType, setSelectedFeedType] = useState('all');
@@ -49,7 +100,10 @@ export default function FeedPage({
       .sort((a, b) => {
         const ratingDiff = (Number(b.rating) || 0) - (Number(a.rating) || 0);
         if (ratingDiff !== 0) return ratingDiff;
-        return (Number(b.reviewCount || b.review_count) || 0) - (Number(a.reviewCount || a.review_count) || 0);
+        return (
+          (Number(b.reviewCount || b.review_count) || 0) -
+          (Number(a.reviewCount || a.review_count) || 0)
+        );
       })
       .slice(0, 3);
   }, [allPlaces]);
@@ -60,6 +114,31 @@ export default function FeedPage({
   }, [allPlaces]);
 
   const rightCardsRef = useRef(null);
+  const objectUrlsRef = useRef(new Set());
+
+  const trackObjectUrl = (file) => {
+    const url = URL.createObjectURL(file);
+    objectUrlsRef.current.add(url);
+    return url;
+  };
+
+  const releaseObjectUrl = (url) => {
+    if (!url) return;
+    if (objectUrlsRef.current.has(url)) {
+      URL.revokeObjectURL(url);
+      objectUrlsRef.current.delete(url);
+    }
+  };
+
+  useEffect(() => {
+    const urls = objectUrlsRef.current;
+    return () => {
+      for (const url of urls) {
+        URL.revokeObjectURL(url);
+      }
+      urls.clear();
+    };
+  }, []);
 
   useEffect(() => {
     let lastScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
@@ -101,12 +180,10 @@ export default function FeedPage({
       const computedStyle = window.getComputedStyle(cards);
       const currentTopVal = parseFloat(computedStyle.top) || topOffset;
 
-      let newTop;
-      if (deltaY > 0) {
-        newTop = Math.max(minTop, Math.min(maxTop, currentTopVal - deltaY));
-      } else {
-        newTop = Math.min(maxTop, Math.max(minTop, currentTopVal - deltaY));
-      }
+      const newTop =
+        deltaY > 0
+          ? Math.max(minTop, Math.min(maxTop, currentTopVal - deltaY))
+          : Math.min(maxTop, Math.max(minTop, currentTopVal - deltaY));
 
       cards.style.position = 'sticky';
       cards.style.top = `${newTop}px`;
@@ -131,145 +208,185 @@ export default function FeedPage({
   const [newThreadPlaceId, setNewThreadPlaceId] = useState('');
   const [placeSearchQuery, setPlaceSearchQuery] = useState('');
   const [isPlaceSearchOpen, setIsPlaceSearchOpen] = useState(false);
-  const [newThreadCategory, setNewThreadCategory] = useState('');
   const [uploadedImagePreview, setUploadedImagePreview] = useState('');
+  const [uploadedImageUrl, setUploadedImageUrl] = useState('');
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
+  const [isSubmittingThread, setIsSubmittingThread] = useState(false);
+  const [threadSubmitError, setThreadSubmitError] = useState('');
   const [isThreadDragOver, setIsThreadDragOver] = useState(false);
   const threadFileInputRef = useRef(null);
 
   const [replyModalPost, setReplyModalPost] = useState(null);
   const [replyTargetComment, setReplyTargetComment] = useState(null);
   const [replyText, setReplyText] = useState('');
-  const [replyPlaceId, setReplyPlaceId] = useState('');
-  const [replyPlaceSearchQuery, setReplyPlaceSearchQuery] = useState('');
-  const [isReplyPlaceSearchOpen, setIsReplyPlaceSearchOpen] = useState(false);
-  const [replyImagePreview, setReplyImagePreview] = useState('');
-  const [isReplyDragOver, setIsReplyDragOver] = useState(false);
-  const replyFileInputRef = useRef(null);
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+  const [replySubmitError, setReplySubmitError] = useState('');
 
   const [inlineReplyTarget, setInlineReplyTarget] = useState(null);
   const [inlineReplyText, setInlineReplyText] = useState('');
+  const [isSubmittingInlineReply, setIsSubmittingInlineReply] = useState(false);
+
+  const [deletingPostId, setDeletingPostId] = useState(null);
 
   const [showAppAcquisitionModal, setShowAppAcquisitionModal] = useState(false);
   const [acquisitionReason, setAcquisitionReason] = useState('invite');
 
-  const loadPosts = async () => {
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage('');
+    }, 3000);
+  }, []);
+
+  const loadPosts = useCallback(async () => {
     setIsLoading(true);
     setFeedError(null);
     try {
-      const remotePosts = await api.getPosts(currentUserId);
-      if (Array.isArray(remotePosts)) {
-        setPosts(remotePosts);
-      } else {
-        setPosts([]);
-      }
+      const result = await api.getPosts({
+        page,
+        limit: FEEDS_PAGE_LIMIT,
+        postType: selectedFeedType === 'all' ? undefined : selectedFeedType,
+      });
+      setPosts(Array.isArray(result?.data) ? result.data : []);
+      setFeedMeta(
+        result?.meta || {
+          page,
+          limit: FEEDS_PAGE_LIMIT,
+          total: 0,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPrevPage: false,
+        },
+      );
     } catch (err) {
-      console.warn('Gagal memuat feeds:', err);
       setPosts([]);
       setFeedError(
-        'Gagal memuat linimasa Feeds dari server database. Pastikan jaringan internet aktif.'
+        err?.message ||
+          'Gagal memuat linimasa Feeds dari server database. Pastikan jaringan internet aktif.',
       );
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [page, selectedFeedType]);
 
   useEffect(() => {
     loadPosts();
-  }, [currentUserId]);
+  }, [loadPosts, currentUserId]);
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage('');
-    }, 2800);
-  };
-
-  const processImageFile = (file, onSuccess) => {
-    if (!file.type.startsWith('image/')) {
-      alert('Harap unggah file format gambar (JPG, PNG, WebP)!');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Ukuran file melebihi batas maksimal 5 MB!');
+  const handleUploadFeedImage = async (file) => {
+    setImageUploadError('');
+    try {
+      validateImageFile(file);
+    } catch (err) {
+      setImageUploadError(err?.message || 'Berkas gambar tidak valid.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onSuccess(reader.result);
+    setIsUploadingImage(true);
+    try {
+      const uploaded = await api.uploadImage(file, { folder: 'feeds' });
+      if (!uploaded?.url) {
+        throw new Error('URL foto dari Cloudflare R2 tidak tersedia.');
       }
-    };
-    reader.readAsDataURL(file);
+      if (uploadedImagePreview) {
+        releaseObjectUrl(uploadedImagePreview);
+      }
+      const previewUrl = trackObjectUrl(file);
+      setUploadedImagePreview(previewUrl);
+      setUploadedImageUrl(uploaded.url);
+      showToast('Foto berhasil diunggah ke Cloudflare R2.');
+    } catch (err) {
+      setImageUploadError(
+        err?.message || 'Gagal mengunggah foto ke Cloudflare R2.',
+      );
+    } finally {
+      setIsUploadingImage(false);
+    }
   };
 
-  const isPostMine = (post) => {
-    if (!post) return false;
-    if (currentUserId) {
+  const handleClearUploadedImage = () => {
+    if (uploadedImagePreview) {
+      releaseObjectUrl(uploadedImagePreview);
+    }
+    setUploadedImagePreview('');
+    setUploadedImageUrl('');
+    setImageUploadError('');
+    if (threadFileInputRef.current) {
+      threadFileInputRef.current.value = '';
+    }
+  };
+
+  const handleCloseThreadModal = () => {
+    setShowThreadModal(false);
+    setIsPlaceSearchOpen(false);
+    setThreadSubmitError('');
+  };
+
+  const isPostMine = useCallback(
+    (post) => {
+      if (!post) return false;
+      if (post.author?.isMe) return true;
       if (
-        post.userId === currentUserId ||
-        post.author?.id === currentUserId ||
-        post.author?.userId === currentUserId
+        currentUserId &&
+        (post.userId === currentUserId || post.author?.id === currentUserId)
       ) {
         return true;
       }
-    }
-    if (post.author?.isMe) return true;
-    if (
-      currentUserName &&
-      post.author?.name &&
-      post.author.name.toLowerCase().trim() === currentUserName.toLowerCase().trim()
-    ) {
-      return true;
-    }
-    if (currentUser?.isDemo && (post.author?.name === 'Anak Ulama' || post.author?.isMe)) {
-      return true;
-    }
-    return false;
-  };
+      return false;
+    },
+    [currentUserId],
+  );
+
+  const canDeletePost = (post) => Boolean(post) && (isAdminUser || isPostMine(post));
 
   const myThreadsCount = useMemo(() => {
     return posts.filter((p) => {
       const isMine = isPostMine(p);
-      const isThread = p.postType === 'thread' || (!p.isHangout && p.postType !== 'hangout');
+      const isThread =
+        p.postType === 'thread' || (!p.isHangout && p.postType !== 'hangout');
       return isMine && isThread;
     }).length;
-  }, [posts, currentUserId, currentUserName]);
+  }, [posts, isPostMine]);
 
   const likedPostsCount = useMemo(() => {
     return posts.filter((p) => Boolean(p.isLiked)).length;
   }, [posts]);
 
-  const hasMyReply = (post) => {
-    if (!post || !Array.isArray(post.comments)) return false;
-    return post.comments.some((c) => {
-      const isDirectMatch =
-        (currentUserId && c.userId === currentUserId) ||
-        (currentUserName && c.author && c.author.toLowerCase().includes(currentUserName.toLowerCase())) ||
-        (currentUser?.isDemo && (c.author?.includes('Kamu') || c.author?.includes('Anak Ulama')));
-      if (isDirectMatch) return true;
-      if (Array.isArray(c.replies)) {
-        return c.replies.some((r) =>
-          (currentUserId && r.userId === currentUserId) ||
-          (currentUserName && r.author && r.author.toLowerCase().includes(currentUserName.toLowerCase())) ||
-          (currentUser?.isDemo && (r.author?.includes('Kamu') || r.author?.includes('Anak Ulama')))
-        );
-      }
-      return false;
-    });
-  };
+  const hasMyReply = useCallback(
+    (post) => {
+      if (!post || !Array.isArray(post.comments)) return false;
+      const containsMine = (commentsList) =>
+        commentsList.some((c) => {
+          const direct =
+            (currentUserId && c.userId === currentUserId) ||
+            (currentUserName &&
+              c.author &&
+              c.author.toLowerCase() === currentUserName.toLowerCase());
+          if (direct) return true;
+          if (Array.isArray(c.replies) && c.replies.length > 0) {
+            return containsMine(c.replies);
+          }
+          return false;
+        });
+      return containsMine(post.comments);
+    },
+    [currentUserId, currentUserName],
+  );
 
   const myRepliesCount = useMemo(() => {
     return posts.filter(hasMyReply).length;
-  }, [posts, currentUserId, currentUserName, currentUser]);
+  }, [posts, hasMyReply]);
 
   const filteredPosts = posts.filter((post) => {
     if (feedSearchQuery.trim()) {
       const q = feedSearchQuery.toLowerCase().trim();
       const contentMatch = post.content && post.content.toLowerCase().includes(q);
       const titleMatch = post.title && post.title.toLowerCase().includes(q);
-      const authorMatch = post.author?.name && post.author.name.toLowerCase().includes(q);
-      const placeMatch = post.taggedPlace?.name && post.taggedPlace.name.toLowerCase().includes(q);
+      const authorMatch =
+        post.author?.name && post.author.name.toLowerCase().includes(q);
+      const placeMatch =
+        post.taggedPlace?.name && post.taggedPlace.name.toLowerCase().includes(q);
       if (!contentMatch && !titleMatch && !authorMatch && !placeMatch) {
         return false;
       }
@@ -277,15 +394,14 @@ export default function FeedPage({
 
     if (selectedFeedTab === 'my_threads') {
       const isMine = isPostMine(post);
-      const isThread = post.postType === 'thread' || (!post.isHangout && post.postType !== 'hangout');
+      const isThread =
+        post.postType === 'thread' || (!post.isHangout && post.postType !== 'hangout');
       if (!isMine || !isThread) return false;
     }
     if (selectedFeedTab === 'liked' && !post.isLiked) return false;
     if (selectedFeedTab === 'my_replies' && !hasMyReply(post)) {
       return false;
     }
-
-    if (selectedFeedType !== 'all' && post.postType !== selectedFeedType) return false;
 
     return true;
   });
@@ -299,44 +415,68 @@ export default function FeedPage({
       (p) =>
         p.name.toLowerCase().includes(q) ||
         (p.location && p.location.toLowerCase().includes(q)) ||
-        (p.address && p.address.toLowerCase().includes(q))
+        (p.address && p.address.toLowerCase().includes(q)),
     );
   }, [placeSearchQuery, allPlaces]);
 
-  const selectedThreadPlaceObj = allPlaces.find((p) => p.id === newThreadPlaceId) || null;
+  const selectedThreadPlaceObj =
+    allPlaces.find((p) => p.id === newThreadPlaceId) || null;
 
-  const filteredPlacesForReply = useMemo(() => {
-    if (!replyPlaceSearchQuery.trim()) return allPlaces.slice(0, 8);
-    const q = replyPlaceSearchQuery.toLowerCase();
-    return allPlaces.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.location && p.location.toLowerCase().includes(q)) ||
-        (p.address && p.address.toLowerCase().includes(q))
-    );
-  }, [replyPlaceSearchQuery, allPlaces]);
-
-  const selectedReplyPlaceObj = allPlaces.find((p) => p.id === replyPlaceId) || null;
-
-  const handleToggleLike = (postId, e) => {
+  const handleToggleLike = async (postId, e) => {
     if (e) e.stopPropagation();
-    api.toggleLikePost(postId, currentUserId).catch(() => {});
+    const target = posts.find((p) => p.id === postId);
+    if (!target) return;
+
+    const prevLiked = Boolean(target.isLiked);
+    const prevLikes = Number(target.likesCount ?? target.likes ?? 0);
+    const optimisticLiked = !prevLiked;
+    const optimisticLikes = optimisticLiked ? prevLikes + 1 : Math.max(0, prevLikes - 1);
+
     setPosts((prevPosts) =>
-      prevPosts.map((post) => {
-        if (post.id === postId) {
-          const nextLiked = !post.isLiked;
-          const currentCount = Number(post.likesCount || post.likes || 0);
-          return {
-            ...post,
-            isLiked: nextLiked,
-            liked: nextLiked,
-            likes: nextLiked ? currentCount + 1 : Math.max(0, currentCount - 1),
-            likesCount: nextLiked ? currentCount + 1 : Math.max(0, currentCount - 1),
-          };
-        }
-        return post;
-      })
+      prevPosts.map((post) =>
+        post.id === postId
+          ? {
+              ...post,
+              isLiked: optimisticLiked,
+              liked: optimisticLiked,
+              likes: optimisticLikes,
+              likesCount: optimisticLikes,
+            }
+          : post,
+      ),
     );
+
+    try {
+      const res = await api.toggleLikePost(postId);
+      setPosts((prevPosts) =>
+        prevPosts.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                isLiked: Boolean(res?.isLiked ?? res?.liked),
+                liked: Boolean(res?.liked ?? res?.isLiked),
+                likes: Number(res?.likesCount ?? res?.likes ?? optimisticLikes),
+                likesCount: Number(res?.likesCount ?? res?.likes ?? optimisticLikes),
+              }
+            : post,
+        ),
+      );
+    } catch (err) {
+      setPosts((prevPosts) =>
+        prevPosts.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                isLiked: prevLiked,
+                liked: prevLiked,
+                likes: prevLikes,
+                likesCount: prevLikes,
+              }
+            : post,
+        ),
+      );
+      showToast(err?.message || 'Gagal memperbarui status suka.');
+    }
   };
 
   const handleOpenPostDetail = (postId) => {
@@ -364,226 +504,190 @@ export default function FeedPage({
     post,
     e,
     targetComment = null,
-    replyToAuthor = null
+    replyToAuthor = null,
   ) => {
     if (e && e.stopPropagation) e.stopPropagation();
     setReplyModalPost(post);
+    setReplySubmitError('');
     if (targetComment) {
       setReplyTargetComment({
         commentId: targetComment.id,
         replyToAuthor: replyToAuthor || targetComment.author,
-        snippet: targetComment.text,
+        snippet: targetComment.text || targetComment.message,
       });
     } else {
       setReplyTargetComment(null);
     }
     setReplyText('');
-    setReplyPlaceId('');
-    setReplyPlaceSearchQuery('');
-    setIsReplyPlaceSearchOpen(false);
-    setReplyImagePreview('');
-    setIsReplyDragOver(false);
-    if (replyFileInputRef.current) replyFileInputRef.current.value = '';
   };
 
-  const handleReplySubmit = (e) => {
+  const handleReplySubmit = async (e) => {
     e.preventDefault();
-    if (!replyText.trim() || !replyModalPost) return;
+    if (!replyText.trim() || !replyModalPost || isSubmittingReply) return;
 
-    const taggedPlaceObj = replyPlaceId
-      ? allPlaces.find((p) => p.id === replyPlaceId) || null
-      : null;
+    setIsSubmittingReply(true);
+    setReplySubmitError('');
 
-    const authorDisplayName = currentUserName ? `${currentUserName} (Kamu)` : 'Kamu';
+    const targetPostId = replyModalPost.id;
+    const parentId = replyTargetComment ? replyTargetComment.commentId : undefined;
+    const replyAuthor = replyTargetComment?.replyToAuthor;
 
-    api.addPostComment(replyModalPost.id, {
-      author: currentUserName || 'Kamu',
-      userId: currentUserId,
-      text: replyText.trim(),
-      parentId: replyTargetComment ? replyTargetComment.commentId : null,
-    }).catch(() => {});
-
-    if (replyTargetComment) {
-      const newReply = {
-        id: Date.now(),
-        author: authorDisplayName,
-        userId: currentUserId,
-        badge: currentUser?.role === 'owner' ? BADGES.owner : BADGES.nugas,
-        replyToAuthor: replyTargetComment.replyToAuthor,
-        text: replyText.trim(),
-        imageUrl: replyImagePreview.trim() || null,
-        taggedPlace: taggedPlaceObj,
-        time: 'Baru saja',
-      };
+    try {
+      const created = await api.addPostComment(targetPostId, {
+        message: replyText.trim(),
+        parentId,
+      });
 
       setPosts((prevPosts) =>
         prevPosts.map((post) => {
-          if (post.id === replyModalPost.id) {
-            return {
-              ...post,
-              comments: post.comments.map((comment) => {
-                if (comment.id === replyTargetComment.commentId) {
-                  return {
-                    ...comment,
-                    replies: [...(comment.replies || []), newReply],
-                  };
-                }
-                return comment;
-              }),
-            };
-          }
-          return post;
-        })
-      );
-      showToast(
-        `Balasan untuk @${replyTargetComment.replyToAuthor} berhasil dikirim! 💬`
-      );
-    } else {
-      const newComment = {
-        id: Date.now(),
-        author: authorDisplayName,
-        userId: currentUserId,
-        badge: currentUser?.role === 'owner' ? BADGES.owner : BADGES.nugas,
-        text: replyText.trim(),
-        imageUrl: replyImagePreview.trim() || null,
-        taggedPlace: taggedPlaceObj,
-        time: 'Baru saja',
-        replies: [],
-      };
-
-      setPosts((prevPosts) =>
-        prevPosts.map((post) => {
-          if (post.id === replyModalPost.id) {
-            return {
-              ...post,
-              comments: [...post.comments, newComment],
-            };
-          }
-          return post;
-        })
-      );
-      showToast('Balasan berhasil dikirim! 💬');
-    }
-
-    setReplyModalPost(null);
-    setReplyTargetComment(null);
-    setReplyText('');
-    setReplyImagePreview('');
-    setReplyPlaceId('');
-  };
-
-  const handleSubmitInlineReply = (commentId, replyToAuthor) => {
-    if (!inlineReplyText.trim() || !activeDetailPost) return;
-
-    const authorDisplayName = currentUserName ? `${currentUserName} (Kamu)` : 'Kamu';
-
-    api.addPostComment(activeDetailPost.id, {
-      author: currentUserName || 'Kamu',
-      userId: currentUserId,
-      text: inlineReplyText.trim(),
-      parentId: commentId,
-    }).catch(() => {});
-
-    const newReply = {
-      id: Date.now(),
-      author: authorDisplayName,
-      userId: currentUserId,
-      badge: currentUser?.role === 'owner' ? BADGES.owner : BADGES.nugas,
-      replyToAuthor: replyToAuthor,
-      text: inlineReplyText.trim(),
-      imageUrl: null,
-      taggedPlace: null,
-      time: 'Baru saja',
-    };
-
-    setPosts((prevPosts) =>
-      prevPosts.map((post) => {
-        if (post.id === activeDetailPost.id) {
+          if (post.id !== targetPostId) return post;
           return {
             ...post,
-            comments: post.comments.map((comment) => {
-              if (comment.id === commentId) {
-                return {
-                  ...comment,
-                  replies: [...(comment.replies || []), newReply],
-                };
-              }
-              return comment;
-            }),
+            commentsCount:
+              typeof created?.commentsCount === 'number'
+                ? created.commentsCount
+                : (Number(post.commentsCount) || 0) + 1,
+            comments: insertCommentIntoTree(post.comments, parentId || null, created),
           };
-        }
-        return post;
-      })
-    );
+        }),
+      );
 
-    setInlineReplyTarget(null);
-    setInlineReplyText('');
-    showToast(`Balasan untuk @${replyToAuthor} berhasil dikirim! 💬`);
+      setReplyModalPost(null);
+      setReplyTargetComment(null);
+      setReplyText('');
+      showToast(
+        replyAuthor
+          ? `Balasan untuk @${replyAuthor} berhasil dikirim!`
+          : 'Balasan berhasil dikirim!',
+      );
+    } catch (err) {
+      setReplySubmitError(err?.message || 'Gagal mengirim balasan.');
+    } finally {
+      setIsSubmittingReply(false);
+    }
   };
 
-  const handleCreateThreadSubmit = (e) => {
-    e.preventDefault();
-    if (!newThreadContent.trim()) {
-      alert('Harap tulis konten utas!');
-      return;
+  const handleSubmitInlineReply = async (parentCommentId, replyToAuthor) => {
+    if (!inlineReplyText.trim() || !activeDetailPost || isSubmittingInlineReply) return;
+
+    setIsSubmittingInlineReply(true);
+    try {
+      const created = await api.addPostComment(activeDetailPost.id, {
+        message: inlineReplyText.trim(),
+        parentId: parentCommentId,
+      });
+
+      setPosts((prevPosts) =>
+        prevPosts.map((post) => {
+          if (post.id !== activeDetailPost.id) return post;
+          return {
+            ...post,
+            commentsCount:
+              typeof created?.commentsCount === 'number'
+                ? created.commentsCount
+                : (Number(post.commentsCount) || 0) + 1,
+            comments: insertCommentIntoTree(
+              post.comments,
+              parentCommentId,
+              created,
+            ),
+          };
+        }),
+      );
+
+      setInlineReplyTarget(null);
+      setInlineReplyText('');
+      showToast(`Balasan untuk @${replyToAuthor} berhasil dikirim!`);
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengirim balasan.');
+    } finally {
+      setIsSubmittingInlineReply(false);
     }
+  };
 
-    const placeObj = newThreadPlaceId
-      ? allPlaces.find((p) => p.id === newThreadPlaceId) || null
-      : null;
+  const handleCreateThreadSubmit = async (e) => {
+    e.preventDefault();
+    if (!newThreadContent.trim() || isUploadingImage || isSubmittingThread) return;
 
-    const tempId = `local-${Date.now()}`;
-    const newPost = {
-      id: tempId,
-      userId: currentUserId,
-      postType: 'thread',
-      author: {
-        id: currentUserId,
-        userId: currentUserId,
-        name: currentUserName,
-        initials: currentUserInitials,
-        campus: currentUserCampus,
-        avatarBg: 'bg-primary-container',
-        badge: BADGES.sepuh,
-        isMe: true,
-      },
-      timeAgo: 'Baru saja',
-      content: newThreadContent.trim(),
-      imageUrl: uploadedImagePreview.trim() || null,
-      taggedPlace: placeObj,
-      category: newThreadCategory || 'nongkrong',
-      circleType: 'public',
-      likesCount: 0,
-      isLiked: false,
-      comments: [],
-    };
+    setIsSubmittingThread(true);
+    setThreadSubmitError('');
 
-    api.createPost({
-      userId: currentUserId,
-      content: newThreadContent.trim(),
-      image: uploadedImagePreview.trim() || null,
-      imageUrl: uploadedImagePreview.trim() || null,
-      cafeTag: placeObj ? placeObj.name : undefined,
-      placeId: placeObj ? placeObj.id : undefined,
-      category: newThreadCategory || 'nongkrong',
-      authorName: currentUserName,
-      authorCampus: currentUserCampus,
-      postType: 'thread',
-    }).then((created) => {
-      if (created && created.id) {
-        setPosts((prev) => prev.map((p) => (p.id === tempId ? { ...p, id: created.id } : p)));
+    try {
+      const created = await api.createPost({
+        content: newThreadContent.trim(),
+        postType: 'THREAD',
+        placeId: newThreadPlaceId || undefined,
+        imageUrl: uploadedImageUrl || undefined,
+      });
+
+      const localPost = uploadedImagePreview
+        ? { ...created, previewUrl: uploadedImagePreview }
+        : created;
+
+      if (created?.gamification && auth.updateUserData) {
+        auth.updateUserData({
+          xpPoints: created.gamification.xpPoints,
+          xp: created.gamification.xpPoints,
+          pointsBalance: created.gamification.pointsBalance,
+          points: created.gamification.pointsBalance,
+          badgeId: created.gamification.badgeId,
+          badge: created.gamification.badge,
+        });
       }
-    }).catch(() => {});
 
-    setPosts([newPost, ...posts]);
-    setShowThreadModal(false);
-    setNewThreadContent('');
-    setNewThreadPlaceId('');
-    setPlaceSearchQuery('');
-    setNewThreadCategory('');
-    setUploadedImagePreview('');
-    if (threadFileInputRef.current) threadFileInputRef.current.value = '';
-    showToast('+10 XP didapatkan! 🎉 Utas diskusi berhasil diterbitkan.');
+      if (selectedFeedType === 'hangout') {
+        setSelectedFeedType('all');
+      }
+      if (page !== 1) {
+        setPage(1);
+      } else {
+        setPosts((prev) => [localPost, ...prev]);
+        setFeedMeta((prev) => ({
+          ...prev,
+          total: (Number(prev.total) || 0) + 1,
+        }));
+      }
+
+      setShowThreadModal(false);
+      setIsPlaceSearchOpen(false);
+      setNewThreadContent('');
+      setNewThreadPlaceId('');
+      setPlaceSearchQuery('');
+      setUploadedImagePreview('');
+      setUploadedImageUrl('');
+      setImageUploadError('');
+      if (threadFileInputRef.current) threadFileInputRef.current.value = '';
+      showToast('+10 XP & +10 Poin Hadiah didapatkan! Utas diskusi berhasil diterbitkan.');
+    } catch (err) {
+      setThreadSubmitError(err?.message || 'Gagal menerbitkan utas diskusi.');
+    } finally {
+      setIsSubmittingThread(false);
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    if (!postId || deletingPostId) return;
+    setDeletingPostId(postId);
+    try {
+      await api.deletePost(postId);
+      const removed = posts.find((p) => p.id === postId);
+      if (removed?.previewUrl) {
+        releaseObjectUrl(removed.previewUrl);
+      }
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      setFeedMeta((prev) => ({
+        ...prev,
+        total: Math.max(0, (Number(prev.total) || 1) - 1),
+      }));
+      if (selectedPostId === postId) {
+        setSelectedPostId(null);
+      }
+      showToast('Postingan berhasil dihapus.');
+    } catch (err) {
+      showToast(err?.message || 'Gagal menghapus postingan.');
+    } finally {
+      setDeletingPostId(null);
+    }
   };
 
   const handleTriggerAppModal = (reason = 'invite', e) => {
@@ -601,20 +705,29 @@ export default function FeedPage({
           showToast(
             nextClosed
               ? 'Ajakan ditandai PENUH. Pendaftaran ditutup!'
-              : 'Ajakan dibuka kembali untuk teman baru!'
+              : 'Ajakan dibuka kembali untuk teman baru!',
           );
           return { ...post, isClosed: nextClosed };
         }
         return post;
-      })
+      }),
     );
+  };
+
+  const handleSelectFeedTypeFilter = (type) => {
+    setSelectedFeedType(type);
+    setPage(1);
   };
 
   return (
     <div className="w-full bg-surface min-h-screen text-on-surface antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-fixed relative">
       {toastMessage && (
-        <div className="fixed bottom-8 left-6 md:left-8 z-50 bg-inverse-surface text-inverse-on-surface px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200 border border-border-hairline">
-          <span className="material-symbols-outlined text-primary-container text-[20px]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-8 left-6 md:left-8 z-50 bg-inverse-surface text-inverse-on-surface px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200 border border-border-hairline"
+        >
+          <span className="material-symbols-outlined text-primary-container text-[20px]" aria-hidden="true">
             check_circle
           </span>
           <span className="text-sm font-semibold">{toastMessage}</span>
@@ -624,6 +737,10 @@ export default function FeedPage({
       {selectedPostId !== null && activeDetailPost ? (
         <FeedDetailView
           activeDetailPost={activeDetailPost}
+          canDelete={canDeletePost(activeDetailPost)}
+          isDeleting={deletingPostId === activeDetailPost.id}
+          onDeletePost={handleDeletePost}
+          onTriggerAppModal={handleTriggerAppModal}
           onNavigate={onNavigate}
           onBackToTimeline={handleBackToTimeline}
           onOpenReplyModal={handleOpenReplyModal}
@@ -635,6 +752,8 @@ export default function FeedPage({
           inlineReplyText={inlineReplyText}
           setInlineReplyText={setInlineReplyText}
           onSubmitInlineReply={handleSubmitInlineReply}
+          isSubmittingInlineReply={isSubmittingInlineReply}
+          currentUserInitials={currentUserInitials}
         />
       ) : (
         <div className="max-w-[1280px] w-full mx-auto px-4 md:px-8 py-6 md:py-10 flex flex-col gap-6">
@@ -649,9 +768,9 @@ export default function FeedPage({
             >
               Beranda
             </button>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chevron_right</span>
             <span className="text-on-surface font-semibold">Komunitas</span>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chevron_right</span>
             <span className="text-primary font-bold">Feeds &amp; Ajak Nongkrong</span>
           </nav>
 
@@ -663,10 +782,10 @@ export default function FeedPage({
               onSelectFeedTab={(tab) => {
                 setSelectedFeedTab(tab);
                 if (tab === 'all' || tab === 'my_threads') {
-                  setSelectedFeedType('all');
+                  handleSelectFeedTypeFilter('all');
                 }
               }}
-              totalPostsCount={posts.length}
+              totalPostsCount={feedMeta.total || posts.length}
               myThreadsCount={myThreadsCount}
               likedPostsCount={likedPostsCount}
               myRepliesCount={myRepliesCount}
@@ -676,44 +795,44 @@ export default function FeedPage({
               currentUserInitials={currentUserInitials}
             />
 
-            <div className="flex-1 min-w-0 flex flex-col gap-5">
+            <div className="flex-1 min-w-0 w-full flex flex-col gap-5">
               <div className="sticky top-20 z-20 bg-surface/90 backdrop-blur-md py-1">
                 <div className="w-full bg-surface-card rounded-2xl p-1.5 shadow-xs border border-border-hairline">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 w-full bg-surface-container-low p-1 rounded-xl">
                     <button
                       type="button"
-                      onClick={() => setSelectedFeedType('all')}
-                      className={`w-full py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                      onClick={() => handleSelectFeedTypeFilter('all')}
+                      className={`w-full min-h-[44px] py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                         selectedFeedType === 'all'
                           ? 'bg-surface-card text-on-surface shadow-xs font-extrabold'
                           : 'text-charcoal-subtle hover:text-on-surface hover:bg-surface-card/50'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[16px]">dynamic_feed</span>
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">dynamic_feed</span>
                       <span>Semua Linimasa</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedFeedType('thread')}
-                      className={`w-full py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                      onClick={() => handleSelectFeedTypeFilter('thread')}
+                      className={`w-full min-h-[44px] py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                         selectedFeedType === 'thread'
                           ? 'bg-surface-card text-on-surface shadow-xs font-extrabold'
                           : 'text-charcoal-subtle hover:text-on-surface hover:bg-surface-card/50'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[16px]">chat_bubble</span>
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chat_bubble</span>
                       <span className="truncate">Utas &amp; Review</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedFeedType('hangout')}
-                      className={`w-full py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                      onClick={() => handleSelectFeedTypeFilter('hangout')}
+                      className={`w-full min-h-[44px] py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                         selectedFeedType === 'hangout'
                           ? 'bg-surface-card text-on-surface shadow-xs font-extrabold'
                           : 'text-charcoal-subtle hover:text-on-surface hover:bg-surface-card/50'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[16px] text-primary">groups</span>
+                      <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">groups</span>
                       <span className="truncate">Ajak Nongkrong</span>
                       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-primary-container text-on-primary-fixed uppercase tracking-wider">
                         Mobile
@@ -755,7 +874,7 @@ export default function FeedPage({
                 ) : feedError ? (
                   <div className="p-12 text-center bg-surface-card rounded-3xl border border-dashed border-error/40 flex flex-col items-center gap-3 shadow-xs">
                     <div className="w-14 h-14 rounded-2xl bg-error/10 text-error flex items-center justify-center mb-1">
-                      <span className="material-symbols-outlined text-[32px]">wifi_off</span>
+                      <span className="material-symbols-outlined text-[32px]" aria-hidden="true">wifi_off</span>
                     </div>
                     <h3 className="font-bold text-base text-on-surface">Oops! Terjadi Kesalahan</h3>
                     <p className="text-xs text-charcoal-subtle max-w-sm leading-relaxed">
@@ -764,15 +883,15 @@ export default function FeedPage({
                     <button
                       type="button"
                       onClick={loadPosts}
-                      className="mt-2 px-5 py-2.5 rounded-xl bg-primary-container text-on-primary-fixed hover:bg-accent-hover font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+                      className="mt-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-primary-container text-on-primary-fixed hover:bg-accent-hover font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
                     >
-                      <span className="material-symbols-outlined text-[16px]">refresh</span>
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
                       <span>Coba Lagi</span>
                     </button>
                   </div>
                 ) : filteredPosts.length === 0 ? (
                   <div className="p-12 text-center bg-surface-card rounded-3xl border border-border-hairline flex flex-col items-center gap-3">
-                    <span className="material-symbols-outlined text-[48px] text-charcoal-subtle">
+                    <span className="material-symbols-outlined text-[48px] text-charcoal-subtle" aria-hidden="true">
                       {selectedFeedTab === 'my_threads' ? 'edit_note' : 'post_add'}
                     </span>
                     <h3 className="font-bold text-base text-on-surface">
@@ -788,24 +907,68 @@ export default function FeedPage({
                     <button
                       type="button"
                       onClick={() => setShowThreadModal(true)}
-                      className="mt-2 px-4 py-2 rounded-xl bg-primary-container hover:bg-accent-hover text-on-primary-fixed font-bold text-xs transition-colors cursor-pointer shadow-xs"
+                      className="mt-2 min-h-[44px] px-4 py-2 rounded-xl bg-primary-container hover:bg-accent-hover text-on-primary-fixed font-bold text-xs transition-colors cursor-pointer shadow-xs"
                     >
                       Tulis Utas Sekarang (+10 XP)
                     </button>
                   </div>
                 ) : (
-                  filteredPosts.map((post) => (
-                    <FeedPostCard
-                      key={post.id}
-                      post={post}
-                      onOpenPostDetail={handleOpenPostDetail}
-                      onOpenReplyModal={handleOpenReplyModal}
-                      onToggleLike={handleToggleLike}
-                      onToggleHangoutClosed={handleToggleHangoutClosed}
-                      onSelectPlace={onSelectPlace}
-                      onNavigate={onNavigate}
-                    />
-                  ))
+                  <>
+                    {filteredPosts.map((post) => (
+                      <FeedPostCard
+                        key={post.id}
+                        post={post}
+                        canDelete={canDeletePost(post)}
+                        isDeleting={deletingPostId === post.id}
+                        onDeletePost={handleDeletePost}
+                        onOpenPostDetail={handleOpenPostDetail}
+                        onOpenReplyModal={handleOpenReplyModal}
+                        onToggleLike={handleToggleLike}
+                        onToggleHangoutClosed={handleToggleHangoutClosed}
+                        onTriggerAppModal={handleTriggerAppModal}
+                        onSelectPlace={onSelectPlace}
+                        onNavigate={onNavigate}
+                      />
+                    ))}
+
+                    {feedMeta.totalPages > 1 && (
+                      <nav
+                        aria-label="Navigasi halaman Feeds"
+                        className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-surface-card border border-border-hairline shadow-xs"
+                      >
+                        <button
+                          type="button"
+                          disabled={!feedMeta.hasPrevPage || isLoading}
+                          onClick={() => {
+                            setPage((prev) => Math.max(1, prev - 1));
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="min-h-[44px] px-4 py-2 rounded-xl border border-border-hairline bg-surface-container-low hover:bg-surface-container text-xs font-bold text-on-surface disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_left</span>
+                          <span>Sebelumnya</span>
+                        </button>
+
+                        <span className="text-xs font-semibold text-charcoal-subtle">
+                          Halaman <strong className="text-on-surface">{feedMeta.page}</strong> dari{' '}
+                          <strong className="text-on-surface">{feedMeta.totalPages}</strong> ({feedMeta.total} postingan)
+                        </span>
+
+                        <button
+                          type="button"
+                          disabled={!feedMeta.hasNextPage || isLoading}
+                          onClick={() => {
+                            setPage((prev) => prev + 1);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="min-h-[44px] px-4 py-2 rounded-xl border border-border-hairline bg-surface-container-low hover:bg-surface-container text-xs font-bold text-on-surface disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Berikutnya</span>
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span>
+                        </button>
+                      </nav>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -828,37 +991,21 @@ export default function FeedPage({
         replyTargetComment={replyTargetComment}
         replyText={replyText}
         setReplyText={setReplyText}
-        replyPlaceId={replyPlaceId}
-        setReplyPlaceId={setReplyPlaceId}
-        replyPlaceSearchQuery={replyPlaceSearchQuery}
-        setReplyPlaceSearchQuery={setReplyPlaceSearchQuery}
-        isReplyPlaceSearchOpen={isReplyPlaceSearchOpen}
-        setIsReplyPlaceSearchOpen={setIsReplyPlaceSearchOpen}
-        selectedReplyPlaceObj={selectedReplyPlaceObj}
-        filteredPlacesForReply={filteredPlacesForReply}
-        replyFileInputRef={replyFileInputRef}
-        replyImagePreview={replyImagePreview}
-        setReplyImagePreview={setReplyImagePreview}
-        isReplyDragOver={isReplyDragOver}
-        setIsReplyDragOver={setIsReplyDragOver}
-        processImageFile={processImageFile}
+        isSubmittingReply={isSubmittingReply}
+        replySubmitError={replySubmitError}
         handleReplySubmit={handleReplySubmit}
         onClose={() => {
           setReplyModalPost(null);
           setReplyTargetComment(null);
-          setIsReplyPlaceSearchOpen(false);
+          setReplySubmitError('');
         }}
       />
 
       <CreateThreadModal
         isOpen={showThreadModal}
-        onClose={() => {
-          setShowThreadModal(false);
-          setIsPlaceSearchOpen(false);
-        }}
+        onClose={handleCloseThreadModal}
         newThreadContent={newThreadContent}
         setNewThreadContent={setNewThreadContent}
-        newThreadPlaceId={newThreadPlaceId}
         setNewThreadPlaceId={setNewThreadPlaceId}
         placeSearchQuery={placeSearchQuery}
         setPlaceSearchQuery={setPlaceSearchQuery}
@@ -866,14 +1013,17 @@ export default function FeedPage({
         setIsPlaceSearchOpen={setIsPlaceSearchOpen}
         selectedThreadPlaceObj={selectedThreadPlaceObj}
         filteredPlacesForThread={filteredPlacesForThread}
-        newThreadCategory={newThreadCategory}
-        setNewThreadCategory={setNewThreadCategory}
         threadFileInputRef={threadFileInputRef}
         uploadedImagePreview={uploadedImagePreview}
-        setUploadedImagePreview={setUploadedImagePreview}
+        uploadedImageUrl={uploadedImageUrl}
+        isUploadingImage={isUploadingImage}
+        imageUploadError={imageUploadError}
+        isSubmittingThread={isSubmittingThread}
+        threadSubmitError={threadSubmitError}
         isThreadDragOver={isThreadDragOver}
         setIsThreadDragOver={setIsThreadDragOver}
-        processImageFile={processImageFile}
+        onUploadFeedImage={handleUploadFeedImage}
+        onClearUploadedImage={handleClearUploadedImage}
         handleCreateThreadSubmit={handleCreateThreadSubmit}
       />
 
