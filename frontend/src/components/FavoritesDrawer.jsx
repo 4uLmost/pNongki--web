@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export default function FavoritesDrawer({
   isOpen,
@@ -9,6 +9,17 @@ export default function FavoritesDrawer({
   onClearFavorites,
   onSelectPlace,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const favPlaces = (Array.isArray(places) ? places : []).filter(
@@ -17,6 +28,9 @@ export default function FavoritesDrawer({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Favorit Tersimpan"
       className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50 transition-opacity duration-300"
       onClick={onClose}
     >
@@ -25,15 +39,15 @@ export default function FavoritesDrawer({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-5 border-b border-border-hairline bg-surface-card">
-          <div className="w-9"></div>
+          <div className="w-11"></div>
           <h2 className="text-lg font-bold text-on-surface text-center flex-1">Favorit Tersimpan</h2>
           <button
             type="button"
             aria-label="Tutup favorit"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors cursor-pointer"
+            className="min-w-11 min-h-11 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <span className="material-symbols-outlined text-[20px]">close</span>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
           </button>
         </div>
 

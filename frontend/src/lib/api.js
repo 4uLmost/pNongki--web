@@ -787,10 +787,11 @@ export const api = {
   },
 
   async createAdminUser({ email, password, name }) {
-    return await request('/users/admin', {
+    const res = await request('/users/admin', {
       method: 'POST',
       body: JSON.stringify({ email, password, name }),
     });
+    return res?.user || res;
   },
 
   async deleteAdminUser(adminId) {
@@ -808,9 +809,8 @@ export const api = {
     return [];
   },
 
-  async getMyBusinessClaims(userId) {
-    if (!userId) return [];
-    const data = await request(`/users/business-claims?userId=${userId}`);
+  async getMyBusinessClaims() {
+    const data = await request('/users/business-claims');
     return Array.isArray(data) ? data : [];
   },
 
@@ -895,87 +895,116 @@ export const api = {
     });
   },
 
-  async getRewards() {
-    const rewards = await request('/rewards');
+  async getRewards({ type } = {}) {
+    const qs = type && type !== 'all' ? `?type=${encodeURIComponent(type)}` : '';
+    const rewards = await request(`/rewards${qs}`, { skipAuth: true });
     return Array.isArray(rewards) ? rewards : [];
   },
 
-  async claimReward(rewardId, currentPoints, userId) {
+  async getBadges() {
+    const badges = await request('/rewards/badges', { skipAuth: true });
+    return Array.isArray(badges) ? badges : [];
+  },
+
+  async claimReward(rewardId) {
     return await request('/rewards/claim', {
       method: 'POST',
-      body: JSON.stringify({ rewardId, currentPoints, userId }),
+      body: JSON.stringify({ rewardId }),
     });
   },
 
-  async getMyClaims(userId) {
-    if (!userId) return [];
-    const claims = await request(`/rewards/my-claims?userId=${userId}`);
+  async getMyClaims() {
+    const claims = await request('/rewards/my-claims');
     return Array.isArray(claims) ? claims : [];
   },
 
-  async getUserProfile(userId) {
-    if (!userId) return null;
-    return await request(`/users/profile?userId=${userId}`);
+  async getUserProfile() {
+    return await request('/users/profile');
   },
 
-  async updateUserProfile(userId, profileData) {
-    if (!userId) return null;
-    return await request(`/users/profile?userId=${userId}`, {
+  async updateUserProfile(profileData = {}) {
+    const payload = {};
+    if (profileData.name !== undefined) payload.name = profileData.name;
+    if (profileData.fullName !== undefined) payload.fullName = profileData.fullName;
+    if (profileData.phone !== undefined) payload.phone = profileData.phone;
+    if (profileData.phoneNumber !== undefined) payload.phoneNumber = profileData.phoneNumber;
+    if (profileData.campus !== undefined) payload.campus = profileData.campus;
+    if (profileData.avatarUrl !== undefined) payload.avatarUrl = profileData.avatarUrl;
+    return await request('/users/profile', {
       method: 'PUT',
-      body: JSON.stringify(profileData),
+      body: JSON.stringify(payload),
     });
   },
 
-  async getUserActivity(userId) {
-    if (!userId) {
-      return { reviewsCount: 0, hangoutsCount: 0, threadsCount: 0, logs: [] };
-    }
-    return await request(`/users/activity?userId=${userId}`);
+  async getUserActivity() {
+    return await request('/users/activity');
   },
 
-  async getFavorites(userId) {
-    if (!userId) return [];
-    const data = await request(`/users/favorites?userId=${userId}`);
+  async getFavorites() {
+    const data = await request('/users/favorites');
     return Array.isArray(data) ? data : [];
   },
 
-  async toggleFavorite(placeId, userId) {
+  async toggleFavorite(placeId) {
     return await request('/users/favorites', {
       method: 'POST',
-      body: JSON.stringify({ placeId, userId }),
+      body: JSON.stringify({ placeId }),
     });
   },
 
-  async getNotifications(userId) {
-    if (!userId) return [];
-    const data = await request(`/users/notifications?userId=${userId}`);
+  async clearFavorites() {
+    return await request('/users/favorites', {
+      method: 'DELETE',
+    });
+  },
+
+  async getNotifications() {
+    const data = await request('/users/notifications');
     return Array.isArray(data) ? data : [];
   },
 
-  async markNotificationsRead({ notifId, notifIds, userId }) {
+  async markNotificationsRead({ notifId, notifIds, markAll } = {}) {
+    const payload = {};
+    if (notifId) payload.notifId = notifId;
+    if (Array.isArray(notifIds) && notifIds.length > 0) payload.notifIds = notifIds;
+    if (markAll) payload.markAll = true;
     return await request('/users/notifications/read', {
       method: 'POST',
-      body: JSON.stringify({ notifId, notifIds, userId }),
+      body: JSON.stringify(payload),
     });
   },
 
-  async deleteNotifications({ notifId, notifIds, userId }) {
+  async deleteNotifications({ notifId, notifIds, deleteAll } = {}) {
+    const payload = {};
+    if (notifId) payload.notifId = notifId;
+    if (Array.isArray(notifIds) && notifIds.length > 0) payload.notifIds = notifIds;
+    if (deleteAll) payload.deleteAll = true;
     return await request('/users/notifications/delete', {
       method: 'POST',
-      body: JSON.stringify({ notifId, notifIds, userId }),
+      body: JSON.stringify(payload),
     });
   },
 
-  async submitBusinessClaim(claimData) {
+  async submitBusinessClaim(claimData = {}) {
+    const payload = {
+      businessName: claimData.businessName,
+      contactPerson: claimData.contactPerson,
+      whatsappNumber: claimData.whatsappNumber,
+      ...(claimData.placeId ? { placeId: claimData.placeId } : {}),
+      ...(claimData.socialMediaLink ? { socialMediaLink: claimData.socialMediaLink } : {}),
+      ...(claimData.proofUrl ? { proofUrl: claimData.proofUrl } : {}),
+      ...(claimData.legalDoc ? { legalDoc: claimData.legalDoc } : {}),
+      ...(claimData.partnershipType ? { partnershipType: claimData.partnershipType } : {}),
+      ...(claimData.notes ? { notes: claimData.notes } : {}),
+    };
     return await request('/users/business-claim', {
       method: 'POST',
-      body: JSON.stringify(claimData),
+      body: JSON.stringify(payload),
     });
   },
 
-  async deleteBusinessClaim(claimId, userId) {
-    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
-    return await request(`/users/business-claim/${claimId}${qs}`, {
+  async deleteBusinessClaim(claimId) {
+    return await request(`/users/business-claim/${claimId}`, {
       method: 'DELETE',
     });
   },
@@ -1059,11 +1088,10 @@ export const api = {
     });
   },
 
-  async verifyAndSyncOwnerRole(userId) {
-    if (!userId) return { role: 'user', reverted: false };
+  async verifyAndSyncOwnerRole() {
     return await request('/users/revert-owner-if-no-partners', {
       method: 'POST',
-      body: JSON.stringify({ userId }),
+      body: JSON.stringify({}),
     });
   },
 };

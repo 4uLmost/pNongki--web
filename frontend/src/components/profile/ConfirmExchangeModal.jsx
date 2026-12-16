@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export default function ConfirmExchangeModal({
   confirmingReward,
@@ -7,10 +7,24 @@ export default function ConfirmExchangeModal({
   onConfirm,
   pointsBalance,
 }) {
+  useEffect(() => {
+    if (!confirmingReward) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !isRedeeming) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [confirmingReward, isRedeeming, onClose]);
+
   if (!confirmingReward) return null;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Konfirmasi Tukar Poin"
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
       onClick={() => !isRedeeming && onClose()}
     >

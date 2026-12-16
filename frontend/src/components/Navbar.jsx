@@ -18,9 +18,16 @@ export default function Navbar({
   const isWriteReviewPage = currentPage === 'tulis-ulasan';
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const dropdownRef = useRef(null);
   const mobileMenuRef = useRef(null);
   const mobileMenuBtnRef = useRef(null);
+
+  const userAvatarUrl = !avatarLoadError ? (currentUser?.avatarUrl || currentUser?.avatar_url || null) : null;
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [currentUser?.avatarUrl, currentUser?.avatar_url]);
 
   const userInitials = currentUser?.name
     ? currentUser.name
@@ -332,8 +339,17 @@ export default function Navbar({
               {currentUser && (
                 <>
                   <div className="px-4 py-2 flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-full bg-primary-container text-on-primary-fixed font-extrabold text-xs flex items-center justify-center shrink-0">
-                      {userInitials}
+                    <div className="w-9 h-9 rounded-full bg-primary-container text-on-primary-fixed font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-border-hairline">
+                      {userAvatarUrl ? (
+                        <img
+                          src={userAvatarUrl}
+                          alt={`Avatar ${userName}`}
+                          className="w-full h-full object-cover"
+                          onError={() => setAvatarLoadError(true)}
+                        />
+                      ) : (
+                        <span>{userInitials}</span>
+                      )}
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-extrabold text-on-surface truncate">{userName}</p>
@@ -579,8 +595,17 @@ export default function Navbar({
                     : 'border-border-hairline hover:bg-surface-container'
                 }`}
               >
-                <div className="w-7 h-7 rounded-full bg-primary-container text-on-surface font-extrabold text-xs flex items-center justify-center">
-                  {userInitials}
+                <div className="w-7 h-7 rounded-full bg-primary-container text-on-surface font-extrabold text-xs flex items-center justify-center overflow-hidden border border-border-hairline">
+                  {userAvatarUrl ? (
+                    <img
+                      src={userAvatarUrl}
+                      alt={`Avatar ${userName}`}
+                      className="w-full h-full object-cover"
+                      onError={() => setAvatarLoadError(true)}
+                    />
+                  ) : (
+                    <span>{userInitials}</span>
+                  )}
                 </div>
                 <span className="text-xs font-bold text-on-surface hidden sm:inline">{userName}</span>
                 <span

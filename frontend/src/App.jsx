@@ -63,20 +63,6 @@ function getInitialSelectedPlace(defaultPlaces) {
   return defaultPlaces[0];
 }
 
-function getStoredSet(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) return new Set(JSON.parse(raw));
-  } catch {}
-  return new Set();
-}
-
-function saveStoredSet(key, set) {
-  try {
-    localStorage.setItem(key, JSON.stringify(Array.from(set)));
-  } catch {}
-}
-
 function AppContent() {
   const { user, logout } = useAuth();
   const { location: userLocation, setLocation: setUserLocation } = useLocation();
@@ -216,7 +202,7 @@ function AppContent() {
       const hash = window.location.hash.replace('#', '').trim();
       if (hash && VALID_PAGES.includes(hash)) {
         const activeUser = getActiveAuthUser();
-        if ((hash === 'tambah-tempat' || hash === 'feeds') && !activeUser) {
+        if ((hash === 'tambah-tempat' || hash === 'feeds' || hash === 'partnership' || hash === 'ajukan-bisnis') && !activeUser) {
           setAuthAlertOpen(true);
           return;
         }
@@ -249,7 +235,7 @@ function AppContent() {
   // Auth guard jika user refresh langsung di rute terproteksi tanpa login
   useEffect(() => {
     const activeUser = getActiveAuthUser();
-    if ((currentPage === 'tambah-tempat' || currentPage === 'feeds') && !activeUser) {
+    if ((currentPage === 'tambah-tempat' || currentPage === 'feeds' || currentPage === 'partnership' || currentPage === 'ajukan-bisnis') && !activeUser) {
       setAuthAlertOpen(true);
     }
     if (currentPage === 'tulis-ulasan' && !activeUser) {
@@ -260,20 +246,8 @@ function AppContent() {
 
   const fetchUserNotifications = useCallback(() => {
     if (!user?.id) return;
-    const readKey = `pnongki_read_notifs_${user.id}`;
-    const deletedKey = `pnongki_deleted_notifs_${user.id}`;
-    const readIds = getStoredSet(readKey);
-    const deletedIds = getStoredSet(deletedKey);
-
-    api.getNotifications(user.id).then((notifs) => {
-      const raw = Array.isArray(notifs) ? notifs : [];
-      const processed = raw
-        .filter((n) => !deletedIds.has(String(n.id)))
-        .map((n) => ({
-          ...n,
-          isUnread: readIds.has(String(n.id)) ? false : Boolean(n.isUnread),
-        }));
-      setNotifications(processed);
+    api.getNotifications().then((notifs) => {
+      setNotifications(Array.isArray(notifs) ? notifs : []);
     }).catch((err) => {
       console.warn('Gagal memuat notifikasi:', err);
     });
@@ -288,11 +262,11 @@ function AppContent() {
       return;
     }
 
-    api.getFavorites(user.id).then((favs) => {
+    api.getFavorites().then((favs) => {
       if (isMounted) {
         setFavorites(Array.isArray(favs) ? favs : []);
       }
-    });
+    }).catch(() => {});
 
     fetchUserNotifications();
 
@@ -313,60 +287,37 @@ function AppContent() {
   }, [notificationDrawerOpen, fetchUserNotifications]);
 
   const handleMarkAllNotificationsRead = () => {
-    if (!user?.id) {
-      setNotifications((prev) => prev.map((n) => ({ ...n, isUnread: false })));
-      return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, isUnread: false, isRead: true })));
+    if (user?.id) {
+      api.markNotificationsRead({ markAll: true }).catch(() => {});
     }
-    const readKey = `pnongki_read_notifs_${user.id}`;
-    const readIds = getStoredSet(readKey);
-    notifications.forEach((n) => readIds.add(String(n.id)));
-    saveStoredSet(readKey, readIds);
-
-    setNotifications((prev) => prev.map((n) => ({ ...n, isUnread: false })));
-    api.markNotificationsRead({
-      userId: user.id,
-      notifIds: notifications.map((n) => String(n.id)),
-    });
   };
 
   const handleMarkNotificationAsRead = (notifId) => {
     if (!notifId) return;
-    if (user?.id) {
-      const readKey = `pnongki_read_notifs_${user.id}`;
-      const readIds = getStoredSet(readKey);
-      readIds.add(String(notifId));
-      saveStoredSet(readKey, readIds);
-      api.markNotificationsRead({ userId: user.id, notifId: String(notifId) });
-    }
     setNotifications((prev) =>
-      prev.map((n) => (String(n.id) === String(notifId) ? { ...n, isUnread: false } : n))
+      prev.map((n) =>
+        String(n.id) === String(notifId) ? { ...n, isUnread: false, isRead: true } : n
+      )
     );
+    if (user?.id) {
+      api.markNotificationsRead({ notifId: String(notifId) }).catch(() => {});
+    }
   };
 
   const handleDeleteNotification = (notifId) => {
     if (!notifId) return;
-    if (user?.id) {
-      const deletedKey = `pnongki_deleted_notifs_${user.id}`;
-      const deletedIds = getStoredSet(deletedKey);
-      deletedIds.add(String(notifId));
-      saveStoredSet(deletedKey, deletedIds);
-      api.deleteNotifications({ userId: user.id, notifId: String(notifId) });
-    }
     setNotifications((prev) => prev.filter((n) => String(n.id) !== String(notifId)));
+    if (user?.id) {
+      api.deleteNotifications({ notifId: String(notifId) }).catch(() => {});
+    }
   };
 
   const handleClearAllNotifications = () => {
-    if (user?.id) {
-      const deletedKey = `pnongki_deleted_notifs_${user.id}`;
-      const deletedIds = getStoredSet(deletedKey);
-      notifications.forEach((n) => deletedIds.add(String(n.id)));
-      saveStoredSet(deletedKey, deletedIds);
-      api.deleteNotifications({
-        userId: user.id,
-        notifIds: notifications.map((n) => String(n.id)),
-      });
-    }
     setNotifications([]);
+    if (user?.id) {
+      api.deleteNotifications({ deleteAll: true }).catch(() => {});
+    }
   };
 
   // Handle navigation with authentication guards
@@ -384,8 +335,8 @@ function AppContent() {
 
     const activeUser = getActiveAuthUser(params.user);
 
-    // PROTECTED ROUTES: Tambah Tempat dan Feeds WAJIB LOGIN
-    if ((page === 'tambah-tempat' || page === 'feeds' || page === 'feed') && !activeUser) {
+    // PROTECTED ROUTES: Tambah Tempat, Feeds, dan Partnership WAJIB LOGIN
+    if ((page === 'tambah-tempat' || page === 'feeds' || page === 'feed' || page === 'partnership' || page === 'ajukan-bisnis') && !activeUser) {
       setAuthAlertOpen(true);
       return;
     }
@@ -596,20 +547,37 @@ function AppContent() {
   // Toggle favorite connected to backend & database
   const handleToggleFavorite = (id, e) => {
     if (e) e.stopPropagation();
-    api.toggleFavorite(id, user?.id);
+    if (!user?.id) {
+      setAuthAlertOpen(true);
+      return;
+    }
     setFavorites((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+    api.toggleFavorite(id).then((res) => {
+      if (Array.isArray(res?.favorites)) {
+        setFavorites(res.favorites);
+      }
+    }).catch(() => {});
   };
 
   const handleRemoveFavorite = (id) => {
-    api.toggleFavorite(id, user?.id);
+    if (!user?.id) {
+      setAuthAlertOpen(true);
+      return;
+    }
     setFavorites((prev) => prev.filter((item) => item !== id));
+    api.toggleFavorite(id).then((res) => {
+      if (Array.isArray(res?.favorites)) {
+        setFavorites(res.favorites);
+      }
+    }).catch(() => {});
   };
 
   const handleClearFavorites = () => {
-    favorites.forEach((favId) => api.toggleFavorite(favId, user?.id));
+    if (!user?.id) return;
     setFavorites([]);
+    api.clearFavorites().catch(() => {});
   };
 
   const handleLogout = async () => {
@@ -829,6 +797,7 @@ function AppContent() {
             scrollToRewards={profileParams.scrollToRewards}
             currentUser={user}
             onOpenPartnershipModal={() => setPartnershipModalOpen(true)}
+            onRefreshNotifications={fetchUserNotifications}
             isLoadingPlaces={isPlacesLoading}
             loadPlacesError={placesError}
             onRetryPlaces={loadPlaces}
@@ -856,6 +825,7 @@ function AppContent() {
             isLoading={isPlacesLoading}
             loadError={placesError}
             onRetry={loadPlaces}
+            onRefreshNotifications={fetchUserNotifications}
           />
         ) : currentPage === 'login' || currentPage === 'register' ? (
           <AuthPage
@@ -898,6 +868,7 @@ function AppContent() {
         onDeleteNotification={handleDeleteNotification}
         onClearAllNotifications={handleClearAllNotifications}
         onClearNotifications={handleMarkAllNotificationsRead}
+        onNavigate={handleNavigate}
       />
 
       {/* 6. PLACE DETAIL MODAL */}

@@ -73,11 +73,11 @@ export default function OwnerDashboardPage({
   // Periksa apakah owner tidak memiliki tempat mitra; jika ya, kembalikan ke role user biasa
   useEffect(() => {
     if (!isLoadingUserPlaces && currentUser?.id && partnerPlaces.length === 0) {
-      api.verifyAndSyncOwnerRole(currentUser.id).then((res) => {
+      api.verifyAndSyncOwnerRole().then((res) => {
         if (res && res.reverted) {
-          updateUserData({ role: 'user' });
+          updateUserData({ role: 'MAHASISWA' });
           setRoleNotice(
-            'Role akun Anda telah disesuaikan kembali menjadi Pengguna Biasa karena tidak ada tempat mitra yang terdaftar.'
+            'Role akun Anda telah disesuaikan kembali menjadi Mahasiswa karena tidak ada tempat mitra yang terdaftar.'
           );
         }
       }).catch((err) => {

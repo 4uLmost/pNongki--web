@@ -59,18 +59,20 @@ export default function FavoritesTab({
                       favorite
                     </span>
                   </button>
-                  <span className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-black/70 text-white backdrop-blur-xs">
-                    📍 {place.category}
+                  <span className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-black/70 text-white backdrop-blur-xs inline-flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">location_on</span>
+                    <span>{place.category}</span>
                   </span>
                 </div>
 
                 <div className="p-4 flex flex-col gap-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h4 className="font-bold text-sm text-on-surface truncate group-hover:text-primary transition-colors">
                       {place.name}
                     </h4>
                     <span className="text-xs font-bold text-primary flex items-center gap-0.5 shrink-0">
-                      ⭐ {place.rating}
+                      <span className="material-symbols-outlined text-[14px] text-amber-500 fill-1" aria-hidden="true">star</span>
+                      <span>{place.rating}</span>
                     </span>
                   </div>
                   <p className="text-xs text-charcoal-subtle truncate">{place.address}</p>
@@ -79,8 +81,9 @@ export default function FavoritesTab({
 
               <div className="p-4 pt-0 flex items-center justify-between text-xs text-charcoal-subtle">
                 <span>{place.priceRange || 'Rp 20.000 - Rp 45.000'}</span>
-                <span className="font-bold text-primary group-hover:translate-x-1 transition-transform inline-flex items-center">
-                  Lihat Detail →
+                <span className="font-bold text-primary group-hover:translate-x-1 transition-transform inline-flex items-center gap-1">
+                  <span>Lihat Detail</span>
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_forward</span>
                 </span>
               </div>
             </div>

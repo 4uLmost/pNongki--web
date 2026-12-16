@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export default function SuccessRedeemModal({
   data,
@@ -6,10 +6,24 @@ export default function SuccessRedeemModal({
   onClose,
   onViewVoucher,
 }) {
+  useEffect(() => {
+    if (!data) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [data, onClose]);
+
   if (!data) return null;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Penukaran Hadiah Berhasil"
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
       onClick={onClose}
     >
@@ -31,7 +45,7 @@ export default function SuccessRedeemModal({
         </div>
 
         <h3 className="text-xl font-extrabold text-on-surface tracking-tight mb-2">
-          Penukaran Berhasil! 🎉
+          Penukaran Berhasil
         </h3>
         <p className="text-xs sm:text-sm text-charcoal-subtle leading-relaxed mb-4">
           Berhasil menukarkan poin dengan{' '}

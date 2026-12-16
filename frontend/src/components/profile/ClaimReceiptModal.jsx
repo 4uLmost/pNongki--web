@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 function StylizedQrSvg() {
   return (
@@ -63,10 +63,24 @@ export default function ClaimReceiptModal({
   onClose,
   showToast,
 }) {
+  useEffect(() => {
+    if (!ticket) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [ticket, onClose]);
+
   if (!ticket) return null;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tiket Klaim Hadiah"
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
       onClick={onClose}
     >

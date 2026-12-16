@@ -17,8 +17,8 @@ export default function RewardCatalogTab({
           <span className="text-charcoal-subtle font-semibold mr-1">Tipe:</span>
           {[
             { id: 'all', label: 'Semua Hadiah' },
-            { id: 'voucher', label: '☕ Voucer Kafe Mitra' },
-            { id: 'merchandise', label: '🎒 Merchandise Resmi' },
+            { id: 'voucher', label: 'Voucer Kafe Mitra' },
+            { id: 'merchandise', label: 'Merchandise Resmi' },
           ].map((type) => (
             <button
               key={type.id}

@@ -5,6 +5,7 @@ import {
   MEMBERSHIP_LEVELS,
   getLevelByXp,
   getNextLevel,
+  mapBadgesToLevels,
 } from '../components/profile/membershipData';
 import ProfileHeader from '../components/profile/ProfileHeader';
 import GamificationCards from '../components/profile/GamificationCards';
@@ -33,17 +34,23 @@ export default function ProfilePage({
   scrollToRewards = false,
   currentUser = null,
   onOpenPartnershipModal,
+  onRefreshNotifications,
 }) {
   const auth = useAuth() || {};
   const updateUserData = auth.updateUserData;
 
   const [userProfile, setUserProfile] = useState(() => ({
     name: currentUser?.name || currentUser?.full_name || 'User pNongki!',
-    role: currentUser?.role || 'user',
+    campus: currentUser?.campus || '',
+    phone: currentUser?.phone || currentUser?.phoneNumber || '',
+    avatarUrl: currentUser?.avatarUrl || currentUser?.avatar_url || null,
+    role: currentUser?.role || 'mahasiswa',
     xpPoints: currentUser?.xpPoints ?? 0,
     pointsBalance: currentUser?.pointsBalance ?? 0,
     pointsExpiry: '31 Desember 2026',
   }));
+  const [badgeLevels, setBadgeLevels] = useState(MEMBERSHIP_LEVELS);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState(null);
 
   const userInitials = (userProfile.name || 'Pengguna')
     .split(' ')
@@ -53,14 +60,14 @@ export default function ProfilePage({
     .join('')
     .toUpperCase() || 'P';
 
-  const userLevel = getLevelByXp(userProfile.xpPoints);
-  const nextLevel = getNextLevel(userProfile.xpPoints);
+  const userLevel = getLevelByXp(userProfile.xpPoints, badgeLevels);
+  const nextLevel = getNextLevel(userProfile.xpPoints, badgeLevels);
 
   const [showLevelModal, setShowLevelModal] = useState(false);
   const activeCardLevel = userLevel;
   const userLevelIndex = Math.max(
     0,
-    MEMBERSHIP_LEVELS.findIndex((l) => l.id === userLevel.id)
+    badgeLevels.findIndex((l) => l.id === userLevel.id)
   );
 
   const [activeTab, setActiveTab] = useState(initialTab || 'tempat-saya');
@@ -176,6 +183,11 @@ export default function ProfilePage({
   };
 
   const [editName, setEditName] = useState(userProfile.name);
+  const [editCampus, setEditCampus] = useState(userProfile.campus || '');
+  const [editPhone, setEditPhone] = useState(userProfile.phone || '');
+  const [editAvatarUrl, setEditAvatarUrl] = useState(userProfile.avatarUrl || null);
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const loadProfileData = async () => {
     setIsLoadingProfileData(true);
@@ -188,15 +200,19 @@ export default function ProfilePage({
           console.warn('Gagal memuat rewards:', err);
           return [];
         }),
+        api.getBadges().catch((err) => {
+          console.warn('Gagal memuat tingkatan badge:', err);
+          return [];
+        }),
       ];
 
       if (currentUser?.id) {
         fetchTasks.push(
-          api.getUserProfile(currentUser.id).catch((err) => {
+          api.getUserProfile().catch((err) => {
             console.warn('Gagal memuat profil pengguna:', err);
             return null;
           }),
-          api.getMyClaims(currentUser.id).catch((err) => {
+          api.getMyClaims().catch((err) => {
             console.warn('Gagal memuat riwayat klaim:', err);
             return [];
           }),
@@ -204,11 +220,11 @@ export default function ProfilePage({
             console.warn('Gagal memuat tempat kontribusi:', err);
             return [];
           }),
-          api.getMyBusinessClaims(currentUser.id).catch((err) => {
+          api.getMyBusinessClaims().catch((err) => {
             console.warn('Gagal memuat pengajuan kemitraan:', err);
             return [];
           }),
-          api.getUserActivity(currentUser.id).catch((err) => {
+          api.getUserActivity().catch((err) => {
             console.warn('Gagal memuat data aktivitas:', err);
             return null;
           }),
@@ -217,14 +233,19 @@ export default function ProfilePage({
 
       const results = await Promise.all(fetchTasks);
       const backendRewards = results[0];
-      const profile = results[1] || null;
-      const backendClaims = results[2] || [];
-      const placesData = results[3] || [];
-      const claimsData = results[4] || [];
-      const statsData = results[5] || null;
+      const backendBadges = results[1];
+      const profile = results[2] || null;
+      const backendClaims = results[3] || [];
+      const placesData = results[4] || [];
+      const claimsData = results[5] || [];
+      const statsData = results[6] || null;
 
       if (Array.isArray(backendRewards)) {
         setRewards(backendRewards);
+      }
+
+      if (Array.isArray(backendBadges) && backendBadges.length > 0) {
+        setBadgeLevels(mapBadgesToLevels(backendBadges));
       }
 
       if (currentUser?.id) {
@@ -232,11 +253,18 @@ export default function ProfilePage({
           setUserProfile((prev) => ({
             ...prev,
             name: profile.name || prev.name,
+            campus: profile.campus ?? prev.campus,
+            phone: profile.phone ?? prev.phone,
+            avatarUrl: profile.avatarUrl ?? null,
             role: profile.role || prev.role,
             xpPoints: profile.xpPoints ?? prev.xpPoints,
             pointsBalance: profile.pointsBalance ?? prev.pointsBalance,
+            pointsExpiry: profile.pointsExpiry || prev.pointsExpiry,
           }));
-          setEditName(profile.name || userProfile.name);
+          setEditName(profile.name || '');
+          setEditCampus(profile.campus || '');
+          setEditPhone(profile.phone || '');
+          setEditAvatarUrl(profile.avatarUrl || null);
         }
         if (Array.isArray(backendClaims)) {
           setClaimsHistory(backendClaims);
@@ -296,13 +324,20 @@ export default function ProfilePage({
   );
 
   const handleInitiateRedeem = (reward) => {
+    if (!currentUser?.id) {
+      showToast('Silakan masuk terlebih dahulu untuk menukarkan hadiah.');
+      return;
+    }
+
     if (userProfile.pointsBalance < reward.pointCost) {
-      alert(`Saldo poin kamu tidak mencukupi! Butuh ${reward.pointCost} Poin, saldo kamu: ${userProfile.pointsBalance} Poin.`);
+      showToast(
+        `Saldo poin tidak mencukupi. Butuh ${reward.pointCost} Poin, saldo kamu ${userProfile.pointsBalance} Poin.`,
+      );
       return;
     }
 
     if (reward.stock <= 0) {
-      alert('Maaf, stok hadiah ini sedang habis!');
+      showToast('Maaf, stok hadiah ini sedang habis.');
       return;
     }
 
@@ -315,16 +350,16 @@ export default function ProfilePage({
     setIsRedeeming(true);
 
     try {
-      const claimResult = await api.claimReward(
-        reward.id,
-        userProfile.pointsBalance,
-        currentUser?.id,
-      );
+      const claimResult = await api.claimReward(reward.id);
 
       const newPoints =
         claimResult?.remainingPoints !== undefined
           ? claimResult.remainingPoints
           : Math.max(0, userProfile.pointsBalance - reward.pointCost);
+      const nextStock =
+        claimResult?.remainingStock !== undefined
+          ? claimResult.remainingStock
+          : Math.max(0, reward.stock - 1);
 
       setUserProfile((prev) => ({
         ...prev,
@@ -336,30 +371,22 @@ export default function ProfilePage({
 
       setRewards((prev) =>
         prev.map((item) =>
-          item.id === reward.id ? { ...item, stock: Math.max(0, item.stock - 1) } : item
+          item.id === reward.id ? { ...item, stock: nextStock } : item
         )
       );
 
-      const prefix = reward.type === 'merchandise' ? '#MCH' : '#VCR';
-      const fallbackTicket = {
-        id: `clm-${Date.now()}`,
-        claimCode: `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`,
-        title: reward.title,
-        type: reward.type,
-        pointCost: reward.pointCost,
-        claimedAt: 'Hari ini',
-        status: reward.type === 'merchandise' ? 'menunggu_pengambilan' : 'completed',
-        voucherCode: reward.voucherCode || null,
-      };
-
-      const finalTicket = claimResult?.ticket || fallbackTicket;
-      setClaimsHistory((prev) => [finalTicket, ...prev]);
+      if (claimResult?.ticket) {
+        setClaimsHistory((prev) => [claimResult.ticket, ...prev]);
+      }
 
       setConfirmingReward(null);
       setSuccessRedeemData({
         reward,
-        ticket: finalTicket,
+        ticket: claimResult?.ticket,
       });
+
+      onRefreshNotifications?.();
+      loadProfileData();
     } catch (err) {
       console.error('Gagal menukarkan reward:', err);
       showToast(err.message || 'Gagal memproses penukaran poin. Silakan coba lagi.');
@@ -373,26 +400,52 @@ export default function ProfilePage({
     const updatedName = editName.trim();
     if (!updatedName) return;
 
-    setUserProfile((prev) => ({
-      ...prev,
-      name: updatedName,
-    }));
-
-    if (updateUserData) {
-      updateUserData({
+    setIsSavingProfile(true);
+    try {
+      const saved = await api.updateUserProfile({
         name: updatedName,
-        full_name: updatedName,
+        campus: editCampus.trim() || undefined,
+        phone: editPhone.trim() || null,
+        avatarUrl: editAvatarUrl || null,
       });
-    }
 
-    if (currentUser?.id && !isDemoUser) {
-      await api.updateUserProfile(currentUser.id, {
-        name: updatedName,
-      });
-    }
+      const resolvedProfile = {
+        name: saved?.name || updatedName,
+        campus: saved?.campus ?? editCampus.trim(),
+        phone: saved?.phone ?? editPhone.trim(),
+        avatarUrl: saved?.avatarUrl ?? (editAvatarUrl || null),
+      };
 
-    setShowEditProfileModal(false);
-    showToast('Profil berhasil diperbarui!');
+      setUserProfile((prev) => ({
+        ...prev,
+        ...resolvedProfile,
+        xpPoints: saved?.xpPoints ?? prev.xpPoints,
+        pointsBalance: saved?.pointsBalance ?? prev.pointsBalance,
+        pointsExpiry: saved?.pointsExpiry ?? prev.pointsExpiry,
+      }));
+      setAvatarPreviewUrl(pendingAvatarPreview || null);
+
+      if (updateUserData) {
+        updateUserData({
+          name: resolvedProfile.name,
+          fullName: resolvedProfile.name,
+          full_name: resolvedProfile.name,
+          campus: resolvedProfile.campus,
+          phone: resolvedProfile.phone,
+          phoneNumber: resolvedProfile.phone,
+          avatarUrl: resolvedProfile.avatarUrl,
+          avatar_url: resolvedProfile.avatarUrl,
+        });
+      }
+
+      setShowEditProfileModal(false);
+      showToast('Profil berhasil diperbarui!');
+    } catch (err) {
+      console.error('Gagal memperbarui profil:', err);
+      showToast(err?.message || 'Gagal menyimpan perubahan profil.');
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleSavePlaceEdit = (e) => {
@@ -419,16 +472,11 @@ export default function ProfilePage({
 
   const handleDeleteClaim = async (claim) => {
     const placeName = claim.placeName || claim.businessName || 'tempat ini';
-    const confirmed = window.confirm(
-      `Apakah Anda yakin ingin membatalkan dan menghapus kemitraan untuk "${placeName}"?`
-    );
-    if (!confirmed) return;
-
     setIsDeletingClaimId(claim.id);
     try {
       let roleReverted = false;
       if (claim.id && !String(claim.id).startsWith('place-claim-')) {
-        const res = await api.deleteBusinessClaim(claim.id, currentUser?.id);
+        const res = await api.deleteBusinessClaim(claim.id);
         if (res?.roleReverted) roleReverted = true;
       }
 
@@ -439,18 +487,18 @@ export default function ProfilePage({
       }
 
       if (currentUser?.id) {
-        const syncRes = await api.verifyAndSyncOwnerRole(currentUser.id);
-        if (syncRes?.role === 'user' || syncRes?.reverted) {
+        const syncRes = await api.verifyAndSyncOwnerRole();
+        if (syncRes?.role === 'mahasiswa' || syncRes?.role === 'user' || syncRes?.reverted) {
           roleReverted = true;
         }
       }
 
       if (roleReverted) {
-        setUserProfile((prev) => ({ ...prev, role: 'user' }));
+        setUserProfile((prev) => ({ ...prev, role: 'mahasiswa' }));
         if (typeof updateUserData === 'function') {
-          updateUserData({ role: 'user' });
+          updateUserData({ role: 'MAHASISWA' });
         }
-        showToast(`Kemitraan "${placeName}" dihapus. Status Anda telah kembali menjadi pengguna biasa.`);
+        showToast(`Kemitraan "${placeName}" dihapus. Status Anda kembali menjadi Mahasiswa.`);
       } else {
         showToast(`Kemitraan "${placeName}" berhasil dihapus.`);
       }
@@ -467,23 +515,23 @@ export default function ProfilePage({
   const handleConfirmDeletePlace = async () => {
     if (!deletingPlace) return;
     try {
-      const res = await api.deletePlace(deletingPlace.id, currentUser?.id);
+      const res = await api.deletePlace(deletingPlace.id);
       setMyPlaces((prev) => prev.filter((item) => item.id !== deletingPlace.id));
 
       let roleReverted = res?.roleReverted;
       if (currentUser?.id) {
-        const syncRes = await api.verifyAndSyncOwnerRole(currentUser.id);
-        if (syncRes?.role === 'user' || syncRes?.reverted) {
+        const syncRes = await api.verifyAndSyncOwnerRole();
+        if (syncRes?.role === 'mahasiswa' || syncRes?.role === 'user' || syncRes?.reverted) {
           roleReverted = true;
         }
       }
 
       if (roleReverted) {
-        setUserProfile((prev) => ({ ...prev, role: 'user' }));
+        setUserProfile((prev) => ({ ...prev, role: 'mahasiswa' }));
         if (typeof updateUserData === 'function') {
-          updateUserData({ role: 'user' });
+          updateUserData({ role: 'MAHASISWA' });
         }
-        showToast(`Tempat "${deletingPlace.name}" berhasil dihapus. Status Anda kembali menjadi pengguna biasa.`);
+        showToast(`Tempat "${deletingPlace.name}" berhasil dihapus. Status Anda kembali menjadi Mahasiswa.`);
       } else {
         showToast(`Tempat "${deletingPlace.name}" berhasil dihapus.`);
       }
@@ -530,7 +578,15 @@ export default function ProfilePage({
           userProfile={userProfile}
           userLevel={userLevel}
           userInitials={userInitials}
-          onOpenEditProfile={() => setShowEditProfileModal(true)}
+          avatarPreviewUrl={avatarPreviewUrl}
+          onOpenEditProfile={() => {
+            setEditName(userProfile.name);
+            setEditCampus(userProfile.campus || '');
+            setEditPhone(userProfile.phone || '');
+            setEditAvatarUrl(userProfile.avatarUrl || null);
+            setPendingAvatarPreview(null);
+            setShowEditProfileModal(true);
+          }}
           businessClaims={businessClaims}
           places={places}
           onOpenPartnershipModal={onOpenPartnershipModal}
@@ -645,8 +701,8 @@ export default function ProfilePage({
       </div>
 
       <ConfirmExchangeModal
-        reward={confirmingReward}
-        userPoints={userProfile.pointsBalance}
+        confirmingReward={confirmingReward}
+        pointsBalance={userProfile.pointsBalance}
         isRedeeming={isRedeeming}
         onConfirm={handleExecuteRedeem}
         onClose={() => setConfirmingReward(null)}
@@ -676,6 +732,17 @@ export default function ProfilePage({
         isOpen={showEditProfileModal}
         name={editName}
         setName={setEditName}
+        campus={editCampus}
+        setCampus={setEditCampus}
+        phone={editPhone}
+        setPhone={setEditPhone}
+        avatarUrl={editAvatarUrl}
+        onAvatarChange={(nextUrl, localPreview) => {
+          setEditAvatarUrl(nextUrl);
+          setPendingAvatarPreview(localPreview || null);
+        }}
+        userInitials={userInitials}
+        isSaving={isSavingProfile}
         onSubmit={handleSaveProfile}
         onClose={() => setShowEditProfileModal(false)}
       />
@@ -699,6 +766,7 @@ export default function ProfilePage({
         initialIndex={userLevelIndex}
         userProfile={userProfile}
         userLevel={userLevel}
+        levels={badgeLevels}
       />
     </div>
   );

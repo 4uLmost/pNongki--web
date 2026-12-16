@@ -104,17 +104,58 @@ export const MEMBERSHIP_LEVELS = [
   },
 ];
 
-export function getLevelByXp(xp) {
-  if (xp >= 1000) return MEMBERSHIP_LEVELS[3];
-  if (xp >= 500) return MEMBERSHIP_LEVELS[2];
-  if (xp >= 150) return MEMBERSHIP_LEVELS[1];
-  return MEMBERSHIP_LEVELS[0];
+export function mapBadgesToLevels(dbBadges) {
+  if (!Array.isArray(dbBadges) || dbBadges.length === 0) {
+    return MEMBERSHIP_LEVELS;
+  }
+
+  const sorted = [...dbBadges].sort(
+    (a, b) => Number(a.minXp ?? 0) - Number(b.minXp ?? 0),
+  );
+
+  return sorted.map((badge, idx) => {
+    const theme =
+      MEMBERSHIP_LEVELS[Math.min(idx, MEMBERSHIP_LEVELS.length - 1)] ||
+      MEMBERSHIP_LEVELS[0];
+    const rawMax = Number(badge.maxXp ?? Infinity);
+    const perksList = Array.isArray(badge.perks) && badge.perks.length > 0
+      ? badge.perks.map((p) => String(p))
+      : theme.perks;
+
+    return {
+      ...theme,
+      id: badge.id || theme.id,
+      name: badge.name || theme.name,
+      tierName: badge.tierName || theme.tierName,
+      minXp: Number(badge.minXp ?? theme.minXp),
+      maxXp: rawMax >= 999999 ? Infinity : rawMax,
+      icon: badge.icon || theme.icon,
+      badgeColor: badge.badgeColor || '#94A3B8',
+      description: badge.description || theme.description,
+      perks: perksList,
+    };
+  });
 }
 
-export function getNextLevel(xp) {
-  if (xp >= 1000) return null;
-  if (xp >= 500) return MEMBERSHIP_LEVELS[3];
-  if (xp >= 150) return MEMBERSHIP_LEVELS[2];
-  return MEMBERSHIP_LEVELS[1];
+export function getLevelByXp(xp, levels = MEMBERSHIP_LEVELS) {
+  const numericXp = Number(xp ?? 0);
+  const sorted = [...(levels && levels.length > 0 ? levels : MEMBERSHIP_LEVELS)].sort(
+    (a, b) => Number(a.minXp ?? 0) - Number(b.minXp ?? 0),
+  );
+  let matched = sorted[0];
+  for (const lvl of sorted) {
+    if (numericXp >= Number(lvl.minXp ?? 0)) {
+      matched = lvl;
+    }
+  }
+  return matched;
+}
+
+export function getNextLevel(xp, levels = MEMBERSHIP_LEVELS) {
+  const numericXp = Number(xp ?? 0);
+  const sorted = [...(levels && levels.length > 0 ? levels : MEMBERSHIP_LEVELS)].sort(
+    (a, b) => Number(a.minXp ?? 0) - Number(b.minXp ?? 0),
+  );
+  return sorted.find((lvl) => Number(lvl.minXp ?? 0) > numericXp) || null;
 }
 

@@ -7,6 +7,20 @@ export default function GamificationCards({
   onOpenLevelModal,
   onGoToRewardCatalog,
 }) {
+  const progressPercent = !nextLevel
+    ? 100
+    : Math.min(
+        100,
+        Math.max(
+          5,
+          Math.round(
+            ((userProfile.xpPoints - (activeCardLevel?.minXp ?? 0)) /
+              Math.max(1, nextLevel.minXp - (activeCardLevel?.minXp ?? 0))) *
+              100,
+          ),
+        ),
+      );
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
       <div
@@ -70,7 +84,7 @@ export default function GamificationCards({
               <span className="font-bold">
                 {nextLevel
                   ? `${userProfile.xpPoints} / ${nextLevel.minXp} XP (${nextLevel.minXp - userProfile.xpPoints} XP lagi)`
-                  : '1.000+ XP'}
+                  : `${(activeCardLevel?.minXp ?? 1000).toLocaleString('id-ID')}+ XP`}
               </span>
             </div>
             <div
@@ -78,19 +92,7 @@ export default function GamificationCards({
             >
               <div
                 className={`h-full rounded-full transition-all duration-500 ${activeCardLevel.progressFill}`}
-                style={{
-                  width: `${
-                    !nextLevel
-                      ? 100
-                      : Math.min(
-                          100,
-                          Math.max(
-                            5,
-                            Math.round((userProfile.xpPoints / nextLevel.minXp) * 100)
-                          )
-                        )
-                  }%`,
-                }}
+                style={{ width: `${progressPercent}%` }}
               />
             </div>
           </div>

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 export default function ProfileHeader({
   userProfile,
   userLevel,
   userInitials,
+  avatarPreviewUrl = null,
   onOpenEditProfile,
   businessClaims = [],
   places = [],
@@ -11,6 +12,14 @@ export default function ProfileHeader({
   onNavigate,
   setActiveTab,
 }) {
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
+  const resolvedAvatar = !avatarLoadError
+    ? (avatarPreviewUrl || userProfile.avatarUrl || null)
+    : null;
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [avatarPreviewUrl, userProfile.avatarUrl]);
   const hasApprovedClaim = businessClaims.some((c) => {
     const p = places.find(
       (pl) => String(pl.id) === String(c.placeId || c.place_id)
@@ -43,14 +52,23 @@ export default function ProfileHeader({
       <div className="bg-surface-card rounded-3xl p-6 md:p-8 shadow-xs border border-border-hairline flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 z-10">
           <div className="relative">
-            <div className="w-20 h-20 rounded-3xl bg-primary-container text-on-surface font-extrabold text-2xl flex items-center justify-center shadow-md">
-              {userInitials}
+            <div className="w-20 h-20 rounded-3xl bg-primary-container text-on-surface font-extrabold text-2xl flex items-center justify-center shadow-md overflow-hidden border border-border-hairline">
+              {resolvedAvatar ? (
+                <img
+                  src={resolvedAvatar}
+                  alt={`Foto profil ${userProfile.name}`}
+                  className="w-full h-full object-cover"
+                  onError={() => setAvatarLoadError(true)}
+                />
+              ) : (
+                <span>{userInitials}</span>
+              )}
             </div>
             <span
               className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-status-open text-white flex items-center justify-center text-[14px] ring-2 ring-surface-card shadow-xs"
               title="Akun Aktif"
             >
-              <span className="material-symbols-outlined text-[14px]">check</span>
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
             </span>
           </div>
 
@@ -63,16 +81,21 @@ export default function ProfileHeader({
                 <span
                   className={`text-xs px-2.5 py-0.5 rounded-lg border flex items-center gap-1 shadow-2xs ${userLevel.profileBadgeStyle}`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                     {userLevel.icon}
                   </span>
                   <span>{userLevel.name}</span>
                 </span>
               )}
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-surface-container text-on-surface uppercase tracking-wider border border-border-hairline">
-                {userProfile.role === 'user' || userProfile.role === 'mahasiswa' ? 'User' : userProfile.role?.toUpperCase()}
+                {userProfile.role === 'user' || userProfile.role === 'mahasiswa' ? 'Mahasiswa' : userProfile.role?.toUpperCase()}
               </span>
             </div>
+            {userProfile.campus && (
+              <p className="text-xs text-charcoal-subtle font-medium">
+                {userProfile.campus}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-3 text-xs text-charcoal-subtle mt-0.5">
               <span className="inline-flex items-center gap-1 font-semibold text-on-surface">
                 <span className="material-symbols-outlined text-[15px] text-primary">military_tech</span>

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
+import { api } from '../../lib/api';
 import { PERKS_OPTIONS } from './partnershipData';
 
 export default function PartnershipStep3({
@@ -17,6 +18,25 @@ export default function PartnershipStep3({
   isSubmitting,
   handlePrevStep,
 }) {
+  const proofInputRef = useRef(null);
+  const [isUploadingProof, setIsUploadingProof] = useState(false);
+  const [proofUploadError, setProofUploadError] = useState('');
+
+  const handleProofUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProofUploadError('');
+    setIsUploadingProof(true);
+    try {
+      const uploaded = await api.uploadImage(file, { folder: 'general' });
+      setProofFileUrl(uploaded.url);
+    } catch (err) {
+      setProofUploadError(err?.message || 'Gagal mengunggah bukti kepemilikan.');
+    } finally {
+      setIsUploadingProof(false);
+    }
+  };
   return (
     <div className="bg-white rounded-3xl p-6 md:p-8 border border-[#E8E8E4] shadow-[0_4px_24px_rgba(0,0,0,0.03)] flex flex-col gap-6">
       <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E4]">
@@ -91,19 +111,46 @@ export default function PartnershipStep3({
 
         <div className="flex flex-col gap-1.5">
           <label className="text-xs font-bold text-[#242424]" htmlFor="proof-url">
-            Tautan Bukti Kepemilikan / Foto Outlet bersama PIC (Opsional)
+            Bukti Kepemilikan / Foto Outlet bersama PIC (Opsional)
           </label>
-          <input
-            id="proof-url"
-            type="url"
-            placeholder="https://drive.google.com/... atau tautan foto publik"
-            value={proofFileUrl}
-            onChange={(e) => setProofFileUrl(e.target.value)}
-            className="w-full rounded-xl px-4 py-3 text-sm border border-[#E8E8E4] bg-white text-[#242424] focus:outline-none focus:border-[#242424]"
-          />
-          <span className="text-[11px] text-[#6E6E6B]">
-            Dapat berupa tautan Google Drive publik atau kartu nama resmi pengelola.
-          </span>
+          <div className="flex items-center gap-2">
+            <input
+              id="proof-url"
+              type="url"
+              placeholder="https://... atau unggah foto langsung"
+              value={proofFileUrl}
+              onChange={(e) => setProofFileUrl(e.target.value)}
+              className="flex-1 min-w-0 rounded-xl px-4 py-3 text-sm border border-[#E8E8E4] bg-white text-[#242424] focus:outline-none focus:border-[#242424]"
+            />
+            <input
+              ref={proofInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleProofUpload}
+              className="sr-only"
+              aria-label="Unggah foto bukti kepemilikan usaha"
+            />
+            <button
+              type="button"
+              disabled={isUploadingProof}
+              onClick={() => proofInputRef.current?.click()}
+              className="min-h-11 px-3.5 rounded-xl border border-[#E8E8E4] hover:border-[#242424] bg-[#F8F8F6] text-xs font-bold text-[#242424] inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                upload_file
+              </span>
+              <span>{isUploadingProof ? 'Mengunggah...' : 'Unggah Foto'}</span>
+            </button>
+          </div>
+          {proofUploadError ? (
+            <span role="alert" className="text-[11px] font-semibold text-red-600">
+              {proofUploadError}
+            </span>
+          ) : (
+            <span className="text-[11px] text-[#6E6E6B]">
+              Unggah foto outlet/surat usaha (JPG/PNG/WEBP maks 2 MB) atau masukkan tautan bukti publik.
+            </span>
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5 md:col-span-2">

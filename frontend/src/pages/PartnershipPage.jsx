@@ -14,6 +14,7 @@ export default function PartnershipPage({
   isLoading = false,
   loadError = null,
   onRetry,
+  onRefreshNotifications,
 }) {
   const { user } = useAuth();
 
@@ -24,9 +25,9 @@ export default function PartnershipPage({
   const [placeSearchQuery, setPlaceSearchQuery] = useState('');
   const searchInputRef = useRef(null);
 
-  const [picName, setPicName] = useState(user?.user_metadata?.full_name || '');
+  const [picName, setPicName] = useState(user?.fullName || user?.name || '');
   const [picRole, setPicRole] = useState('Owner / Pemilik');
-  const [contactPhone, setContactPhone] = useState(user?.phone || '');
+  const [contactPhone, setContactPhone] = useState(user?.phone || user?.phoneNumber || '');
   const [email, setEmail] = useState(user?.email || '');
   const [instagram, setInstagram] = useState('');
 
@@ -125,26 +126,22 @@ export default function PartnershipPage({
     setSubmitError(null);
 
     try {
-      const generatedTicket = `PTR-${Math.floor(100000 + Math.random() * 900000)}`;
-
-      await api.applyPartnershipForExistingPlace(selectedPlaceId, {
-        ticketCode: generatedTicket,
-        placeName: selectedPlace?.name || 'Bisnis Anda',
-        placeCover: selectedPlace?.imageUrl || selectedPlace?.image_url,
-        placeAddress: selectedPlace?.address || selectedPlace?.city,
-        picName: picName.trim(),
-        picRole,
-        contactPhone: contactPhone.trim(),
-        email: email.trim(),
-        instagram: instagram.trim(),
+      const claimResult = await api.submitBusinessClaim({
+        placeId: selectedPlaceId,
+        businessName: selectedPlace?.name || 'Bisnis Anda',
+        contactPerson: `${picName.trim()} (${picRole})`,
+        whatsappNumber: contactPhone.trim(),
+        socialMediaLink: instagram.trim() || email.trim() || undefined,
+        proofUrl: proofFileUrl.trim() || undefined,
+        legalDoc: legalDocNumber.trim() || undefined,
         partnershipType: selectedPerks.join(', '),
-        legalDoc: legalDocNumber.trim(),
-        notes: partnershipNotes.trim(),
-        userId: user?.id,
+        notes: partnershipNotes.trim() || undefined,
       });
 
+      onRefreshNotifications?.();
+
       setSubmissionResult({
-        ticketCode: generatedTicket,
+        ticketCode: claimResult?.ticketCode || `PTR-${Date.now().toString().slice(-6)}`,
         placeName: selectedPlace?.name || 'Bisnis Anda',
         submittedAt: new Date().toLocaleDateString('id-ID', {
           day: 'numeric',

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export default function NotificationDrawer({
   isOpen,
@@ -9,7 +9,19 @@ export default function NotificationDrawer({
   onMarkAsRead,
   onDeleteNotification,
   onClearAllNotifications,
+  onNavigate,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const unreadCount = notifications.filter((n) => n.isUnread).length;
@@ -17,6 +29,9 @@ export default function NotificationDrawer({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Panel Notifikasi"
       className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50 transition-opacity duration-300"
       onClick={onClose}
     >
@@ -38,7 +53,7 @@ export default function NotificationDrawer({
               <button
                 type="button"
                 onClick={handleMarkAll}
-                className="text-xs text-charcoal-subtle hover:text-primary transition-colors font-medium cursor-pointer"
+                className="min-h-11 px-2 text-xs text-charcoal-subtle hover:text-primary transition-colors font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Tandai dibaca
               </button>
@@ -47,7 +62,7 @@ export default function NotificationDrawer({
               <button
                 type="button"
                 onClick={onClearAllNotifications}
-                className="text-xs text-charcoal-subtle hover:text-error transition-colors font-medium cursor-pointer"
+                className="min-h-11 px-2 text-xs text-charcoal-subtle hover:text-error transition-colors font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error"
                 title="Hapus semua notifikasi"
               >
                 Hapus semua
@@ -57,9 +72,9 @@ export default function NotificationDrawer({
               type="button"
               aria-label="Tutup notifikasi"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors cursor-pointer"
+              className="min-w-11 min-h-11 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span className="material-symbols-outlined text-[18px]">close</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
             </button>
           </div>
         </div>
@@ -79,8 +94,26 @@ export default function NotificationDrawer({
             notifications.map((item, idx) => (
               <div
                 key={item.id || idx}
-                onClick={() => onMarkAsRead && onMarkAsRead(item.id)}
-                className={`p-3.5 rounded-xl border transition-colors cursor-pointer flex gap-3 relative group ${
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onMarkAsRead && onMarkAsRead(item.id);
+                    if (item.targetUrl?.startsWith('#') && onNavigate) {
+                      onNavigate(item.targetUrl.slice(1));
+                      onClose();
+                    }
+                  }
+                }}
+                onClick={() => {
+                  onMarkAsRead && onMarkAsRead(item.id);
+                  if (item.targetUrl?.startsWith('#') && onNavigate) {
+                    onNavigate(item.targetUrl.slice(1));
+                    onClose();
+                  }
+                }}
+                className={`p-3.5 rounded-xl border transition-colors cursor-pointer flex gap-3 relative group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   item.isUnread
                     ? item.icon === 'cancel' || (item.title || '').includes('Ditolak')
                       ? 'bg-rose-50/50 border-rose-200 hover:bg-rose-50/80'

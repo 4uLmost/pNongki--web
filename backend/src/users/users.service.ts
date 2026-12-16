@@ -1,848 +1,995 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
-import { SupabaseService } from '../supabase/supabase.service.js';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  BusinessClaimStatus,
+  PartnershipStatus,
+  PostType,
+  Prisma,
+  UserRole,
+} from '@prisma/client';
+import { hash } from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
+import type { AuthBadgeResponse, AuthenticatedUser } from '../auth/auth.types.js';
+import { XP_REWARDS } from '../gamification/gamification.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateAdminUserDto } from './dto/create-admin-user.dto.js';
+import type { CreateBusinessClaimDto } from './dto/create-business-claim.dto.js';
+import type { NotificationActionDto } from './dto/notification-action.dto.js';
+import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 
-export interface UserProfile {
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const USER_PROFILE_INCLUDE = {
+  badge: {
+    select: {
+      id: true,
+      name: true,
+      tierName: true,
+      minXp: true,
+      maxXp: true,
+      icon: true,
+      badgeColor: true,
+    },
+  },
+} satisfies Prisma.UserInclude;
+
+export interface UserProfileResponse {
   id: string;
   name: string;
+  fullName: string;
   email: string;
   phone: string;
+  phoneNumber: string | null;
   campus: string;
-  role: 'mahasiswa' | 'owner' | 'admin' | 'super_admin' | string;
+  role: string;
+  roleCode: UserRole;
+  isActive: boolean;
   xpPoints: number;
   pointsBalance: number;
   pointsExpiry: string;
-  avatarUrl?: string | null;
+  avatarUrl: string | null;
+  badgeId: string | null;
+  badge: AuthBadgeResponse | null;
+  createdAt: string;
 }
 
-export class BusinessClaimDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  userId?: string;
+export interface ActivityLogItem {
+  id: string;
+  activity: string;
+  xp: string;
+  point: string;
+  time: string;
+  timestamp: number;
+}
 
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
+export interface UserActivityResponse {
+  placesCount: number;
+  reviewsCount: number;
+  hangoutsCount: number;
+  threadsCount: number;
+  logs: ActivityLogItem[];
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  description: string;
+  type: string;
+  icon: string;
+  isRead: boolean;
+  isUnread: boolean;
+  targetUrl: string | null;
+  timeAgo: string;
+  createdAt: string;
+}
+
+export interface BusinessClaimItem {
+  id: string;
+  ticketCode: string;
+  placeId: string | null;
   businessName: string;
-
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
+  placeCover: string | null;
+  placeAddress: string | null;
+  category: string;
   contactPerson: string;
-
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
   whatsappNumber: string;
+  socialMediaLink: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  partnership_status: 'pending' | 'approved' | 'rejected';
+  partnershipStatus: 'pending' | 'approved' | 'rejected';
+  adminNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  isPartner: boolean;
+}
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  socialMediaLink?: string;
+function formatAgo(dateInput: Date | string): string {
+  const timestamp = new Date(dateInput).getTime();
+  if (!Number.isFinite(timestamp)) return 'Baru saja';
+  const diffMins = Math.floor((Date.now() - timestamp) / 60000);
+  if (diffMins < 1) return 'Baru saja';
+  if (diffMins < 60) return `${diffMins} menit lalu`;
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return `${diffHours} jam lalu`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `${diffDays} hari lalu`;
+  return new Date(timestamp).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  placeId?: string;
+function formatPointsExpiry(expiry: Date | null): string {
+  if (!expiry) return '31 Desember 2026';
+  const date = expiry instanceof Date ? expiry : new Date(expiry);
+  if (Number.isNaN(date.getTime())) return '31 Desember 2026';
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function resolveNotificationIcon(type: string, title: string): string {
+  const lowerType = String(type || '').toLowerCase();
+  const lowerTitle = String(title || '').toLowerCase();
+  if (lowerTitle.includes('ditolak') || lowerType.includes('reject')) {
+    return 'cancel';
+  }
+  if (lowerType.includes('reward') || lowerType.includes('claim')) {
+    return 'redeem';
+  }
+  if (lowerType.includes('business') || lowerType.includes('partner')) {
+    return 'handshake';
+  }
+  if (lowerType.includes('place') || lowerTitle.includes('disetujui')) {
+    return 'verified';
+  }
+  if (lowerType.includes('like')) {
+    return 'favorite';
+  }
+  if (lowerType.includes('comment') || lowerType.includes('reply')) {
+    return 'reply';
+  }
+  return 'notifications';
+}
+
+function extractUniqueNotifIds(dto: NotificationActionDto): string[] {
+  const ids = new Set<string>();
+  if (dto.notifId) ids.add(dto.notifId);
+  if (Array.isArray(dto.notifIds)) {
+    for (const id of dto.notifIds) {
+      if (id) ids.add(id);
+    }
+  }
+  return Array.from(ids);
+}
+
+function buildBusinessClaimNotes(dto: CreateBusinessClaimDto, ticketCode: string): string {
+  const segments = [`[${ticketCode}]`, 'Kemitraan diajukan'];
+  if (dto.partnershipType) segments.push(`Layanan: ${dto.partnershipType}`);
+  if (dto.legalDoc) segments.push(`Dokumen: ${dto.legalDoc}`);
+  if (dto.proofUrl) segments.push(`Bukti: ${dto.proofUrl}`);
+  if (dto.notes) segments.push(`Catatan: ${dto.notes}`);
+  return segments.join(' | ');
 }
 
 @Injectable()
 export class UsersService {
-  private readonly logger = new Logger(UsersService.name);
-  private readNotificationIds = new Set<string>();
-  private deletedNotificationIds = new Set<string>();
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  constructor(private readonly supabaseService: SupabaseService) {}
-
-  async getProfile(userId?: string): Promise<UserProfile | null> {
-    if (!userId) {
-      return null;
+  private async toProfileResponse(
+    user: Prisma.UserGetPayload<{ include: typeof USER_PROFILE_INCLUDE }>,
+  ): Promise<UserProfileResponse> {
+    let badge = user.badge ?? null;
+    if (!badge) {
+      badge = await this.prisma.badge.findFirst({
+        where: { minXp: { lte: user.xpPoints } },
+        orderBy: { minXp: 'desc' },
+        select: USER_PROFILE_INCLUDE.badge.select,
+      });
     }
 
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const { data, error } = await client.from('users').select('*').eq('id', userId).maybeSingle();
-      if (!error && data) {
-        const cleanEmail = (data.email || '').toLowerCase().trim();
-        const isSuperAdmin = cleanEmail === 'superadmin@admin.pnongki' || data.role === 'super_admin';
-        const isAdmin = isSuperAdmin || cleanEmail.includes('@admin.pnongki') || data.role === 'admin';
-        let resolvedRole = isSuperAdmin ? 'super_admin' : isAdmin ? 'admin' : (data.role || 'user');
-
-        if (resolvedRole === 'owner') {
-          // Periksa apakah owner memiliki tempat kemitraan aktif/pending
-          const { data: userPlaces } = await client
-            .from('places')
-            .select('id, is_partner, partnership_status')
-            .or(`added_by.eq.${userId},owner_id.eq.${userId}`);
-
-          const hasPartnerPlace =
-            Array.isArray(userPlaces) &&
-            userPlaces.some(
-              (p) =>
-                (Boolean(p.is_partner) ||
-                  p.partnership_status === 'approved' ||
-                  p.partnership_status === 'pending') &&
-                p.partnership_status !== 'none'
-            );
-
-          const { data: userClaims } = await client
-            .from('business_claims')
-            .select('id, status')
-            .eq('user_id', userId)
-            .in('status', ['approved', 'pending']);
-
-          const hasActiveClaim = Array.isArray(userClaims) && userClaims.length > 0;
-
-          if (!hasPartnerPlace && !hasActiveClaim) {
-            resolvedRole = 'user';
-            await client
-              .from('users')
-              .update({ role: 'user', updated_at: new Date().toISOString() })
-              .eq('id', userId);
-            try {
-              await client.auth.admin.updateUserById(userId, { user_metadata: { role: 'user' } });
-            } catch (err: any) {
-              this.logger.warn(`Could not sync role to auth.users: ${err?.message}`);
-            }
-          }
-        }
-
-        return {
-          id: data.id,
-          name: data.full_name || data.name || data.email?.split('@')[0] || 'Pengguna',
-          email: data.email,
-          phone: data.phone_number || '',
-          campus: data.campus || (isAdmin ? 'Tim Operasional pNongki' : 'User pNongki'),
-          role: resolvedRole,
-          xpPoints: data.xp_points ?? 0,
-          pointsBalance: data.points_balance ?? 0,
-          pointsExpiry: data.points_expiry || '31 Desember 2026',
-          avatarUrl: data.avatar_url,
-        };
-      }
-
-      // Jika belum ada di public.users, coba cari di auth.users
-      const { data: authUser } = await client.auth.admin.getUserById(userId);
-      if (authUser?.user) {
-        const meta = authUser.user.user_metadata || {};
-        const cleanEmail = (authUser.user.email || '').toLowerCase().trim();
-        const isSuperAdmin = cleanEmail === 'superadmin@admin.pnongki' || meta.role === 'super_admin';
-        const isAdmin = isSuperAdmin || cleanEmail.includes('@admin.pnongki') || meta.role === 'admin';
-        const resolvedRole = isSuperAdmin ? 'super_admin' : isAdmin ? 'admin' : (meta.role || 'mahasiswa');
-
-        const fallbackProfile: UserProfile = {
-          id: authUser.user.id,
-          name: meta.full_name || authUser.user.email?.split('@')[0] || (isSuperAdmin ? 'Super Admin pNongki' : isAdmin ? 'Admin pNongki' : 'Pengguna'),
-          email: authUser.user.email || '',
-          phone: meta.phone || '',
-          campus: meta.campus || (isAdmin ? 'Tim Operasional pNongki' : 'Mahasiswa Pengguna pNongki!'),
-          role: resolvedRole,
-          xpPoints: meta.xp_points ?? 0,
-          pointsBalance: meta.points_balance ?? 0,
-          pointsExpiry: '31 Desember 2026',
-          avatarUrl: meta.avatar_url || null,
-        };
-
-        try {
-          await client.from('users').insert({
-            id: fallbackProfile.id,
-            email: fallbackProfile.email,
-            full_name: fallbackProfile.name,
-            name: fallbackProfile.name,
-            campus: fallbackProfile.campus,
-            phone_number: fallbackProfile.phone,
-            role: fallbackProfile.role,
-            xp_points: fallbackProfile.xpPoints,
-            points_balance: fallbackProfile.pointsBalance,
-          });
-        } catch {}
-
-        return fallbackProfile;
-      }
-    } catch (err: any) {
-      this.logger.error(`Error reading user profile: ${err?.message}`);
-    }
-
-    return null;
-  }
-
-  async updateProfile(userId: string, data: Partial<UserProfile>): Promise<UserProfile | null> {
-    if (!userId) return null;
-
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const updatePayload: any = { updated_at: new Date().toISOString() };
-      if (data.name !== undefined) {
-        updatePayload.full_name = data.name;
-        updatePayload.name = data.name;
-      }
-      if (data.phone !== undefined) updatePayload.phone_number = data.phone;
-      if (data.campus !== undefined) updatePayload.campus = data.campus;
-      if (data.role !== undefined) updatePayload.role = data.role;
-      if (data.xpPoints !== undefined) updatePayload.xp_points = data.xpPoints;
-      if (data.pointsBalance !== undefined) updatePayload.points_balance = data.pointsBalance;
-      if (data.avatarUrl !== undefined) updatePayload.avatar_url = data.avatarUrl;
-
-      await client.from('users').update(updatePayload).eq('id', userId);
-      return this.getProfile(userId);
-    } catch (err: any) {
-      this.logger.error(`Error updating profile: ${err?.message}`);
-      return null;
-    }
-  }
-
-  async getFavorites(userId?: string): Promise<string[]> {
-    if (!userId) return [];
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const { data, error } = await client
-        .from('favorites')
-        .select('place_id')
-        .eq('user_id', userId);
-      if (!error && Array.isArray(data)) {
-        return data.map((row) => row.place_id);
-      }
-    } catch (err: any) {
-      this.logger.error(`Error reading favorites: ${err?.message}`);
-    }
-    return [];
-  }
-
-  async toggleFavorite(
-    placeId: string,
-    userId?: string,
-  ): Promise<{ placeId: string; isFavorited: boolean; favorites: string[] }> {
-    if (!userId) {
-      return { placeId, isFavorited: false, favorites: [] };
-    }
-
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const { data: existing } = await client
-        .from('favorites')
-        .select('place_id')
-        .eq('user_id', userId)
-        .eq('place_id', placeId)
-        .maybeSingle();
-
-      let isFavorited = false;
-      if (existing) {
-        await client
-          .from('favorites')
-          .delete()
-          .eq('user_id', userId)
-          .eq('place_id', placeId);
-        isFavorited = false;
-      } else {
-        await client
-          .from('favorites')
-          .insert({ user_id: userId, place_id: placeId });
-        isFavorited = true;
-      }
-
-      const { data: allFavs } = await client
-        .from('favorites')
-        .select('place_id')
-        .eq('user_id', userId);
-
-      return {
-        placeId,
-        isFavorited,
-        favorites: (allFavs || []).map((f) => f.place_id),
-      };
-    } catch (err: any) {
-      this.logger.error(`Error toggling favorite: ${err?.message}`);
-      return { placeId, isFavorited: false, favorites: [] };
-    }
-  }
-
-  async getNotifications(userId?: string): Promise<any[]> {
-    if (!userId) return [];
-    const notifs: any[] = [];
-
-    try {
-      const client = this.supabaseService.getAdminClient();
-
-      // 1. Notifikasi Likes & Komentar pada postingan milik pengguna
-      const { data: myPosts } = await client
-        .from('posts')
-        .select('id, content')
-        .eq('user_id', userId);
-
-      if (myPosts && myPosts.length > 0) {
-        const postMap = new Map(myPosts.map((p) => [p.id, p.content]));
-        const postIds = Array.from(postMap.keys());
-
-        const { data: likesOnMyPosts } = await client
-          .from('post_likes')
-          .select('*, users!user_id(full_name, name)')
-          .in('post_id', postIds)
-          .neq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        if (likesOnMyPosts) {
-          for (const l of likesOnMyPosts) {
-            const rawContent = postMap.get(l.post_id) || '';
-            const snippet = rawContent.length > 35 ? `${rawContent.slice(0, 35)}...` : rawContent;
-            notifs.push({
-              id: `notif-like-${l.post_id}-${l.user_id}`,
-              title: 'Seseorang Menyukai Utasmu! ❤️',
-              description: `${l.users?.full_name || l.users?.name || 'Seseorang'} menyukai utas "${snippet}"`,
-              icon: 'favorite',
-              timeAgo: 'Baru saja',
-              isUnread: true,
-              createdAt: l.created_at,
-            });
-          }
-        }
-
-        const { data: commentsOnMyPosts } = await client
-          .from('post_comments')
-          .select('*, users!user_id(full_name, name)')
-          .in('post_id', postIds)
-          .neq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        if (commentsOnMyPosts) {
-          for (const c of commentsOnMyPosts) {
-            const snippet = (c.message || '').length > 35 ? `${(c.message || '').slice(0, 35)}...` : c.message;
-            notifs.push({
-              id: `notif-comm-${c.id}`,
-              title: 'Balasan Baru di Utasmu! 💬',
-              description: `${c.users?.full_name || c.users?.name || 'Teman Nongki'} membalas: "${snippet}"`,
-              icon: 'reply',
-              timeAgo: 'Baru saja',
-              isUnread: true,
-              createdAt: c.created_at,
-            });
-          }
-        }
-      }
-
-      // 2. Notifikasi status audit tempat yang ditambahkan pengguna
-      const { data: userPlaces } = await client
-        .from('places')
-        .select('id, name, status, created_at, updated_at')
-        .eq('added_by', userId)
-        .order('updated_at', { ascending: false })
-        .limit(10);
-
-      if (userPlaces && userPlaces.length > 0) {
-        for (const [idx, p] of userPlaces.entries()) {
-          const isApproved = p.status === 'approved';
-          const isRejected = p.status === 'rejected';
-
-          const notifTitle = isApproved
-            ? 'Pengajuan Tempat Disetujui! 🎉'
-            : isRejected
-            ? 'Pengajuan Tempat Ditolak ❌'
-            : 'Tempat Anda Sedang Ditinjau ⏳';
-
-          const notifDesc = isApproved
-            ? `Spot '${p.name}' telah diverifikasi dan resmi tayang di menu Explore.`
-            : isRejected
-            ? `Pengajuan tempat '${p.name}' belum dapat disetujui kurator karena belum memenuhi kriteria.`
-            : `Spot '${p.name}' sedang ditinjau oleh kurator pNongki!.`;
-
-          const notifIcon = isApproved
-            ? 'verified'
-            : isRejected
-            ? 'cancel'
-            : 'hourglass_top';
-
-          notifs.push({
-            id: `notif-place-${p.id || idx}-${p.status}`,
-            title: notifTitle,
-            description: notifDesc,
-            icon: notifIcon,
-            timeAgo: 'Baru saja',
-            isUnread: isApproved || isRejected,
-            createdAt: p.updated_at || p.created_at,
-          });
-        }
-      }
-
-      // 3. Notifikasi status klaim / kemitraan bisnis
-      const { data: userClaims } = await client
-        .from('business_claims')
-        .select('id, business_name, status, created_at, updated_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(3);
-
-      if (userClaims && userClaims.length > 0) {
-        for (const [idx, c] of userClaims.entries()) {
-          const isApproved = c.status === 'approved';
-          const isRejected = c.status === 'rejected';
-          notifs.push({
-            id: `notif-claim-${c.id || idx}-${c.status}`,
-            title: isApproved
-              ? 'Kemitraan Bisnis Diterima! 🤝'
-              : isRejected
-              ? 'Status Kemitraan Perlu Revisi'
-              : 'Pengajuan Kemitraan Sedang Ditinjau ⏳',
-            description: isApproved
-              ? `Pengajuan kemitraan untuk '${c.business_name}' telah disetujui sebagai Mitra Resmi pNongki!`
-              : isRejected
-              ? `Pengajuan kemitraan untuk '${c.business_name}' memerlukan perbaikan dokumen.`
-              : `Pengajuan kemitraan untuk '${c.business_name}' sedang diproses oleh tim kurator.`,
-            icon: isApproved ? 'verified' : isRejected ? 'cancel' : 'hourglass_top',
-            timeAgo: 'Baru saja',
-            isUnread: isApproved || isRejected,
-            createdAt: c.updated_at || c.created_at,
-          });
-        }
-      }
-    } catch (err: any) {
-      this.logger.error(`Error loading notifications: ${err?.message}`);
-    }
-
-    const filteredNotifs = notifs
-      .filter((n) => !this.deletedNotificationIds.has(n.id))
-      .map((n) => ({
-        ...n,
-        isUnread: this.readNotificationIds.has(n.id) ? false : Boolean(n.isUnread),
-      }));
-
-    return filteredNotifs.sort(
-      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime(),
-    );
-  }
-
-  markNotificationRead(notifId?: string, notifIds?: string[]): { success: boolean } {
-    if (notifId) {
-      this.readNotificationIds.add(notifId);
-    }
-    if (Array.isArray(notifIds)) {
-      for (const id of notifIds) {
-        this.readNotificationIds.add(id);
-      }
-    }
-    return { success: true };
-  }
-
-  deleteNotification(notifId?: string, notifIds?: string[]): { success: boolean } {
-    if (notifId) {
-      this.deletedNotificationIds.add(notifId);
-    }
-    if (Array.isArray(notifIds)) {
-      for (const id of notifIds) {
-        this.deletedNotificationIds.add(id);
-      }
-    }
-    return { success: true };
-  }
-
-  async submitBusinessClaim(
-    dto: BusinessClaimDto,
-  ): Promise<{ success: boolean; message: string; claimId: string }> {
-    const client = this.supabaseService.getAdminClient();
-    const { data, error } = await client.from('business_claims').insert({
-      user_id: dto.userId || null,
-      place_id: dto.placeId || null,
-      business_name: dto.businessName,
-      contact_person: dto.contactPerson,
-      whatsapp_number: dto.whatsappNumber,
-      social_media_link: dto.socialMediaLink,
-      status: 'pending',
-    }).select().single();
-
-    if (error) {
-      throw new Error(`Gagal mengirim pengajuan bisnis: ${error.message}`);
-    }
+    const createdAt =
+      user.createdAt instanceof Date
+        ? user.createdAt
+        : new Date(user.createdAt);
 
     return {
-      success: true,
-      message: 'Pengajuan bisnis berhasil dikirim! Tim Admin pNongki! akan memverifikasi dalam 1x24 jam.',
-      claimId: data?.id || `claim-${Date.now()}`,
+      id: user.id,
+      name: user.fullName,
+      fullName: user.fullName,
+      email: user.email,
+      phone: user.phoneNumber ?? '',
+      phoneNumber: user.phoneNumber ?? null,
+      campus: user.campus,
+      role: user.role.toLowerCase(),
+      roleCode: user.role,
+      isActive: user.isActive,
+      xpPoints: user.xpPoints,
+      pointsBalance: user.pointsBalance,
+      pointsExpiry: formatPointsExpiry(user.pointsExpiry),
+      avatarUrl: user.avatarUrl ?? null,
+      badgeId: badge?.id ?? user.badgeId ?? null,
+      badge,
+      createdAt: createdAt.toISOString(),
     };
   }
 
-  async getBusinessClaims(userId?: string): Promise<any[]> {
-    if (!userId) return [];
-
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const { data, error } = await client
-        .from('business_claims')
-        .select('*, places(id, name, city, address, cover_image_url, category, partnership_status, is_partner)')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-
-      const claimsList = (!error && Array.isArray(data)) ? data : [];
-
-      const mapped = claimsList.map((item) => {
-        const place = item.places || {};
-        let effectiveStatus = item.status || 'pending';
-        if (place.partnership_status && place.partnership_status !== 'none') {
-          effectiveStatus = place.partnership_status;
-        } else if (place.is_partner) {
-          effectiveStatus = 'approved';
-        }
-
-        return {
-          id: item.id,
-          ticketCode:
-            item.admin_notes?.match(/PTR-\d+/)?.[0] ||
-            `PTR-${String(item.id).replace(/-/g, '').slice(0, 6).toUpperCase()}`,
-          placeId: item.place_id,
-          businessName: item.business_name || place.name || 'Bisnis Anda',
-          placeCover: place.cover_image_url || null,
-          placeAddress: place.address || place.city || null,
-          category: place.category || 'Kafe',
-          contactPerson: item.contact_person,
-          whatsappNumber: item.whatsapp_number,
-          socialMediaLink: item.social_media_link,
-          status: effectiveStatus,
-          partnership_status: effectiveStatus,
-          partnershipStatus: effectiveStatus,
-          adminNotes: item.admin_notes,
-          createdAt: item.created_at,
-          updatedAt: item.updated_at,
-          isPartner: Boolean(place.is_partner) && effectiveStatus === 'approved',
-        };
-      });
-
-      // Tambahkan juga tempat yang didaftarkan user ini dengan status kemitraan aktif/pending
-      // jika belum memiliki catatan di business_claims
-      const { data: userPlaces } = await client
-        .from('places')
-        .select('id, name, city, address, cover_image_url, category, partnership_status, is_partner, created_at, updated_at')
-        .eq('added_by', userId)
-        .neq('partnership_status', 'none');
-
-      const existingPlaceIds = new Set(mapped.map((m) => String(m.placeId)).filter(Boolean));
-
-      if (Array.isArray(userPlaces)) {
-        for (const p of userPlaces) {
-          if (!existingPlaceIds.has(String(p.id))) {
-            const effectiveStatus = (p.is_partner && p.partnership_status === 'approved')
-              ? 'approved'
-              : p.partnership_status === 'rejected'
-              ? 'rejected'
-              : 'pending';
-
-            mapped.push({
-              id: `claim-place-${p.id}`,
-              ticketCode: `PTR-${String(p.id).replace(/-/g, '').slice(0, 6).toUpperCase()}`,
-              placeId: p.id,
-              businessName: p.name,
-              placeCover: p.cover_image_url || null,
-              placeAddress: p.address || p.city || null,
-              category: p.category || 'Kafe',
-              contactPerson: 'PIC Usaha',
-              whatsappNumber: '',
-              socialMediaLink: '',
-              status: effectiveStatus,
-              partnership_status: effectiveStatus,
-              partnershipStatus: effectiveStatus,
-              adminNotes: 'Pengajuan Kemitraan Tempat Baru',
-              createdAt: p.created_at,
-              updatedAt: p.updated_at,
-              isPartner: Boolean(p.is_partner) && effectiveStatus === 'approved',
-            });
-          }
-        }
-      }
-
-      // Deduplicate by placeId so that each place only has 1 claim item displayed
-      const seenPlaceIds = new Set<string>();
-      const deduplicated: any[] = [];
-      for (const item of mapped) {
-        const pid = item.placeId ? String(item.placeId) : String(item.id);
-        if (!seenPlaceIds.has(pid)) {
-          seenPlaceIds.add(pid);
-          deduplicated.push(item);
-        }
-      }
-
-      return deduplicated;
-    } catch (err: any) {
-      this.logger.error(`Error reading business claims: ${err?.message}`);
-      return [];
-    }
-  }
-
-  async deleteBusinessClaim(claimId: string, userId?: string): Promise<{ success: boolean; roleReverted: boolean }> {
-    const client = this.supabaseService.getAdminClient();
-    let targetUserId = userId;
-    let placeId: string | null = null;
-
-    if (claimId.startsWith('claim-place-')) {
-      placeId = claimId.replace('claim-place-', '');
-    } else {
-      const { data: claim } = await client
-        .from('business_claims')
-        .select('user_id, place_id')
-        .eq('id', claimId)
-        .maybeSingle();
-
-      if (claim) {
-        targetUserId = targetUserId || claim.user_id;
-        placeId = claim.place_id;
-        await client.from('business_claims').delete().eq('id', claimId);
-      }
-    }
-
-    if (placeId) {
-      await client
-        .from('places')
-        .update({
-          is_partner: false,
-          partnership_status: 'none',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', placeId);
-    }
-
-    let roleReverted = false;
-    if (targetUserId) {
-      const roleCheck = await this.verifyAndSyncOwnerRole(targetUserId);
-      roleReverted = roleCheck.reverted;
-    }
-
-    return { success: true, roleReverted };
-  }
-
-  async verifyAndSyncOwnerRole(userId?: string): Promise<{ role: string; reverted: boolean }> {
-    if (!userId) {
-      return { role: 'user', reverted: false };
-    }
-
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const { data: user } = await client.from('users').select('role').eq('id', userId).maybeSingle();
-      if (!user || user.role !== 'owner') {
-        return { role: user?.role || 'user', reverted: false };
-      }
-
-      const { data: userPlaces } = await client
-        .from('places')
-        .select('id, is_partner, partnership_status')
-        .or(`added_by.eq.${userId},owner_id.eq.${userId}`);
-
-      const hasPartnerPlace =
-        Array.isArray(userPlaces) &&
-        userPlaces.some(
-          (p) =>
-            (Boolean(p.is_partner) ||
-              p.partnership_status === 'approved' ||
-              p.partnership_status === 'pending') &&
-            p.partnership_status !== 'none'
-        );
-
-      const { data: userClaims } = await client
-        .from('business_claims')
-        .select('id, status')
-        .eq('user_id', userId)
-        .in('status', ['approved', 'pending']);
-
-      const hasActiveClaim = Array.isArray(userClaims) && userClaims.length > 0;
-
-      if (!hasPartnerPlace && !hasActiveClaim) {
-        await client
-          .from('users')
-          .update({ role: 'user', updated_at: new Date().toISOString() })
-          .eq('id', userId);
-        try {
-          await client.auth.admin.updateUserById(userId, { user_metadata: { role: 'user' } });
-        } catch {}
-        return { role: 'user', reverted: true };
-      }
-
-      return { role: 'owner', reverted: false };
-    } catch (err: any) {
-      this.logger.error(`Error verifying owner role: ${err?.message}`);
-      return { role: 'user', reverted: false };
-    }
-  }
-
-  async getAdminUsers(): Promise<any[]> {
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const { data, error } = await client
-        .from('users')
-        .select('id, email, full_name, role, created_at, campus')
-        .in('role', ['admin', 'super_admin'])
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        return data;
-      }
-    } catch (err: any) {
-      this.logger.error(`Error reading admin users: ${err?.message}`);
-    }
-    return [];
-  }
-
-  async createAdminUser(payload: { email: string; password: string; name: string }): Promise<any> {
-    const client = this.supabaseService.getAdminClient();
-    const cleanEmail = payload.email.trim().toLowerCase();
-
-    const { data: rpcData, error: rpcError } = await client.rpc('superadmin_create_admin', {
-      p_email: cleanEmail,
-      p_password: payload.password,
-      p_name: payload.name.trim(),
+  async getProfile(userId: string): Promise<UserProfileResponse> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: USER_PROFILE_INCLUDE,
     });
 
-    if (!rpcError) {
-      return rpcData || { success: true };
+    if (!user) {
+      throw new NotFoundException('Profil pengguna tidak ditemukan.');
     }
 
-    const { data: authData, error: authError } = await client.auth.admin.createUser({
-      email: cleanEmail,
-      password: payload.password,
-      email_confirm: true,
-      user_metadata: {
-        full_name: payload.name.trim(),
-        role: 'admin',
-        campus: 'Tim Operasional pNongki',
+    return this.toProfileResponse(user);
+  }
+
+  async updateProfile(
+    userId: string,
+    dto: UpdateProfileDto,
+  ): Promise<UserProfileResponse> {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Profil pengguna tidak ditemukan.');
+    }
+
+    const data: Prisma.UserUpdateInput = {};
+    const nextName = dto.fullName ?? dto.name;
+    if (nextName !== undefined) {
+      data.fullName = nextName;
+    }
+
+    const nextPhone = dto.phoneNumber !== undefined ? dto.phoneNumber : dto.phone;
+    if (nextPhone !== undefined) {
+      data.phoneNumber = nextPhone;
+    }
+
+    if (dto.campus !== undefined) {
+      data.campus = dto.campus;
+    }
+
+    if (dto.avatarUrl !== undefined) {
+      data.avatarUrl = dto.avatarUrl;
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data,
+      include: USER_PROFILE_INCLUDE,
+    });
+
+    return this.toProfileResponse(updated);
+  }
+
+  async getUserActivity(userId: string): Promise<UserActivityResponse> {
+    const [
+      placesCount,
+      reviewsCount,
+      hangoutsCount,
+      threadsCount,
+      places,
+      ratings,
+      posts,
+      claims,
+    ] = await Promise.all([
+      this.prisma.place.count({ where: { addedById: userId } }),
+      this.prisma.rating.count({ where: { userId } }),
+      this.prisma.post.count({
+        where: { userId, postType: PostType.HANGOUT },
+      }),
+      this.prisma.post.count({
+        where: { userId, postType: PostType.THREAD },
+      }),
+      this.prisma.place.findMany({
+        where: { addedById: userId },
+        select: { id: true, name: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      this.prisma.rating.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          createdAt: true,
+          place: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      this.prisma.post.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          postType: true,
+          content: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      this.prisma.rewardClaim.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          createdAt: true,
+          reward: { select: { title: true, pointCost: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+    ]);
+
+    const logs: ActivityLogItem[] = [];
+
+    for (const p of places) {
+      logs.push({
+        id: `place-${p.id}`,
+        activity: `Menambahkan spot baru: ${p.name}`,
+        xp: `+${XP_REWARDS.ADD_PLACE} XP`,
+        point: `+${XP_REWARDS.ADD_PLACE} Poin`,
+        time: formatAgo(p.createdAt),
+        timestamp: new Date(p.createdAt).getTime(),
+      });
+    }
+
+    for (const r of ratings) {
+      logs.push({
+        id: `rating-${r.id}`,
+        activity: `Menulis ulasan & rating di ${r.place?.name || 'Spot Nongki'}`,
+        xp: `+${XP_REWARDS.REVIEW} XP`,
+        point: `+${XP_REWARDS.REVIEW} Poin`,
+        time: formatAgo(r.createdAt),
+        timestamp: new Date(r.createdAt).getTime(),
+      });
+    }
+
+    for (const post of posts) {
+      const isHangout = post.postType === PostType.HANGOUT;
+      const snippet =
+        post.content.length > 35
+          ? `${post.content.slice(0, 35)}...`
+          : post.content;
+      const xpAmount = isHangout ? XP_REWARDS.HANGOUT_POST : XP_REWARDS.POST;
+      logs.push({
+        id: `post-${post.id}`,
+        activity: isHangout
+          ? `Ajak Nongkrong: ${snippet}`
+          : `Utas Diskusi: ${snippet}`,
+        xp: `+${xpAmount} XP`,
+        point: `+${XP_REWARDS.POST} Poin`,
+        time: formatAgo(post.createdAt),
+        timestamp: new Date(post.createdAt).getTime(),
+      });
+    }
+
+    for (const claim of claims) {
+      logs.push({
+        id: `claim-${claim.id}`,
+        activity: `Menukarkan hadiah: ${claim.reward?.title || 'Voucer/Merchandise'}`,
+        xp: 'Klaim Hadiah',
+        point: `-${claim.reward?.pointCost ?? 0} Poin`,
+        time: formatAgo(claim.createdAt),
+        timestamp: new Date(claim.createdAt).getTime(),
+      });
+    }
+
+    logs.sort((a, b) => b.timestamp - a.timestamp);
+
+    return {
+      placesCount,
+      reviewsCount,
+      hangoutsCount,
+      threadsCount,
+      logs: logs.slice(0, 15),
+    };
+  }
+
+  async getFavorites(userId: string): Promise<string[]> {
+    const favorites = await this.prisma.favorite.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: { placeId: true },
+    });
+    return favorites.map((item) => item.placeId);
+  }
+
+  async toggleFavorite(
+    userId: string,
+    placeId: string,
+  ): Promise<{ placeId: string; isFavorited: boolean; favorites: string[] }> {
+    const place = await this.prisma.place.findUnique({
+      where: { id: placeId },
+      select: { id: true },
+    });
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    const existing = await this.prisma.favorite.findUnique({
+      where: { userId_placeId: { userId, placeId } },
+      select: { placeId: true },
+    });
+
+    let isFavorited: boolean;
+    if (existing) {
+      await this.prisma.favorite.delete({
+        where: { userId_placeId: { userId, placeId } },
+      });
+      isFavorited = false;
+    } else {
+      await this.prisma.favorite.create({
+        data: { userId, placeId },
+      });
+      isFavorited = true;
+    }
+
+    const favorites = await this.getFavorites(userId);
+    return { placeId, isFavorited, favorites };
+  }
+
+  async clearFavorites(
+    userId: string,
+  ): Promise<{ success: boolean; favorites: string[] }> {
+    await this.prisma.favorite.deleteMany({
+      where: { userId },
+    });
+    return { success: true, favorites: [] };
+  }
+
+  async getNotifications(userId: string): Promise<NotificationItem[]> {
+    const rows = await this.prisma.notification.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+
+    return rows.map((row) => {
+      const createdAt =
+        row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt);
+      return {
+        id: row.id,
+        title: row.title,
+        message: row.message,
+        description: row.message,
+        type: row.type,
+        icon: resolveNotificationIcon(row.type, row.title),
+        isRead: row.isRead,
+        isUnread: !row.isRead,
+        targetUrl: row.targetUrl ?? null,
+        timeAgo: formatAgo(createdAt),
+        createdAt: createdAt.toISOString(),
+      };
+    });
+  }
+
+  async markNotificationRead(
+    userId: string,
+    dto: NotificationActionDto,
+  ): Promise<{ success: boolean; updatedCount: number }> {
+    const ids = extractUniqueNotifIds(dto);
+    if (!dto.markAll && ids.length === 0) {
+      return { success: true, updatedCount: 0 };
+    }
+
+    const result = await this.prisma.notification.updateMany({
+      where: {
+        userId,
+        isRead: false,
+        ...(dto.markAll ? {} : { id: { in: ids } }),
+      },
+      data: { isRead: true },
+    });
+
+    return { success: true, updatedCount: result.count };
+  }
+
+  async markSingleNotificationRead(
+    userId: string,
+    notifId: string,
+  ): Promise<{ success: boolean; updatedCount: number }> {
+    if (!UUID_REGEX.test(notifId)) {
+      throw new BadRequestException('ID notifikasi harus berupa UUID valid.');
+    }
+
+    const result = await this.prisma.notification.updateMany({
+      where: { id: notifId, userId },
+      data: { isRead: true },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException('Notifikasi tidak ditemukan.');
+    }
+
+    return { success: true, updatedCount: result.count };
+  }
+
+  async deleteNotification(
+    userId: string,
+    dto: NotificationActionDto,
+  ): Promise<{ success: boolean; deletedCount: number }> {
+    const ids = extractUniqueNotifIds(dto);
+    if (!dto.deleteAll && ids.length === 0) {
+      return { success: true, deletedCount: 0 };
+    }
+
+    const result = await this.prisma.notification.deleteMany({
+      where: {
+        userId,
+        ...(dto.deleteAll ? {} : { id: { in: ids } }),
       },
     });
 
-    if (authError || !authData?.user) {
-      throw new Error(authError?.message || 'Gagal membuat akun admin.');
-    }
-
-    await client.from('users').upsert({
-      id: authData.user.id,
-      email: cleanEmail,
-      full_name: payload.name.trim(),
-      name: payload.name.trim(),
-      role: 'admin',
-      campus: 'Tim Operasional pNongki',
-      updated_at: new Date().toISOString(),
-    });
-
-    return { success: true, user: authData.user };
+    return { success: true, deletedCount: result.count };
   }
 
-  async deleteAdminUser(adminId: string): Promise<any> {
-    const client = this.supabaseService.getAdminClient();
+  async deleteSingleNotification(
+    userId: string,
+    notifId: string,
+  ): Promise<{ success: boolean; deletedCount: number }> {
+    if (!UUID_REGEX.test(notifId)) {
+      throw new BadRequestException('ID notifikasi harus berupa UUID valid.');
+    }
 
-    const { data: rpcData, error: rpcError } = await client.rpc('superadmin_delete_admin', {
-      p_admin_id: adminId,
+    const result = await this.prisma.notification.deleteMany({
+      where: { id: notifId, userId },
     });
 
-    if (!rpcError) {
-      return rpcData || { success: true };
+    if (result.count === 0) {
+      throw new NotFoundException('Notifikasi tidak ditemukan.');
     }
 
-    await client.from('users').delete().eq('id', adminId);
-    await client.auth.admin.deleteUser(adminId).catch(() => {});
-
-    return { success: true };
+    return { success: true, deletedCount: result.count };
   }
 
-  async getUserActivity(userId?: string): Promise<any> {
-    if (!userId) {
-      return { reviewsCount: 0, hangoutsCount: 0, threadsCount: 0, logs: [] };
-    }
+  async submitBusinessClaim(
+    userId: string,
+    dto: CreateBusinessClaimDto,
+  ): Promise<{
+    success: boolean;
+    message: string;
+    claimId: string;
+    ticketCode: string;
+    notification: { id: string; title: string; message: string; createdAt: string };
+  }> {
+    const ticketCode = `PTR-${randomBytes(3).toString('hex').toUpperCase()}`;
+    const adminNotes = buildBusinessClaimNotes(dto, ticketCode);
 
-    try {
-      const client = this.supabaseService.getAdminClient();
-      const [ratingsRes, postsRes, claimsRes, placesRes] = await Promise.all([
-        client
-          .from('ratings')
-          .select('id, score, review_text, created_at, places(name)')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(10),
-        client
-          .from('posts')
-          .select('id, post_type, content, created_at, places(name)')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(10),
-        client
-          .from('reward_claims')
-          .select('id, claim_code, created_at, rewards(title, point_cost)')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(10),
-        client
-          .from('places')
-          .select('id, name, created_at')
-          .eq('added_by', userId)
-          .order('created_at', { ascending: false })
-          .limit(10),
-      ]);
+    const result = await this.prisma.$transaction(async (tx) => {
+      let resolvedBusinessName = dto.businessName;
 
-      const ratings = ratingsRes.data || [];
-      const posts = postsRes.data || [];
-      const claims = claimsRes.data || [];
-      const places = placesRes.data || [];
-
-      const hangoutsCount = posts.filter((p: any) => p.post_type === 'hangout').length;
-      const threadsCount = posts.filter((p: any) => p.post_type !== 'hangout').length;
-
-      const formatAgo = (isoDate: string) => {
-        if (!isoDate) return 'Baru saja';
-        const diffMs = Date.now() - new Date(isoDate).getTime();
-        const diffMins = Math.floor(diffMs / 60000);
-        if (diffMins < 60) return `${Math.max(1, diffMins)} menit lalu`;
-        const diffHours = Math.floor(diffMins / 60);
-        if (diffHours < 24) return `${diffHours} jam lalu`;
-        const diffDays = Math.floor(diffHours / 24);
-        if (diffDays < 7) return `${diffDays} hari lalu`;
-        return new Date(isoDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-      };
-
-      const logs: any[] = [];
-      places.forEach((p: any) => {
-        logs.push({
-          activity: `Menambahkan spot baru: ${p.name}`,
-          xp: '+50 XP',
-          point: '+50 Poin',
-          time: formatAgo(p.created_at),
-          timestamp: new Date(p.created_at).getTime(),
+      if (dto.placeId) {
+        const place = await tx.place.findUnique({
+          where: { id: dto.placeId },
+          select: { id: true, name: true, partnershipStatus: true },
         });
-      });
-      ratings.forEach((r: any) => {
-        logs.push({
-          activity: `Menulis ulasan & rating di ${r.places?.name || 'Spot Nongki'}`,
-          xp: '+20 XP',
-          point: '+20 Poin',
-          time: formatAgo(r.created_at),
-          timestamp: new Date(r.created_at).getTime(),
+
+        if (!place) {
+          throw new NotFoundException('Tempat usaha tidak ditemukan.');
+        }
+
+        resolvedBusinessName = dto.businessName || place.name;
+
+        const existingActiveClaim = await tx.businessClaim.findFirst({
+          where: {
+            userId,
+            placeId: dto.placeId,
+            status: {
+              in: [BusinessClaimStatus.PENDING, BusinessClaimStatus.APPROVED],
+            },
+          },
+          select: { id: true },
         });
-      });
-      posts.forEach((p: any) => {
-        const isHangout = p.post_type === 'hangout';
-        const title = p.content ? (p.content.length > 35 ? p.content.slice(0, 35) + '...' : p.content) : 'Postingan';
-        logs.push({
-          activity: isHangout ? `Ajak Nongkrong: ${title}` : `Utas Diskusi: ${title}`,
-          xp: isHangout ? '+15 XP' : '+10 XP',
-          point: '+10 Poin',
-          time: formatAgo(p.created_at),
-          timestamp: new Date(p.created_at).getTime(),
-        });
-      });
-      claims.forEach((c: any) => {
-        logs.push({
-          activity: `Menukarkan hadiah: ${c.rewards?.title || 'Voucer/Merchandise'}`,
-          xp: 'Klaim Hadiah',
-          point: `-${c.rewards?.point_cost || 0} Poin`,
-          time: formatAgo(c.created_at),
-          timestamp: new Date(c.created_at).getTime(),
-        });
+
+        if (existingActiveClaim) {
+          throw new ConflictException(
+            'Anda sudah memiliki pengajuan klaim bisnis yang aktif untuk tempat ini.',
+          );
+        }
+
+        if (
+          place.partnershipStatus === PartnershipStatus.NONE ||
+          place.partnershipStatus === PartnershipStatus.REJECTED
+        ) {
+          await tx.place.update({
+            where: { id: dto.placeId },
+            data: { partnershipStatus: PartnershipStatus.PENDING },
+          });
+        }
+      }
+
+      const claim = await tx.businessClaim.create({
+        data: {
+          userId,
+          placeId: dto.placeId ?? null,
+          businessName: resolvedBusinessName,
+          contactPerson: dto.contactPerson,
+          whatsappNumber: dto.whatsappNumber,
+          socialMediaLink: dto.socialMediaLink ?? dto.proofUrl ?? null,
+          status: BusinessClaimStatus.PENDING,
+          adminNotes,
+        },
       });
 
-      logs.sort((a, b) => b.timestamp - a.timestamp);
+      const notification = await tx.notification.create({
+        data: {
+          userId,
+          title: 'Pengajuan Klaim Bisnis Diterima',
+          message: `Pengajuan kepemilikan usaha "${resolvedBusinessName}" (${ticketCode}) berhasil dikirim dan sedang ditinjau oleh tim admin pNongki!.`,
+          type: 'business_claim',
+          isRead: false,
+          targetUrl: '#profile',
+        },
+      });
+
+      return { claim, notification };
+    });
+
+    const notifCreatedAt =
+      result.notification.createdAt instanceof Date
+        ? result.notification.createdAt
+        : new Date(result.notification.createdAt);
+
+    return {
+      success: true,
+      message:
+        'Pengajuan klaim bisnis berhasil dikirim! Tim Admin pNongki! akan memverifikasi dalam 1x24 jam.',
+      claimId: result.claim.id,
+      ticketCode,
+      notification: {
+        id: result.notification.id,
+        title: result.notification.title,
+        message: result.notification.message,
+        createdAt: notifCreatedAt.toISOString(),
+      },
+    };
+  }
+
+  async getBusinessClaims(userId: string): Promise<BusinessClaimItem[]> {
+    const [claims, partnerPlaces] = await Promise.all([
+      this.prisma.businessClaim.findMany({
+        where: { userId },
+        include: {
+          place: {
+            select: {
+              id: true,
+              name: true,
+              city: true,
+              address: true,
+              coverImageUrl: true,
+              category: true,
+              partnershipStatus: true,
+              isPartner: true,
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.place.findMany({
+        where: {
+          addedById: userId,
+          partnershipStatus: { not: PartnershipStatus.NONE },
+        },
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          address: true,
+          coverImageUrl: true,
+          category: true,
+          partnershipStatus: true,
+          isPartner: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const mapped: BusinessClaimItem[] = claims.map((item) => {
+      const place = item.place;
+      let effectiveStatus = item.status.toLowerCase() as
+        | 'pending'
+        | 'approved'
+        | 'rejected';
+
+      if (place && place.partnershipStatus !== PartnershipStatus.NONE) {
+        effectiveStatus = place.partnershipStatus.toLowerCase() as
+          | 'pending'
+          | 'approved'
+          | 'rejected';
+      } else if (place?.isPartner) {
+        effectiveStatus = 'approved';
+      }
+
+      const ticketMatch = item.adminNotes?.match(/PTR-[A-Z0-9]+/);
+      const createdAt =
+        item.createdAt instanceof Date
+          ? item.createdAt
+          : new Date(item.createdAt);
+      const updatedAt =
+        item.updatedAt instanceof Date
+          ? item.updatedAt
+          : new Date(item.updatedAt);
 
       return {
-        reviewsCount: ratings.length,
-        hangoutsCount,
-        threadsCount,
-        logs: logs.slice(0, 5),
+        id: item.id,
+        ticketCode:
+          ticketMatch?.[0] ||
+          `PTR-${item.id.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+        placeId: item.placeId,
+        businessName: item.businessName || place?.name || 'Bisnis Anda',
+        placeCover: place?.coverImageUrl ?? null,
+        placeAddress: place?.address || place?.city || null,
+        category: place?.category || 'Kafe',
+        contactPerson: item.contactPerson,
+        whatsappNumber: item.whatsappNumber,
+        socialMediaLink: item.socialMediaLink ?? null,
+        status: effectiveStatus,
+        partnership_status: effectiveStatus,
+        partnershipStatus: effectiveStatus,
+        adminNotes: item.adminNotes ?? null,
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString(),
+        isPartner: Boolean(place?.isPartner) && effectiveStatus === 'approved',
       };
-    } catch (err: any) {
-      this.logger.error(`Error loading user activity: ${err?.message}`);
-      return { reviewsCount: 0, hangoutsCount: 0, threadsCount: 0, logs: [] };
+    });
+
+    const existingPlaceIds = new Set(
+      mapped.map((m) => m.placeId).filter((pid): pid is string => Boolean(pid)),
+    );
+
+    for (const p of partnerPlaces) {
+      if (existingPlaceIds.has(p.id)) continue;
+      const effectiveStatus: 'pending' | 'approved' | 'rejected' =
+        p.isPartner && p.partnershipStatus === PartnershipStatus.APPROVED
+          ? 'approved'
+          : p.partnershipStatus === PartnershipStatus.REJECTED
+            ? 'rejected'
+            : 'pending';
+
+      const createdAt =
+        p.createdAt instanceof Date ? p.createdAt : new Date(p.createdAt);
+      const updatedAt =
+        p.updatedAt instanceof Date ? p.updatedAt : new Date(p.updatedAt);
+
+      mapped.push({
+        id: `claim-place-${p.id}`,
+        ticketCode: `PTR-${p.id.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+        placeId: p.id,
+        businessName: p.name,
+        placeCover: p.coverImageUrl ?? null,
+        placeAddress: p.address || p.city || null,
+        category: p.category,
+        contactPerson: 'PIC Usaha',
+        whatsappNumber: '',
+        socialMediaLink: null,
+        status: effectiveStatus,
+        partnership_status: effectiveStatus,
+        partnershipStatus: effectiveStatus,
+        adminNotes: 'Pengajuan Kemitraan Tempat Baru',
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString(),
+        isPartner: Boolean(p.isPartner) && effectiveStatus === 'approved',
+      });
     }
+
+    const seenKeys = new Set<string>();
+    const deduplicated: BusinessClaimItem[] = [];
+    for (const item of mapped) {
+      const key = item.placeId ? item.placeId : item.id;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        deduplicated.push(item);
+      }
+    }
+
+    return deduplicated;
+  }
+
+  async deleteBusinessClaim(
+    claimId: string,
+    actor: AuthenticatedUser,
+  ): Promise<{ success: boolean; roleReverted: boolean }> {
+    const isAdmin =
+      actor.role === UserRole.ADMIN || actor.role === UserRole.SUPER_ADMIN;
+
+    const targetUserId = await this.prisma.$transaction(async (tx) => {
+      let placeId: string | null = null;
+      let ownerUserId = actor.sub;
+
+      if (claimId.startsWith('claim-place-')) {
+        const rawPlaceId = claimId.replace('claim-place-', '');
+        if (!UUID_REGEX.test(rawPlaceId)) {
+          throw new BadRequestException('ID klaim tidak valid.');
+        }
+        const place = await tx.place.findUnique({
+          where: { id: rawPlaceId },
+          select: { id: true, addedById: true, ownerId: true },
+        });
+        if (!place) {
+          throw new NotFoundException('Klaim tempat tidak ditemukan.');
+        }
+        const isOwnerOrCreator =
+          place.addedById === actor.sub || place.ownerId === actor.sub;
+        if (!isOwnerOrCreator && !isAdmin) {
+          throw new ForbiddenException(
+            'Anda tidak memiliki izin untuk menghapus klaim ini.',
+          );
+        }
+        placeId = place.id;
+        ownerUserId = place.ownerId ?? place.addedById ?? actor.sub;
+      } else {
+        if (!UUID_REGEX.test(claimId)) {
+          throw new BadRequestException('ID klaim tidak valid.');
+        }
+        const claim = await tx.businessClaim.findUnique({
+          where: { id: claimId },
+          select: { id: true, userId: true, placeId: true },
+        });
+        if (!claim) {
+          throw new NotFoundException('Pengajuan klaim tidak ditemukan.');
+        }
+        if (claim.userId !== actor.sub && !isAdmin) {
+          throw new ForbiddenException(
+            'Anda tidak memiliki izin untuk menghapus klaim ini.',
+          );
+        }
+        ownerUserId = claim.userId;
+        placeId = claim.placeId;
+        await tx.businessClaim.delete({ where: { id: claimId } });
+      }
+
+      if (placeId) {
+        await tx.place.update({
+          where: { id: placeId },
+          data: {
+            isPartner: false,
+            partnershipStatus: PartnershipStatus.NONE,
+            ownerId: null,
+          },
+        });
+      }
+
+      return ownerUserId;
+    });
+
+    const roleCheck = await this.verifyAndSyncOwnerRole(targetUserId);
+    return { success: true, roleReverted: roleCheck.reverted };
+  }
+
+  async verifyAndSyncOwnerRole(
+    userId: string,
+  ): Promise<{ role: string; reverted: boolean }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true },
+    });
+
+    if (!user) {
+      return { role: 'mahasiswa', reverted: false };
+    }
+
+    if (user.role !== UserRole.OWNER) {
+      return { role: user.role.toLowerCase(), reverted: false };
+    }
+
+    const [partnerPlaceCount, activeClaimCount] = await Promise.all([
+      this.prisma.place.count({
+        where: {
+          OR: [{ addedById: userId }, { ownerId: userId }],
+          partnershipStatus: {
+            in: [PartnershipStatus.PENDING, PartnershipStatus.APPROVED],
+          },
+        },
+      }),
+      this.prisma.businessClaim.count({
+        where: {
+          userId,
+          status: {
+            in: [BusinessClaimStatus.PENDING, BusinessClaimStatus.APPROVED],
+          },
+        },
+      }),
+    ]);
+
+    if (partnerPlaceCount === 0 && activeClaimCount === 0) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { role: UserRole.MAHASISWA },
+      });
+      return { role: 'mahasiswa', reverted: true };
+    }
+
+    return { role: 'owner', reverted: false };
+  }
+
+  async getAdminUsers() {
+    return this.prisma.user.findMany({
+      where: {
+        role: { in: [UserRole.ADMIN, UserRole.SUPER_ADMIN] },
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        campus: true,
+        isActive: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createAdminUser(dto: CreateAdminUserDto) {
+    const cleanEmail = dto.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({
+      where: { email: cleanEmail },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('Email admin sudah terdaftar.');
+    }
+
+    const passwordHash = await hash(dto.password, 10);
+    const created = await this.prisma.user.create({
+      data: {
+        email: cleanEmail,
+        passwordHash,
+        fullName: dto.name.trim(),
+        role: UserRole.ADMIN,
+        isActive: true,
+        campus: 'Tim Operasional pNongki',
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        campus: true,
+        createdAt: true,
+      },
+    });
+
+    return { success: true, user: created };
+  }
+
+  async deleteAdminUser(adminId: string, actorId: string) {
+    if (!UUID_REGEX.test(adminId)) {
+      throw new BadRequestException('ID admin harus berupa UUID valid.');
+    }
+    if (adminId === actorId) {
+      throw new BadRequestException('Tidak dapat menghapus akun sendiri.');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: adminId },
+      select: { id: true, role: true },
+    });
+    if (!target) {
+      throw new NotFoundException('Akun admin tidak ditemukan.');
+    }
+    if (target.role === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Akun Super Admin tidak dapat dihapus.');
+    }
+
+    await this.prisma.user.delete({ where: { id: adminId } });
+    return { success: true };
   }
 }

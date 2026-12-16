@@ -1,5 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MEMBERSHIP_LEVELS } from './membershipData';
+
+const DOT_COLOR_MAP = {
+  0: 'bg-slate-300 shadow-md shadow-slate-300/40',
+  1: 'bg-blue-400 shadow-md shadow-blue-400/40',
+  2: 'bg-amber-400 shadow-md shadow-amber-400/40',
+  3: 'bg-primary-container shadow-md shadow-primary-container/40',
+};
 
 export default function LevelMembershipModal({
   isOpen,
@@ -7,23 +14,41 @@ export default function LevelMembershipModal({
   initialIndex = 0,
   userProfile,
   userLevel,
+  levels = MEMBERSHIP_LEVELS,
 }) {
+  const activeLevels = Array.isArray(levels) && levels.length > 0 ? levels : MEMBERSHIP_LEVELS;
   const [carouselIndex, setCarouselIndex] = useState(initialIndex);
   const [touchStartX, setTouchStartX] = useState(null);
   const [touchEndX, setTouchEndX] = useState(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setCarouselIndex(Math.min(Math.max(0, initialIndex), activeLevels.length - 1));
+  }, [isOpen, initialIndex, activeLevels.length]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
-  const currentLevel = MEMBERSHIP_LEVELS[carouselIndex] || MEMBERSHIP_LEVELS[0];
+  const currentLevel = activeLevels[carouselIndex] || activeLevels[0];
   const canGoPrev = carouselIndex > 0;
-  const canGoNext = carouselIndex < MEMBERSHIP_LEVELS.length - 1;
+  const canGoNext = carouselIndex < activeLevels.length - 1;
 
   const handlePrev = () => {
     setCarouselIndex((prev) => Math.max(0, prev - 1));
   };
 
   const handleNext = () => {
-    setCarouselIndex((prev) => Math.min(MEMBERSHIP_LEVELS.length - 1, prev + 1));
+    setCarouselIndex((prev) => Math.min(activeLevels.length - 1, prev + 1));
   };
 
   const handleTouchStart = (e) => {
@@ -72,6 +97,9 @@ export default function LevelMembershipModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tingkatan Level Keanggotaan"
       className="fixed inset-0 z-50 bg-[#070808]/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto custom-scrollbar-dark animate-in fade-in duration-300"
       onClick={onClose}
     >
@@ -177,12 +205,15 @@ export default function LevelMembershipModal({
           </button>
 
           <div className="relative w-full h-full flex items-center justify-center">
-            {MEMBERSHIP_LEVELS.map((lvl, idx) => {
+            {activeLevels.map((lvl, idx) => {
               const offset = idx - carouselIndex;
               const isCenter = offset === 0;
               const isLeft = offset === -1;
               const isRight = offset === 1;
               const isLocked = userProfile.xpPoints < lvl.minXp;
+              const isTopTier = idx === activeLevels.length - 1 || lvl.maxXp === Infinity;
+              const nextTier = activeLevels[idx + 1] || null;
+              const targetXp = nextTier ? nextTier.minXp : lvl.minXp;
 
               let transformStyle = '';
               let zIndex = 10;
@@ -293,14 +324,14 @@ export default function LevelMembershipModal({
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-medium opacity-80">
                         <span>
-                          {lvl.id === 'master'
+                          {isTopTier
                             ? 'Level Tertinggi Tercapai'
-                            : `Menuju ${MEMBERSHIP_LEVELS[idx + 1]?.name || 'Next'}`}
+                            : `Menuju ${nextTier?.name || 'Berikutnya'}`}
                         </span>
                         <span className="font-bold">
-                          {lvl.id === 'master'
-                            ? '1.000+ XP'
-                            : `${userProfile.xpPoints} / ${lvl.maxXp + 1} XP`}
+                          {isTopTier
+                            ? `${lvl.minXp.toLocaleString('id-ID')}+ XP`
+                            : `${userProfile.xpPoints} / ${targetXp} XP`}
                         </span>
                       </div>
                       <div
@@ -310,18 +341,14 @@ export default function LevelMembershipModal({
                           className={`h-full rounded-full transition-all duration-500 ${lvl.progressFill}`}
                           style={{
                             width: `${
-                              userProfile.xpPoints >=
-                              (lvl.maxXp === Infinity ? lvl.minXp : lvl.maxXp + 1)
+                              isTopTier || userProfile.xpPoints >= targetXp
                                 ? 100
                                 : Math.min(
                                     100,
-                                    Math.round(
-                                      (userProfile.xpPoints /
-                                        (lvl.maxXp === Infinity
-                                          ? lvl.minXp
-                                          : lvl.maxXp + 1)) *
-                                        100
-                                    )
+                                    Math.max(
+                                      5,
+                                      Math.round((userProfile.xpPoints / Math.max(1, targetXp)) * 100),
+                                    ),
                                   )
                             }%`,
                           }}
@@ -345,22 +372,14 @@ export default function LevelMembershipModal({
         </div>
 
         <div className="flex items-center justify-center gap-2 mb-4">
-          {MEMBERSHIP_LEVELS.map((lvl, idx) => (
+          {activeLevels.map((lvl, idx) => (
             <button
               key={lvl.id}
               type="button"
               onClick={() => setCarouselIndex(idx)}
-              className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+              className={`h-2 rounded-full transition-all duration-300 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-container ${
                 idx === carouselIndex
-                  ? `w-8 ${
-                      lvl.id === 'master'
-                        ? 'bg-primary-container shadow-md shadow-primary-container/40'
-                        : lvl.id === 'sepuh'
-                        ? 'bg-amber-400 shadow-md shadow-amber-400/40'
-                        : lvl.id === 'nugas'
-                        ? 'bg-blue-400 shadow-md shadow-blue-400/40'
-                        : 'bg-slate-300 shadow-md shadow-slate-300/40'
-                    }`
+                  ? `w-8 ${DOT_COLOR_MAP[Math.min(idx, 3)] || DOT_COLOR_MAP[3]}`
                   : 'w-2 bg-white/25 hover:bg-white/50'
               }`}
               aria-label={`Pilih level ${lvl.name}`}

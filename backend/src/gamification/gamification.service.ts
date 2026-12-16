@@ -82,6 +82,7 @@ export class GamificationService {
     userId: string,
     rewardId: string,
     claimCode: string,
+    status: ClaimStatus = ClaimStatus.MENUNGGU_PENGAMBILAN,
   ) {
     const reward = await tx.reward.findUnique({
       where: { id: rewardId },
@@ -115,7 +116,7 @@ export class GamificationService {
         userId,
         rewardId,
         claimCode,
-        status: ClaimStatus.MENUNGGU_PENGAMBILAN,
+        status,
       },
     });
 

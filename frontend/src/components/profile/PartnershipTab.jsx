@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export default function PartnershipTab({
   businessClaims = [],
@@ -13,6 +13,7 @@ export default function PartnershipTab({
   onDeleteClaim,
   isDeletingClaimId,
 }) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const uniqueClaims = React.useMemo(() => {
     const seen = new Set();
     return businessClaims.filter((c) => {
@@ -236,22 +237,40 @@ export default function PartnershipTab({
                     )}
 
                     {onDeleteClaim && (
-                      <button
-                        type="button"
-                        disabled={isDeletingClaimId === claim.id}
-                        onClick={() => onDeleteClaim(claim)}
-                        className="px-3.5 py-2 rounded-xl border border-rose-500/30 hover:bg-rose-500/10 text-rose-700 dark:text-rose-400 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
-                        title="Batalkan atau hapus kemitraan ini"
-                      >
-                        {isDeletingClaimId === claim.id ? (
-                          <span className="material-symbols-outlined text-[15px] animate-spin">
-                            progress_activity
-                          </span>
-                        ) : (
-                          <span className="material-symbols-outlined text-[15px]">delete</span>
-                        )}
-                        <span>Hapus Kemitraan</span>
-                      </button>
+                      confirmDeleteId === claim.id ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isDeletingClaimId === claim.id}
+                            onClick={async () => {
+                              await onDeleteClaim(claim);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="min-h-11 px-3.5 rounded-xl bg-error text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                          >
+                            <span>{isDeletingClaimId === claim.id ? 'Menghapus...' : 'Konfirmasi Hapus'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDeletingClaimId === claim.id}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-11 px-3 rounded-xl border border-border-hairline text-xs font-semibold text-charcoal-subtle hover:text-on-surface cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isDeletingClaimId === claim.id}
+                          onClick={() => setConfirmDeleteId(claim.id)}
+                          className="min-h-11 px-3.5 rounded-xl border border-rose-500/30 hover:bg-rose-500/10 text-rose-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                          title="Batalkan atau hapus kemitraan ini"
+                        >
+                          <span className="material-symbols-outlined text-[15px]" aria-hidden="true">delete</span>
+                          <span>Hapus Kemitraan</span>
+                        </button>
+                      )
                     )}
                   </div>
                 </div>
