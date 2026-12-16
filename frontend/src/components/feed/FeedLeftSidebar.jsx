@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 
 const TAB_LABELS = {
   all: 'Semua Utas',
@@ -7,7 +7,7 @@ const TAB_LABELS = {
   my_replies: 'Balasan Saya',
 };
 
-function FeedNavBody({
+export function FeedNavBody({
   selectedFeedTab,
   onSelectFeedTab,
   totalPostsCount,
@@ -18,7 +18,10 @@ function FeedNavBody({
   currentUserRole,
   currentUserCampus,
   currentUserInitials,
+  isMenu = false,
 }) {
+  const itemRole = isMenu ? 'menuitem' : undefined;
+
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -28,6 +31,7 @@ function FeedNavBody({
 
         <button
           type="button"
+          role={itemRole}
           onClick={() => onSelectFeedTab('all')}
           className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'all'
@@ -44,6 +48,7 @@ function FeedNavBody({
 
         <button
           type="button"
+          role={itemRole}
           onClick={() => onSelectFeedTab('my_threads')}
           className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'my_threads'
@@ -64,6 +69,7 @@ function FeedNavBody({
 
         <button
           type="button"
+          role={itemRole}
           onClick={() => onSelectFeedTab('liked')}
           className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'liked'
@@ -84,6 +90,7 @@ function FeedNavBody({
 
         <button
           type="button"
+          role={itemRole}
           onClick={() => onSelectFeedTab('my_replies')}
           className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'my_replies'
@@ -127,94 +134,10 @@ export function getFeedTabLabel(tab) {
   return TAB_LABELS[tab] || TAB_LABELS.all;
 }
 
-export default function FeedLeftSidebar({
-  selectedFeedTab,
-  onSelectFeedTab,
-  isMobileOpen = false,
-  onCloseMobile,
-  totalPostsCount,
-  myThreadsCount,
-  likedPostsCount,
-  myRepliesCount,
-  currentUserName,
-  currentUserRole,
-  currentUserCampus,
-  currentUserInitials,
-}) {
-  useEffect(() => {
-    if (!isMobileOpen || !onCloseMobile) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onCloseMobile();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMobileOpen, onCloseMobile]);
-
-  const handleSelectTab = (tab) => {
-    onSelectFeedTab(tab);
-    if (isMobileOpen && onCloseMobile) {
-      onCloseMobile();
-    }
-  };
-
+export default function FeedLeftSidebar(props) {
   return (
-    <>
-      <aside className="hidden lg:flex w-full lg:w-60 xl:w-64 shrink-0 bg-surface-card border border-border-hairline rounded-3xl p-5 shadow-xs flex-col gap-5 lg:sticky lg:top-24">
-        <FeedNavBody
-          selectedFeedTab={selectedFeedTab}
-          onSelectFeedTab={handleSelectTab}
-          totalPostsCount={totalPostsCount}
-          myThreadsCount={myThreadsCount}
-          likedPostsCount={likedPostsCount}
-          myRepliesCount={myRepliesCount}
-          currentUserName={currentUserName}
-          currentUserRole={currentUserRole}
-          currentUserCampus={currentUserCampus}
-          currentUserInitials={currentUserInitials}
-        />
-      </aside>
-
-      {isMobileOpen && (
-        <div
-          className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
-          onClick={onCloseMobile}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu Navigasi Feed"
-        >
-          <div
-            className="bg-surface-card w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 pb-8 sm:pb-6 shadow-2xl border-t sm:border border-border-hairline flex flex-col gap-4 max-h-[85vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-border-hairline">
-              <span className="text-sm font-bold text-on-surface">Menu Navigasi Feed</span>
-              <button
-                type="button"
-                onClick={onCloseMobile}
-                aria-label="Tutup navigasi feed"
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-surface-container text-charcoal-subtle hover:text-on-surface cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
-              </button>
-            </div>
-
-            <FeedNavBody
-              selectedFeedTab={selectedFeedTab}
-              onSelectFeedTab={handleSelectTab}
-              totalPostsCount={totalPostsCount}
-              myThreadsCount={myThreadsCount}
-              likedPostsCount={likedPostsCount}
-              myRepliesCount={myRepliesCount}
-              currentUserName={currentUserName}
-              currentUserRole={currentUserRole}
-              currentUserCampus={currentUserCampus}
-              currentUserInitials={currentUserInitials}
-            />
-          </div>
-        </div>
-      )}
-    </>
+    <aside className="hidden lg:flex w-full lg:w-60 xl:w-64 shrink-0 bg-surface-card border border-border-hairline rounded-3xl p-5 shadow-xs flex-col gap-5 lg:sticky lg:top-24">
+      <FeedNavBody {...props} />
+    </aside>
   );
 }

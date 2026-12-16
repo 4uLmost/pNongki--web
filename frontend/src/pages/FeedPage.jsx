@@ -1,8 +1,12 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { api, validateImageFile } from '../lib/api';
 import { useAuth } from '../context/useAuth';
-import FeedLeftSidebar, { getFeedTabLabel } from '../components/feed/FeedLeftSidebar';
+import FeedLeftSidebar, {
+  FeedNavBody,
+  getFeedTabLabel,
+} from '../components/feed/FeedLeftSidebar';
 import FeedRightSidebar from '../components/feed/FeedRightSidebar';
+import FeedSearchModal from '../components/feed/FeedSearchModal';
 import FeedPostCard from '../components/feed/FeedPostCard';
 import FeedDetailView from '../components/feed/FeedDetailView';
 import ReplyModal from '../components/feed/ReplyModal';
@@ -229,11 +233,36 @@ export default function FeedPage({
 
   const [deletingPostId, setDeletingPostId] = useState(null);
   const [isMobileFeedNavOpen, setIsMobileFeedNavOpen] = useState(false);
+  const mobileNavDropdownRef = useRef(null);
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [isFabMenuOpen, setIsFabMenuOpen] = useState(false);
   const fabContainerRef = useRef(null);
 
   const [showAppAcquisitionModal, setShowAppAcquisitionModal] = useState(false);
   const [acquisitionReason, setAcquisitionReason] = useState('invite');
+
+  useEffect(() => {
+    if (!isMobileFeedNavOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsMobileFeedNavOpen(false);
+      }
+    };
+    const handlePointerDown = (e) => {
+      if (
+        mobileNavDropdownRef.current &&
+        !mobileNavDropdownRef.current.contains(e.target)
+      ) {
+        setIsMobileFeedNavOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [isMobileFeedNavOpen]);
 
   useEffect(() => {
     if (!isFabMenuOpen) return undefined;
@@ -270,6 +299,7 @@ export default function FeedPage({
         page,
         limit: FEEDS_PAGE_LIMIT,
         postType: selectedFeedType === 'all' ? undefined : selectedFeedType,
+        search: feedSearchQuery.trim() || undefined,
       });
       setPosts(Array.isArray(result?.data) ? result.data : []);
       setFeedMeta(
@@ -291,7 +321,7 @@ export default function FeedPage({
     } finally {
       setIsLoading(false);
     }
-  }, [page, selectedFeedType]);
+  }, [page, selectedFeedType, feedSearchQuery]);
 
   useEffect(() => {
     loadPosts();
@@ -742,6 +772,29 @@ export default function FeedPage({
     setPage(1);
   };
 
+  const handleSelectFeedTab = (tab) => {
+    setSelectedFeedTab(tab);
+    if (tab === 'all' || tab === 'my_threads') {
+      handleSelectFeedTypeFilter('all');
+    }
+  };
+
+  const handleSearchSubmit = (nextQuery) => {
+    setFeedSearchQuery(String(nextQuery || '').trim());
+    setPage(1);
+  };
+
+  const handleClearSearch = () => {
+    setFeedSearchQuery('');
+    setPage(1);
+  };
+
+  const handleSelectPostFromSearch = (post) => {
+    if (!post?.id) return;
+    setPosts((prev) => (prev.some((p) => p.id === post.id) ? prev : [post, ...prev]));
+    handleOpenPostDetail(post.id);
+  };
+
   return (
     <div className="w-full bg-surface min-h-screen text-on-surface antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-fixed relative">
       {toastMessage && (
@@ -800,14 +853,7 @@ export default function FeedPage({
           <div className="w-full flex flex-col lg:flex-row gap-4 lg:gap-6 items-start">
             <FeedLeftSidebar
               selectedFeedTab={selectedFeedTab}
-              onSelectFeedTab={(tab) => {
-                setSelectedFeedTab(tab);
-                if (tab === 'all' || tab === 'my_threads') {
-                  handleSelectFeedTypeFilter('all');
-                }
-              }}
-              isMobileOpen={isMobileFeedNavOpen}
-              onCloseMobile={() => setIsMobileFeedNavOpen(false)}
+              onSelectFeedTab={handleSelectFeedTab}
               totalPostsCount={feedMeta.total || posts.length}
               myThreadsCount={myThreadsCount}
               likedPostsCount={likedPostsCount}
@@ -819,24 +865,91 @@ export default function FeedPage({
             />
 
             <div className="flex-1 min-w-0 w-full flex flex-col gap-4 sm:gap-5">
-              <div className="lg:hidden flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsMobileFeedNavOpen(true)}
-                  aria-expanded={isMobileFeedNavOpen}
-                  aria-label="Buka navigasi feed"
-                  className="min-h-[44px] w-full px-4 py-2.5 rounded-2xl bg-surface-card border border-border-hairline shadow-xs flex items-center justify-between gap-2 text-xs font-bold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2 min-w-0">
-                    <span className="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">
-                      menu
+              <div className="lg:hidden relative z-30 flex items-center gap-2">
+                <div className="relative shrink-0" ref={mobileNavDropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileFeedNavOpen((prev) => !prev)}
+                    aria-expanded={isMobileFeedNavOpen}
+                    aria-haspopup="menu"
+                    aria-controls="mobile-feed-nav-menu"
+                    aria-label="Buka navigasi feed"
+                    className={`min-h-[44px] max-w-[165px] px-3 rounded-2xl border shadow-xs inline-flex items-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                      isMobileFeedNavOpen
+                        ? 'bg-inverse-surface text-inverse-on-surface border-inverse-surface'
+                        : 'bg-surface-card border-border-hairline text-on-surface hover:bg-surface-container'
+                    }`}
+                  >
+                    <span
+                      className={`material-symbols-outlined text-[18px] shrink-0 ${
+                        isMobileFeedNavOpen ? 'text-primary-container' : 'text-primary'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {isMobileFeedNavOpen ? 'close' : 'menu'}
                     </span>
-                    <span className="truncate">Navigasi Feed: {getFeedTabLabel(selectedFeedTab)}</span>
-                  </span>
-                  <span className="material-symbols-outlined text-[18px] text-charcoal-subtle shrink-0" aria-hidden="true">
-                    expand_more
-                  </span>
-                </button>
+                    <span className="truncate">{getFeedTabLabel(selectedFeedTab)}</span>
+                    <span className="material-symbols-outlined text-[16px] shrink-0 opacity-75" aria-hidden="true">
+                      expand_more
+                    </span>
+                  </button>
+
+                  {isMobileFeedNavOpen && (
+                    <div
+                      id="mobile-feed-nav-menu"
+                      role="menu"
+                      aria-label="Navigasi Feed"
+                      className="absolute left-0 top-full mt-2 w-64 max-w-[calc(100dvw-2rem)] bg-surface-card rounded-2xl shadow-xl border border-border-hairline p-3.5 z-50 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-150"
+                    >
+                      <FeedNavBody
+                        isMenu
+                        selectedFeedTab={selectedFeedTab}
+                        onSelectFeedTab={(tab) => {
+                          handleSelectFeedTab(tab);
+                          setIsMobileFeedNavOpen(false);
+                        }}
+                        totalPostsCount={feedMeta.total || posts.length}
+                        myThreadsCount={myThreadsCount}
+                        likedPostsCount={likedPostsCount}
+                        myRepliesCount={myRepliesCount}
+                        currentUserName={currentUserName}
+                        currentUserRole={currentUserRole}
+                        currentUserCampus={currentUserCampus}
+                        currentUserInitials={currentUserInitials}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 min-h-[44px] px-3 rounded-2xl bg-surface-card border border-border-hairline shadow-xs flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsSearchModalOpen(true)}
+                    aria-label="Cari di Feeds"
+                    className="flex-1 min-w-0 min-h-[36px] flex items-center gap-2 text-left text-xs cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-charcoal-subtle shrink-0" aria-hidden="true">
+                      search
+                    </span>
+                    <span
+                      className={`truncate ${
+                        feedSearchQuery ? 'text-on-surface font-semibold' : 'text-charcoal-subtle font-medium'
+                      }`}
+                    >
+                      {feedSearchQuery || 'Cari utas, spot...'}
+                    </span>
+                  </button>
+                  {feedSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={handleClearSearch}
+                      aria-label="Hapus kata kunci pencarian"
+                      className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full text-charcoal-subtle hover:text-on-surface cursor-pointer shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">cancel</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="sticky top-20 z-20 bg-surface/95 backdrop-blur-md pt-1">
@@ -1025,7 +1138,8 @@ export default function FeedPage({
 
             <FeedRightSidebar
               feedSearchQuery={feedSearchQuery}
-              onSearchChange={setFeedSearchQuery}
+              onOpenSearch={() => setIsSearchModalOpen(true)}
+              onClearSearch={handleClearSearch}
               popularPlacesList={popularPlacesList}
               partnerPlacesList={partnerPlacesList}
               onSelectPlace={onSelectPlace}
@@ -1147,6 +1261,20 @@ export default function FeedPage({
           </button>
         </div>
       )}
+
+      <FeedSearchModal
+        isOpen={isSearchModalOpen}
+        initialQuery={feedSearchQuery}
+        posts={posts}
+        allPlaces={allPlaces}
+        popularPlacesList={popularPlacesList}
+        partnerPlacesList={partnerPlacesList}
+        onSubmitQuery={handleSearchSubmit}
+        onSelectPost={handleSelectPostFromSearch}
+        onSelectPlace={onSelectPlace}
+        onNavigate={onNavigate}
+        onClose={() => setIsSearchModalOpen(false)}
+      />
 
       <WebAcquisitionModal
         isOpen={showAppAcquisitionModal}

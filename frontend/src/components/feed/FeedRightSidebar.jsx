@@ -2,7 +2,8 @@ import React from 'react';
 
 export default function FeedRightSidebar({
   feedSearchQuery,
-  onSearchChange,
+  onOpenSearch,
+  onClearSearch,
   popularPlacesList,
   partnerPlacesList,
   onSelectPlace,
@@ -10,25 +11,31 @@ export default function FeedRightSidebar({
   rightCardsRef,
 }) {
   return (
-    <aside className="w-full lg:w-72 xl:w-80 shrink-0 self-stretch flex flex-col gap-4">
+    <aside className="hidden lg:flex lg:w-72 xl:w-80 shrink-0 self-stretch flex-col gap-4">
       <div className="sticky top-20 z-20 bg-surface/90 backdrop-blur-md py-1">
-        <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-surface-card border border-border-hairline shadow-xs focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all">
-          <span className="material-symbols-outlined text-[18px] text-charcoal-subtle" aria-hidden="true">
-            search
-          </span>
-          <input
-            type="text"
-            value={feedSearchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari utas, spot, atau topik..."
-            className="w-full bg-transparent text-xs text-on-surface placeholder:text-charcoal-subtle focus:outline-none font-medium"
-            aria-label="Cari di linimasa feed"
-          />
+        <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-surface-card border border-border-hairline shadow-xs focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Buka pencarian Feeds"
+            className="flex-1 min-h-[36px] flex items-center gap-2.5 text-left text-xs font-medium cursor-pointer min-w-0"
+          >
+            <span className="material-symbols-outlined text-[18px] text-charcoal-subtle shrink-0" aria-hidden="true">
+              search
+            </span>
+            <span
+              className={`truncate ${
+                feedSearchQuery ? 'text-on-surface font-semibold' : 'text-charcoal-subtle'
+              }`}
+            >
+              {feedSearchQuery || 'Cari utas, spot, atau topik...'}
+            </span>
+          </button>
           {feedSearchQuery && (
             <button
               type="button"
-              onClick={() => onSearchChange('')}
-              className="text-charcoal-subtle hover:text-on-surface cursor-pointer"
+              onClick={onClearSearch}
+              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full text-charcoal-subtle hover:text-on-surface cursor-pointer shrink-0"
               aria-label="Hapus kata kunci pencarian"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">cancel</span>
@@ -109,9 +116,6 @@ export default function FeedRightSidebar({
                 Mitra Resmi pNongki
               </h3>
             </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-primary-container text-on-surface">
-              Partner
-            </span>
           </div>
 
           <div className="flex flex-col gap-3">
@@ -165,4 +169,3 @@ export default function FeedRightSidebar({
     </aside>
   );
 }
-
