@@ -1,7 +1,7 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { api, validateImageFile } from '../lib/api';
 import { useAuth } from '../context/useAuth';
-import FeedLeftSidebar from '../components/feed/FeedLeftSidebar';
+import FeedLeftSidebar, { getFeedTabLabel } from '../components/feed/FeedLeftSidebar';
 import FeedRightSidebar from '../components/feed/FeedRightSidebar';
 import FeedPostCard from '../components/feed/FeedPostCard';
 import FeedDetailView from '../components/feed/FeedDetailView';
@@ -228,9 +228,32 @@ export default function FeedPage({
   const [isSubmittingInlineReply, setIsSubmittingInlineReply] = useState(false);
 
   const [deletingPostId, setDeletingPostId] = useState(null);
+  const [isMobileFeedNavOpen, setIsMobileFeedNavOpen] = useState(false);
+  const [isFabMenuOpen, setIsFabMenuOpen] = useState(false);
+  const fabContainerRef = useRef(null);
 
   const [showAppAcquisitionModal, setShowAppAcquisitionModal] = useState(false);
   const [acquisitionReason, setAcquisitionReason] = useState('invite');
+
+  useEffect(() => {
+    if (!isFabMenuOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsFabMenuOpen(false);
+      }
+    };
+    const handlePointerDown = (e) => {
+      if (fabContainerRef.current && !fabContainerRef.current.contains(e.target)) {
+        setIsFabMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [isFabMenuOpen]);
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
@@ -759,7 +782,7 @@ export default function FeedPage({
         <div className="max-w-[1280px] w-full mx-auto px-4 md:px-8 py-6 md:py-10 flex flex-col gap-6">
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-xs text-charcoal-subtle font-medium"
+            className="hidden lg:flex items-center gap-1.5 text-xs text-charcoal-subtle font-medium"
           >
             <button
               type="button"
@@ -774,10 +797,8 @@ export default function FeedPage({
             <span className="text-primary font-bold">Feeds &amp; Ajak Nongkrong</span>
           </nav>
 
-          <div className="w-full flex flex-col lg:flex-row gap-6 items-start">
+          <div className="w-full flex flex-col lg:flex-row gap-4 lg:gap-6 items-start">
             <FeedLeftSidebar
-              onOpenThreadModal={() => setShowThreadModal(true)}
-              onTriggerAppModal={handleTriggerAppModal}
               selectedFeedTab={selectedFeedTab}
               onSelectFeedTab={(tab) => {
                 setSelectedFeedTab(tab);
@@ -785,6 +806,8 @@ export default function FeedPage({
                   handleSelectFeedTypeFilter('all');
                 }
               }}
+              isMobileOpen={isMobileFeedNavOpen}
+              onCloseMobile={() => setIsMobileFeedNavOpen(false)}
               totalPostsCount={feedMeta.total || posts.length}
               myThreadsCount={myThreadsCount}
               likedPostsCount={likedPostsCount}
@@ -795,46 +818,73 @@ export default function FeedPage({
               currentUserInitials={currentUserInitials}
             />
 
-            <div className="flex-1 min-w-0 w-full flex flex-col gap-5">
-              <div className="sticky top-20 z-20 bg-surface/90 backdrop-blur-md py-1">
-                <div className="w-full bg-surface-card rounded-2xl p-1.5 shadow-xs border border-border-hairline">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 w-full bg-surface-container-low p-1 rounded-xl">
+            <div className="flex-1 min-w-0 w-full flex flex-col gap-4 sm:gap-5">
+              <div className="lg:hidden flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileFeedNavOpen(true)}
+                  aria-expanded={isMobileFeedNavOpen}
+                  aria-label="Buka navigasi feed"
+                  className="min-h-[44px] w-full px-4 py-2.5 rounded-2xl bg-surface-card border border-border-hairline shadow-xs flex items-center justify-between gap-2 text-xs font-bold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <span className="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">
+                      menu
+                    </span>
+                    <span className="truncate">Navigasi Feed: {getFeedTabLabel(selectedFeedTab)}</span>
+                  </span>
+                  <span className="material-symbols-outlined text-[18px] text-charcoal-subtle shrink-0" aria-hidden="true">
+                    expand_more
+                  </span>
+                </button>
+              </div>
+
+              <div className="sticky top-20 z-20 bg-surface/95 backdrop-blur-md pt-1">
+                <div className="w-full sm:bg-surface-card sm:rounded-2xl sm:p-1.5 sm:shadow-xs sm:border sm:border-border-hairline border-b border-border-hairline">
+                  <div
+                    role="tablist"
+                    aria-label="Filter tipe linimasa Feeds"
+                    className="grid grid-cols-3 sm:gap-1.5 w-full sm:bg-surface-container-low sm:p-1 sm:rounded-xl"
+                  >
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={selectedFeedType === 'all'}
                       onClick={() => handleSelectFeedTypeFilter('all')}
-                      className={`w-full min-h-[44px] py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                      className={`w-full min-h-[44px] py-2.5 px-1.5 sm:px-3 sm:rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center border-b-2 sm:border-b-0 -mb-px sm:mb-0 ${
                         selectedFeedType === 'all'
-                          ? 'bg-surface-card text-on-surface shadow-xs font-extrabold'
-                          : 'text-charcoal-subtle hover:text-on-surface hover:bg-surface-card/50'
+                          ? 'border-primary text-on-surface font-extrabold sm:bg-surface-card sm:shadow-xs'
+                          : 'border-transparent text-charcoal-subtle hover:text-on-surface sm:hover:bg-surface-card/50'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">dynamic_feed</span>
-                      <span>Semua Linimasa</span>
+                      <span className="truncate">Semua Linimasa</span>
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={selectedFeedType === 'thread'}
                       onClick={() => handleSelectFeedTypeFilter('thread')}
-                      className={`w-full min-h-[44px] py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                      className={`w-full min-h-[44px] py-2.5 px-1.5 sm:px-3 sm:rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center border-b-2 sm:border-b-0 -mb-px sm:mb-0 ${
                         selectedFeedType === 'thread'
-                          ? 'bg-surface-card text-on-surface shadow-xs font-extrabold'
-                          : 'text-charcoal-subtle hover:text-on-surface hover:bg-surface-card/50'
+                          ? 'border-primary text-on-surface font-extrabold sm:bg-surface-card sm:shadow-xs'
+                          : 'border-transparent text-charcoal-subtle hover:text-on-surface sm:hover:bg-surface-card/50'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chat_bubble</span>
                       <span className="truncate">Utas &amp; Review</span>
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={selectedFeedType === 'hangout'}
                       onClick={() => handleSelectFeedTypeFilter('hangout')}
-                      className={`w-full min-h-[44px] py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                      className={`w-full min-h-[44px] py-2.5 px-1.5 sm:px-3 sm:rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 sm:border-b-0 -mb-px sm:mb-0 ${
                         selectedFeedType === 'hangout'
-                          ? 'bg-surface-card text-on-surface shadow-xs font-extrabold'
-                          : 'text-charcoal-subtle hover:text-on-surface hover:bg-surface-card/50'
+                          ? 'border-primary text-on-surface font-extrabold sm:bg-surface-card sm:shadow-xs'
+                          : 'border-transparent text-charcoal-subtle hover:text-on-surface sm:hover:bg-surface-card/50'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">groups</span>
                       <span className="truncate">Ajak Nongkrong</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-primary-container text-on-primary-fixed uppercase tracking-wider">
+                      <span className="hidden sm:inline-block text-[9px] font-bold px-1.5 py-0.5 rounded bg-primary-container text-on-primary-fixed uppercase tracking-wider shrink-0">
                         Mobile
                       </span>
                     </button>
@@ -1026,6 +1076,77 @@ export default function FeedPage({
         onClearUploadedImage={handleClearUploadedImage}
         handleCreateThreadSubmit={handleCreateThreadSubmit}
       />
+
+      {selectedPostId === null && (
+        <div
+          ref={fabContainerRef}
+          className="fixed right-4 bottom-24 lg:bottom-8 lg:right-8 z-40 flex flex-col items-end gap-2.5"
+        >
+          {isFabMenuOpen && (
+            <div
+              id="feed-fab-menu"
+              role="menu"
+              aria-label="Pilih jenis postingan"
+              className="flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsFabMenuOpen(false);
+                  setShowThreadModal(true);
+                }}
+                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-inverse-surface hover:bg-black text-inverse-on-surface font-bold text-xs shadow-lg border border-border-hairline inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px] text-primary-container" aria-hidden="true">
+                  edit_note
+                </span>
+                <span>Buat Utasan</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary-container text-on-primary-fixed font-extrabold">
+                  +10 XP
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  setIsFabMenuOpen(false);
+                  handleTriggerAppModal('invite', e);
+                }}
+                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface-card hover:bg-surface-container text-on-surface font-bold text-xs shadow-lg border border-border-hairline inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+                  smartphone
+                </span>
+                <span>Buat Ajakan</span>
+                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-primary-container text-on-primary-fixed font-extrabold">
+                  App
+                </span>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsFabMenuOpen((prev) => !prev)}
+            aria-expanded={isFabMenuOpen}
+            aria-haspopup="menu"
+            aria-controls="feed-fab-menu"
+            aria-label={isFabMenuOpen ? 'Tutup menu buat postingan' : 'Buat utasan atau ajakan nongkrong'}
+            className="w-14 h-14 rounded-full bg-inverse-surface hover:bg-black text-inverse-on-surface shadow-xl border border-border-hairline flex items-center justify-center transition-all cursor-pointer active:scale-95"
+          >
+            <span
+              className={`material-symbols-outlined text-[28px] transition-transform duration-200 ${
+                isFabMenuOpen ? 'rotate-45' : ''
+              }`}
+              aria-hidden="true"
+            >
+              add
+            </span>
+          </button>
+        </div>
+      )}
 
       <WebAcquisitionModal
         isOpen={showAppAcquisitionModal}

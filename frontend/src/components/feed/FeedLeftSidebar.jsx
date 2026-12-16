@@ -1,8 +1,13 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
-export default function FeedLeftSidebar({
-  onOpenThreadModal,
-  onTriggerAppModal,
+const TAB_LABELS = {
+  all: 'Semua Utas',
+  my_threads: 'Utas Saya',
+  liked: 'Utas Disukai',
+  my_replies: 'Balasan Saya',
+};
+
+function FeedNavBody({
   selectedFeedTab,
   onSelectFeedTab,
   totalPostsCount,
@@ -15,37 +20,7 @@ export default function FeedLeftSidebar({
   currentUserInitials,
 }) {
   return (
-    <aside className="w-full lg:w-60 xl:w-64 shrink-0 bg-surface-card border border-border-hairline rounded-3xl p-5 shadow-xs flex flex-col gap-5 lg:sticky lg:top-24">
-      <div className="flex flex-col gap-2.5">
-        <button
-          type="button"
-          onClick={onOpenThreadModal}
-          className="w-full py-3 px-4 rounded-2xl bg-inverse-surface hover:bg-black text-inverse-on-surface font-bold text-xs md:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-[18px] text-primary-container">
-            edit_note
-          </span>
-          <span>+ Buat Utasan</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={(e) => onTriggerAppModal('invite', e)}
-          className="w-full py-3 px-4 rounded-2xl bg-surface-container hover:bg-surface-container-high text-on-surface font-bold text-xs md:text-sm flex items-center justify-center gap-2 border border-border-hairline shadow-2xs transition-colors cursor-pointer group"
-          title="Fitur eksklusif aplikasi mobile"
-        >
-          <span className="material-symbols-outlined text-[18px] text-primary transition-transform">
-            smartphone
-          </span>
-          <span>+ Buat Ajakan</span>
-          <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded-md bg-primary-container text-on-primary-fixed">
-            App
-          </span>
-        </button>
-      </div>
-
-      <div className="h-px bg-border-hairline" />
-
+    <>
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-subtle px-2 mb-1">
           Navigasi Feed
@@ -54,14 +29,14 @@ export default function FeedLeftSidebar({
         <button
           type="button"
           onClick={() => onSelectFeedTab('all')}
-          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+          className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'all'
               ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
               : 'text-on-surface hover:bg-surface-container'
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[18px]">dynamic_feed</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">dynamic_feed</span>
             <span>Semua Utas</span>
           </div>
           <span className="text-[11px] opacity-75 font-bold">{totalPostsCount}</span>
@@ -70,14 +45,14 @@ export default function FeedLeftSidebar({
         <button
           type="button"
           onClick={() => onSelectFeedTab('my_threads')}
-          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+          className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'my_threads'
               ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
               : 'text-on-surface hover:bg-surface-container'
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[18px] text-primary">
+            <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
               edit_note
             </span>
             <span>Utas Saya</span>
@@ -90,14 +65,14 @@ export default function FeedLeftSidebar({
         <button
           type="button"
           onClick={() => onSelectFeedTab('liked')}
-          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+          className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'liked'
               ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
               : 'text-on-surface hover:bg-surface-container'
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[18px] text-rose-500">
+            <span className="material-symbols-outlined text-[18px] text-rose-500" aria-hidden="true">
               favorite
             </span>
             <span>Utas Disukai</span>
@@ -110,14 +85,14 @@ export default function FeedLeftSidebar({
         <button
           type="button"
           onClick={() => onSelectFeedTab('my_replies')}
-          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+          className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             selectedFeedTab === 'my_replies'
               ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
               : 'text-on-surface hover:bg-surface-container'
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[18px] text-primary">
+            <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
               reply
             </span>
             <span>Balasan Saya</span>
@@ -137,14 +112,109 @@ export default function FeedLeftSidebar({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-bold text-on-surface truncate">{currentUserName}</span>
-            <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded border bg-amber-100 text-amber-900 border-amber-300">
+            <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-amber-100 text-amber-900 border-amber-300 shrink-0">
               {currentUserRole}
             </span>
           </div>
           <p className="text-[10px] text-charcoal-subtle truncate">{currentUserCampus}</p>
         </div>
       </div>
-    </aside>
+    </>
   );
 }
 
+export function getFeedTabLabel(tab) {
+  return TAB_LABELS[tab] || TAB_LABELS.all;
+}
+
+export default function FeedLeftSidebar({
+  selectedFeedTab,
+  onSelectFeedTab,
+  isMobileOpen = false,
+  onCloseMobile,
+  totalPostsCount,
+  myThreadsCount,
+  likedPostsCount,
+  myRepliesCount,
+  currentUserName,
+  currentUserRole,
+  currentUserCampus,
+  currentUserInitials,
+}) {
+  useEffect(() => {
+    if (!isMobileOpen || !onCloseMobile) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onCloseMobile();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, onCloseMobile]);
+
+  const handleSelectTab = (tab) => {
+    onSelectFeedTab(tab);
+    if (isMobileOpen && onCloseMobile) {
+      onCloseMobile();
+    }
+  };
+
+  return (
+    <>
+      <aside className="hidden lg:flex w-full lg:w-60 xl:w-64 shrink-0 bg-surface-card border border-border-hairline rounded-3xl p-5 shadow-xs flex-col gap-5 lg:sticky lg:top-24">
+        <FeedNavBody
+          selectedFeedTab={selectedFeedTab}
+          onSelectFeedTab={handleSelectTab}
+          totalPostsCount={totalPostsCount}
+          myThreadsCount={myThreadsCount}
+          likedPostsCount={likedPostsCount}
+          myRepliesCount={myRepliesCount}
+          currentUserName={currentUserName}
+          currentUserRole={currentUserRole}
+          currentUserCampus={currentUserCampus}
+          currentUserInitials={currentUserInitials}
+        />
+      </aside>
+
+      {isMobileOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+          onClick={onCloseMobile}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu Navigasi Feed"
+        >
+          <div
+            className="bg-surface-card w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 pb-8 sm:pb-6 shadow-2xl border-t sm:border border-border-hairline flex flex-col gap-4 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-border-hairline">
+              <span className="text-sm font-bold text-on-surface">Menu Navigasi Feed</span>
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Tutup navigasi feed"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-surface-container text-charcoal-subtle hover:text-on-surface cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+              </button>
+            </div>
+
+            <FeedNavBody
+              selectedFeedTab={selectedFeedTab}
+              onSelectFeedTab={handleSelectTab}
+              totalPostsCount={totalPostsCount}
+              myThreadsCount={myThreadsCount}
+              likedPostsCount={likedPostsCount}
+              myRepliesCount={myRepliesCount}
+              currentUserName={currentUserName}
+              currentUserRole={currentUserRole}
+              currentUserCampus={currentUserCampus}
+              currentUserInitials={currentUserInitials}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -48,7 +48,7 @@ export default function FeedDetailView({
     <div className="max-w-[860px] w-full mx-auto px-4 md:px-8 py-6 md:py-10 flex flex-col gap-6 animate-in fade-in duration-200">
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-1.5 text-xs text-charcoal-subtle font-medium"
+        className="hidden lg:flex items-center gap-1.5 text-xs text-charcoal-subtle font-medium"
       >
         <button
           type="button"
