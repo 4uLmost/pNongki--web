@@ -139,10 +139,44 @@ export function getFeedTabLabel(tab) {
   return TAB_LABELS[tab] || TAB_LABELS.all;
 }
 
-export default function FeedLeftSidebar(props) {
+export default function FeedLeftSidebar({
+  onOpenThreadModal,
+  onTriggerAppModal,
+  ...navProps
+}) {
   return (
     <aside className="hidden lg:flex w-full lg:w-60 xl:w-64 shrink-0 bg-surface-card border border-border-hairline rounded-3xl p-5 shadow-xs flex-col gap-5 lg:sticky lg:top-24">
-      <FeedNavBody {...props} />
+      <div className="flex flex-col gap-2.5">
+        <button
+          type="button"
+          onClick={onOpenThreadModal}
+          className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-inverse-surface hover:bg-black text-inverse-on-surface font-bold text-xs md:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[18px] text-primary-container" aria-hidden="true">
+            edit_note
+          </span>
+          <span>+ Buat Utasan</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => onTriggerAppModal?.('invite', e)}
+          className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-surface-container hover:bg-surface-container-high text-on-surface font-bold text-xs md:text-sm flex items-center justify-center gap-2 border border-border-hairline shadow-2xs transition-colors cursor-pointer group"
+          title="Fitur eksklusif aplikasi mobile"
+        >
+          <span className="material-symbols-outlined text-[18px] text-primary transition-transform" aria-hidden="true">
+            smartphone
+          </span>
+          <span>+ Buat Ajakan</span>
+          <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded-md bg-primary-container text-on-primary-fixed">
+            App
+          </span>
+        </button>
+      </div>
+
+      <div className="h-px bg-border-hairline" />
+
+      <FeedNavBody {...navProps} />
     </aside>
   );
 }

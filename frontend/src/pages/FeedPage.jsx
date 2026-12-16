@@ -874,6 +874,8 @@ export default function FeedPage({
 
           <div className="w-full flex flex-col lg:flex-row gap-4 lg:gap-6 items-start">
             <FeedLeftSidebar
+              onOpenThreadModal={() => setShowThreadModal(true)}
+              onTriggerAppModal={handleTriggerAppModal}
               selectedFeedTab={selectedFeedTab}
               onSelectFeedTab={handleSelectFeedTab}
               totalPostsCount={feedMeta.total || posts.length}
@@ -1231,7 +1233,7 @@ export default function FeedPage({
       {selectedPostId === null && (
         <div
           ref={fabContainerRef}
-          className="fixed right-4 bottom-24 lg:bottom-8 lg:right-8 z-40 flex flex-col items-end gap-2.5"
+          className="lg:hidden fixed right-4 bottom-24 z-40 flex flex-col items-end gap-2.5"
         >
           {isFabMenuOpen && (
             <div
