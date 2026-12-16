@@ -19,6 +19,7 @@ export function FeedNavBody({
   currentUserCampus,
   currentUserInitials,
   isMenu = false,
+  showUserCard = true,
 }) {
   const itemRole = isMenu ? 'menuitem' : undefined;
 
@@ -110,22 +111,26 @@ export function FeedNavBody({
         </button>
       </div>
 
-      <div className="h-px bg-border-hairline" />
+      {showUserCard && (
+        <>
+          <div className="h-px bg-border-hairline" />
 
-      <div className="flex items-center gap-3 p-3 rounded-2xl bg-surface-container-low border border-border-hairline">
-        <div className="w-10 h-10 rounded-xl bg-primary-container text-on-surface font-bold text-xs flex items-center justify-center shrink-0">
-          {currentUserInitials}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-bold text-on-surface truncate">{currentUserName}</span>
-            <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-amber-100 text-amber-900 border-amber-300 shrink-0">
-              {currentUserRole}
-            </span>
+          <div className="flex items-center gap-3 p-3 rounded-2xl bg-surface-container-low border border-border-hairline">
+            <div className="w-10 h-10 rounded-xl bg-primary-container text-on-surface font-bold text-xs flex items-center justify-center shrink-0">
+              {currentUserInitials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-on-surface truncate">{currentUserName}</span>
+                <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-amber-100 text-amber-900 border-amber-300 shrink-0">
+                  {currentUserRole}
+                </span>
+              </div>
+              <p className="text-[10px] text-charcoal-subtle truncate">{currentUserCampus}</p>
+            </div>
           </div>
-          <p className="text-[10px] text-charcoal-subtle truncate">{currentUserCampus}</p>
-        </div>
-      </div>
+        </>
+      )}
     </>
   );
 }

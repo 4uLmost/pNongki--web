@@ -40,10 +40,6 @@ export default function WebAcquisitionModal({
           <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
         </button>
 
-        <div className="w-16 h-16 rounded-3xl bg-primary-container text-on-primary-container mx-auto flex items-center justify-center mb-4 shadow-sm">
-          <span className="material-symbols-outlined text-[32px]" aria-hidden="true">group_add</span>
-        </div>
-
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container/40 text-on-primary-fixed text-xs font-bold mb-2">
           <span>Fitur Eksklusif Aplikasi Mobile</span>
         </div>
@@ -61,7 +57,7 @@ export default function WebAcquisitionModal({
             : 'Menghubungi pengajak dan konfirmasi slot secara instan dapat kamu lakukan langsung melalui aplikasi mobile pNongki!.'}
         </p>
 
-        <div className="p-4 bg-surface-container-low rounded-2xl border border-border-hairline max-w-[200px] mx-auto mb-6 flex flex-col items-center">
+        <div className="hidden lg:flex p-4 bg-surface-container-low rounded-2xl border border-border-hairline max-w-[200px] mx-auto mb-6 flex-col items-center">
           <div className="w-36 h-36 bg-surface-card p-2 rounded-xl border border-border-hairline flex items-center justify-center shadow-2xs">
             <svg
               className="w-full h-full text-on-surface"
