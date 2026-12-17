@@ -4,6 +4,7 @@ export default function Navbar({
   currentPage,
   onNavigate,
   onBack,
+  subPageHeader = null,
   onOpenDetailSearch,
   onOpenDetailAi,
   favoritesCount = 0,
@@ -16,6 +17,12 @@ export default function Navbar({
 }) {
   const isDetailPage = currentPage === 'detail';
   const isWriteReviewPage = currentPage === 'tulis-ulasan';
+  const simplifiedHeader = isWriteReviewPage
+    ? {
+        title: 'Tulis Ulasan',
+        onBack: () => (onBack ? onBack() : onNavigate('detail')),
+      }
+    : subPageHeader || null;
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
@@ -138,15 +145,15 @@ export default function Navbar({
       <header className="fixed top-0 w-full z-50 bg-surface-card/95 backdrop-blur-md border-b border-border-hairline shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
         <div
           className={`h-16 lg:h-20 max-w-[1440px] mx-auto px-3 sm:px-4 md:px-8 flex items-center justify-between ${
-            isDetailPage || isWriteReviewPage ? 'gap-2 sm:gap-3 lg:gap-4' : 'gap-4'
+            isDetailPage || simplifiedHeader ? 'gap-2 sm:gap-3 lg:gap-4' : 'gap-4'
           }`}
         >
-        {isWriteReviewPage ? (
+        {simplifiedHeader ? (
           <>
             <button
               type="button"
-              onClick={() => (onBack ? onBack() : onNavigate('detail'))}
-              aria-label="Kembali ke detail tempat"
+              onClick={simplifiedHeader.onBack}
+              aria-label={`Kembali dari ${simplifiedHeader.title}`}
               className="min-w-11 min-h-11 px-2 sm:px-3.5 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center gap-1.5 text-sm font-bold shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -155,8 +162,9 @@ export default function Navbar({
               <span>Kembali</span>
             </button>
             <span className="text-sm sm:text-base font-extrabold text-on-surface truncate">
-              Tulis Ulasan
+              {simplifiedHeader.title}
             </span>
+            {subPageHeader && <div className="w-11 shrink-0" aria-hidden="true" />}
           </>
         ) : isDetailPage ? (
           <>
@@ -300,6 +308,7 @@ export default function Navbar({
         )}
 
         {/* Mobile Right Menu Dropdown */}
+        {!subPageHeader && (
         <div className="relative lg:hidden" ref={mobileMenuRef}>
           <button
             ref={mobileMenuBtnRef}
@@ -548,8 +557,10 @@ export default function Navbar({
             </div>
           )}
         </div>
+        )}
 
         {/* Desktop Right Action Icons & Auth */}
+        {!subPageHeader && (
         <div className="hidden lg:flex items-center gap-3">
           <div className="flex items-center gap-1">
             {/* Tombol Favorit */}
@@ -749,11 +760,12 @@ export default function Navbar({
             </button>
           )}
         </div>
+        )}
       </div>
       </header>
 
       {/* Mobile Bottom Navigation */}
-      {!isDetailPage && !isWriteReviewPage && (
+      {!isDetailPage && !simplifiedHeader && (
         <nav
           aria-label="Navigasi utama mobile"
           className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface-card/95 backdrop-blur-md border-t border-border-hairline shadow-[0_-2px_12px_rgba(26,28,27,0.06)] pb-[env(safe-area-inset-bottom)]"

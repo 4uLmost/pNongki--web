@@ -47,11 +47,8 @@ export default function GamificationCards({
           </div>
 
           <span
-            className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1 rounded-full border shadow-2xs backdrop-blur-xs ${activeCardLevel.badgeStyle}`}
+            className={`inline-flex items-center text-xs font-extrabold px-3 py-1 rounded-full border shadow-2xs backdrop-blur-xs ${activeCardLevel.badgeStyle}`}
           >
-            <span className="material-symbols-outlined text-[14px]">
-              {activeCardLevel.icon}
-            </span>
             <span>{activeCardLevel.name}</span>
           </span>
         </div>

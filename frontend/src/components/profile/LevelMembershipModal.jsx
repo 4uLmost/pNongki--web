@@ -283,11 +283,8 @@ export default function LevelMembershipModal({
                       pNongki<span className={lvl.accentColor}>!</span>
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full border shadow-2xs backdrop-blur-xs ${lvl.badgeStyle}`}
+                      className={`inline-flex items-center text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full border shadow-2xs backdrop-blur-xs ${lvl.badgeStyle}`}
                     >
-                      <span className="material-symbols-outlined text-[13px] sm:text-[14px]">
-                        {lvl.icon}
-                      </span>
                       <span>{lvl.name}</span>
                     </span>
                   </div>
@@ -390,12 +387,7 @@ export default function LevelMembershipModal({
         <div className="rounded-3xl border border-white/15 bg-black/45 backdrop-blur-2xl p-5 sm:p-6 shadow-2xl text-white transition-all duration-500">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-white/10">
             <div>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[20px] text-primary-container">
-                    {currentLevel.icon}
-                  </span>
-                </div>
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <h4 className="font-black text-lg sm:text-xl text-white">
                   {currentLevel.name}
                 </h4>

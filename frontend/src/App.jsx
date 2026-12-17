@@ -93,6 +93,7 @@ function AppContent() {
   const [tambahTempatMode, setTambahTempatMode] = useState('normal');
   const [exploreParams, setExploreParams] = useState(getInitialExploreParams);
   const [profileParams, setProfileParams] = useState({ tab: null, modal: null });
+  const [profileSubHeader, setProfileSubHeader] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
   const [backendStatus, setBackendStatus] = useState({
     connected: false,
@@ -241,6 +242,9 @@ function AppContent() {
     if (currentPage === 'tulis-ulasan' && !activeUser) {
       setAuthNotice('Silakan masuk terlebih dahulu untuk menulis ulasan.');
       setCurrentPage('login');
+    }
+    if (currentPage !== 'profile' && currentPage !== 'profil') {
+      setProfileSubHeader(null);
     }
   }, [currentPage, user]);
 
@@ -599,10 +603,15 @@ function AppContent() {
 
   const isAuthPage = currentPage === 'login' || currentPage === 'register';
 
+  const activeProfileSubHeader =
+    currentPage === 'profile' || currentPage === 'profil' ? profileSubHeader : null;
+
   return (
     <div
       className={`bg-surface font-sans text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-fixed ${
-        isAuthPage || currentPage === 'detail' || currentPage === 'tulis-ulasan' ? '' : 'pb-16 lg:pb-0'
+        isAuthPage || currentPage === 'detail' || currentPage === 'tulis-ulasan' || activeProfileSubHeader
+          ? ''
+          : 'pb-16 lg:pb-0'
       }`}
     >
       {/* 1. REUSABLE NAVBAR (Disembunyikan pada Halaman Login & Register) */}
@@ -611,6 +620,7 @@ function AppContent() {
           currentPage={currentPage}
           onNavigate={handleNavigate}
           onBack={currentPage === 'tulis-ulasan' ? handleWriteReviewCancel : handleDetailBack}
+          subPageHeader={activeProfileSubHeader}
           onOpenDetailSearch={() => setDetailSearchOpen(true)}
           onOpenDetailAi={() => setDetailAiOpen(true)}
           favoritesCount={favorites.length}
@@ -796,6 +806,8 @@ function AppContent() {
             initialModal={profileParams.modal}
             scrollToRewards={profileParams.scrollToRewards}
             currentUser={user}
+            isDesktop={isDesktop}
+            onSubHeaderChange={setProfileSubHeader}
             onOpenPartnershipModal={() => setPartnershipModalOpen(true)}
             onRefreshNotifications={fetchUserNotifications}
             isLoadingPlaces={isPlacesLoading}

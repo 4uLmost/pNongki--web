@@ -9,7 +9,8 @@ import {
 } from '../components/profile/membershipData';
 import ProfileHeader from '../components/profile/ProfileHeader';
 import GamificationCards from '../components/profile/GamificationCards';
-import ProfileTabsNav from '../components/profile/ProfileTabsNav';
+import ProfileTabsNav, { PROFILE_TAB_LABELS } from '../components/profile/ProfileTabsNav';
+import ProfileSettingsView from '../components/profile/ProfileSettingsView';
 import MyPlacesTab from '../components/profile/MyPlacesTab';
 import PartnershipTab from '../components/profile/PartnershipTab';
 import RewardCatalogTab from '../components/profile/RewardCatalogTab';
@@ -19,7 +20,6 @@ import ActivityTab from '../components/profile/ActivityTab';
 import ConfirmExchangeModal from '../components/profile/ConfirmExchangeModal';
 import SuccessRedeemModal from '../components/profile/SuccessRedeemModal';
 import ClaimReceiptModal from '../components/profile/ClaimReceiptModal';
-import EditProfileModal from '../components/profile/EditProfileModal';
 import EditPlaceModal from '../components/profile/EditPlaceModal';
 import DeletePlaceModal from '../components/profile/DeletePlaceModal';
 import LevelMembershipModal from '../components/profile/LevelMembershipModal';
@@ -33,6 +33,8 @@ export default function ProfilePage({
   initialTab,
   scrollToRewards = false,
   currentUser = null,
+  isDesktop = true,
+  onSubHeaderChange,
   onOpenPartnershipModal,
   onRefreshNotifications,
 }) {
@@ -40,6 +42,7 @@ export default function ProfilePage({
   const updateUserData = auth.updateUserData;
 
   const [userProfile, setUserProfile] = useState(() => ({
+    email: currentUser?.email || '',
     name: currentUser?.name || currentUser?.full_name || 'User pNongki!',
     campus: currentUser?.campus || '',
     phone: currentUser?.phone || currentUser?.phoneNumber || '',
@@ -71,6 +74,10 @@ export default function ProfilePage({
   );
 
   const [activeTab, setActiveTab] = useState(initialTab || 'tempat-saya');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [mobileSection, setMobileSection] = useState(() =>
+    scrollToRewards && initialTab ? initialTab : null,
+  );
   const [selectedRewardType, setSelectedRewardType] = useState('all');
   const [rewards, setRewards] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
@@ -110,7 +117,43 @@ export default function ProfilePage({
   }));
 
   const [activeReceiptModal, setActiveReceiptModal] = useState(null);
-  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+
+  useEffect(() => {
+    if (!onSubHeaderChange) return undefined;
+    if (isSettingsOpen) {
+      onSubHeaderChange({
+        title: 'Pengaturan Profil',
+        onBack: () => setIsSettingsOpen(false),
+      });
+    } else if (!isDesktop && mobileSection) {
+      onSubHeaderChange({
+        title: PROFILE_TAB_LABELS[mobileSection] || 'Profil',
+        onBack: () => setMobileSection(null),
+      });
+    } else {
+      onSubHeaderChange(null);
+    }
+    return () => onSubHeaderChange(null);
+  }, [isSettingsOpen, isDesktop, mobileSection, onSubHeaderChange]);
+
+  const handleSelectSection = (tabId, { scrollDesktop = false } = {}) => {
+    setActiveTab(tabId);
+    if (!isDesktop) {
+      setMobileSection(tabId);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (scrollDesktop) {
+      setTimeout(() => {
+        const target =
+          document.getElementById('katalog-reward-section') ||
+          document.getElementById('profile-tabs-section');
+        if (target) {
+          const yOffset = -90;
+          const y = target.getBoundingClientRect().top + window.pageYOffset + yOffset;
+          window.scrollTo({ top: y, behavior: 'smooth' });
+        }
+      }, 50);
+    }
+  };
 
   const [confirmingReward, setConfirmingReward] = useState(null);
   const [isRedeeming, setIsRedeeming] = useState(false);
@@ -252,6 +295,7 @@ export default function ProfilePage({
         if (profile) {
           setUserProfile((prev) => ({
             ...prev,
+            email: profile.email || prev.email,
             name: profile.name || prev.name,
             campus: profile.campus ?? prev.campus,
             phone: profile.phone ?? prev.phone,
@@ -438,7 +482,7 @@ export default function ProfilePage({
         });
       }
 
-      setShowEditProfileModal(false);
+      setIsSettingsOpen(false);
       showToast('Profil berhasil diperbarui!');
     } catch (err) {
       console.error('Gagal memperbarui profil:', err);
@@ -545,6 +589,86 @@ export default function ProfilePage({
     }
   };
 
+  const renderTabContent = () => {
+    if (activeTab === 'tempat-saya') {
+      return (
+        <MyPlacesTab
+          myPlaces={myPlaces}
+          isLoadingProfileData={isLoadingProfileData}
+          profileLoadError={profileLoadError}
+          loadProfileData={loadProfileData}
+          onNavigate={onNavigate}
+          setEditingPlace={setEditingPlace}
+          setDeletingPlace={setDeletingPlace}
+        />
+      );
+    }
+    if (activeTab === 'kemitraan') {
+      return (
+        <PartnershipTab
+          businessClaims={uniqueBusinessClaims}
+          places={places}
+          isLoadingProfileData={isLoadingProfileData}
+          isClaimsLoading={isClaimsLoading}
+          profileLoadError={profileLoadError}
+          loadProfileData={loadProfileData}
+          onOpenPartnershipModal={onOpenPartnershipModal}
+          onNavigate={onNavigate}
+          onSelectPlace={onSelectPlace}
+          onDeleteClaim={handleDeleteClaim}
+          isDeletingClaimId={isDeletingClaimId}
+        />
+      );
+    }
+    if (activeTab === 'katalog-reward') {
+      return (
+        <RewardCatalogTab
+          selectedRewardType={selectedRewardType}
+          setSelectedRewardType={setSelectedRewardType}
+          pointsBalance={userProfile.pointsBalance}
+          isLoadingProfileData={isLoadingProfileData}
+          profileLoadError={profileLoadError}
+          loadProfileData={loadProfileData}
+          filteredRewards={filteredRewards}
+          handleInitiateRedeem={handleInitiateRedeem}
+        />
+      );
+    }
+    if (activeTab === 'riwayat-klaim') {
+      return (
+        <ClaimTicketsTab
+          claimsHistory={claimsHistory}
+          isLoadingProfileData={isLoadingProfileData}
+          profileLoadError={profileLoadError}
+          loadProfileData={loadProfileData}
+          setActiveReceiptModal={setActiveReceiptModal}
+          onOpenRewardCatalog={() => handleSelectSection('katalog-reward')}
+        />
+      );
+    }
+    if (activeTab === 'favorit') {
+      return (
+        <FavoritesTab
+          favoritePlaces={favoritePlaces}
+          onNavigate={onNavigate}
+          onSelectPlace={onSelectPlace}
+          onToggleFavorite={onToggleFavorite}
+        />
+      );
+    }
+    return (
+      <ActivityTab
+        isLoadingProfileData={isLoadingProfileData}
+        profileLoadError={profileLoadError}
+        loadProfileData={loadProfileData}
+        myPlacesCount={myPlaces.length}
+        activityStats={activityStats}
+      />
+    );
+  };
+
+  const showMobileSubPage = !isDesktop && Boolean(mobileSection);
+
   return (
     <div className="w-full bg-surface min-h-screen text-on-surface antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-fixed">
       {toastMessage && (
@@ -556,147 +680,105 @@ export default function ProfilePage({
         </div>
       )}
 
-      <div className="max-w-[1240px] w-full mx-auto px-4 md:px-8 py-6 md:py-10 flex flex-col gap-6">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 text-xs text-charcoal-subtle font-medium"
-        >
-          <button
-            type="button"
-            onClick={() => onNavigate && onNavigate('beranda')}
-            className="hover:text-on-surface transition-colors cursor-pointer"
-          >
-            Beranda
-          </button>
-          <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-          <span className="text-on-surface font-semibold">Akun Saya</span>
-          <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-          <span className="text-primary font-bold">Profil &amp; Saldo Poin</span>
-        </nav>
-
-        <ProfileHeader
-          userProfile={userProfile}
-          userLevel={userLevel}
-          userInitials={userInitials}
-          avatarPreviewUrl={avatarPreviewUrl}
-          onOpenEditProfile={() => {
-            setEditName(userProfile.name);
-            setEditCampus(userProfile.campus || '');
-            setEditPhone(userProfile.phone || '');
-            setEditAvatarUrl(userProfile.avatarUrl || null);
-            setPendingAvatarPreview(null);
-            setShowEditProfileModal(true);
-          }}
-          businessClaims={businessClaims}
-          places={places}
-          onOpenPartnershipModal={onOpenPartnershipModal}
-          onNavigate={onNavigate}
-          setActiveTab={setActiveTab}
-        />
-
-        <GamificationCards
-          userProfile={userProfile}
-          activeCardLevel={activeCardLevel}
-          nextLevel={nextLevel}
-          onOpenLevelModal={() => setShowLevelModal(true)}
-          onGoToRewardCatalog={() => {
-            setActiveTab('katalog-reward');
-            setTimeout(() => {
-              const target =
-                document.getElementById('katalog-reward-section') ||
-                document.getElementById('profile-tabs-section');
-              if (target) {
-                const yOffset = -90;
-                const y = target.getBoundingClientRect().top + window.pageYOffset + yOffset;
-                window.scrollTo({ top: y, behavior: 'smooth' });
-              }
-            }, 50);
-          }}
-        />
-
-        <ProfileTabsNav
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          myPlacesCount={myPlaces.length}
-          businessClaimsCount={uniqueBusinessClaims.length}
-          hasApprovedClaim={uniqueBusinessClaims.some((c) => {
-            const p = places.find(
-              (pl) => String(pl.id) === String(c.placeId || c.place_id)
-            );
-            const isPending =
-              c.status === 'pending' ||
-              c.partnership_status === 'pending' ||
-              p?.partnership_status === 'pending';
-            return (
-              !isPending &&
-              (c.status === 'approved' ||
-                c.partnership_status === 'approved' ||
-                p?.partnership_status === 'approved')
-            );
-          })}
-          claimsHistoryCount={claimsHistory.length}
-          favoritesCount={favorites.length}
-        />
-
-        {activeTab === 'tempat-saya' ? (
-          <MyPlacesTab
-            myPlaces={myPlaces}
-            isLoadingProfileData={isLoadingProfileData}
-            profileLoadError={profileLoadError}
-            loadProfileData={loadProfileData}
-            onNavigate={onNavigate}
-            setEditingPlace={setEditingPlace}
-            setDeletingPlace={setDeletingPlace}
+      <div className="max-w-[1240px] w-full mx-auto px-4 md:px-8 py-5 md:py-10 flex flex-col gap-5 md:gap-6">
+        {isSettingsOpen ? (
+          <ProfileSettingsView
+            email={userProfile.email}
+            name={editName}
+            setName={setEditName}
+            campus={editCampus}
+            setCampus={setEditCampus}
+            phone={editPhone}
+            setPhone={setEditPhone}
+            avatarUrl={editAvatarUrl}
+            onAvatarChange={(nextUrl, localPreview) => {
+              setEditAvatarUrl(nextUrl);
+              setPendingAvatarPreview(localPreview || null);
+            }}
+            userInitials={userInitials}
+            isSaving={isSavingProfile}
+            onSubmit={handleSaveProfile}
+            onCancel={() => setIsSettingsOpen(false)}
           />
-        ) : activeTab === 'kemitraan' ? (
-          <PartnershipTab
-            businessClaims={uniqueBusinessClaims}
-            places={places}
-            isLoadingProfileData={isLoadingProfileData}
-            isClaimsLoading={isClaimsLoading}
-            profileLoadError={profileLoadError}
-            loadProfileData={loadProfileData}
-            onOpenPartnershipModal={onOpenPartnershipModal}
-            onNavigate={onNavigate}
-            onSelectPlace={onSelectPlace}
-            onDeleteClaim={handleDeleteClaim}
-            isDeletingClaimId={isDeletingClaimId}
-          />
-        ) : activeTab === 'katalog-reward' ? (
-          <RewardCatalogTab
-            selectedRewardType={selectedRewardType}
-            setSelectedRewardType={setSelectedRewardType}
-            pointsBalance={userProfile.pointsBalance}
-            isLoadingProfileData={isLoadingProfileData}
-            profileLoadError={profileLoadError}
-            loadProfileData={loadProfileData}
-            filteredRewards={filteredRewards}
-            handleInitiateRedeem={handleInitiateRedeem}
-          />
-        ) : activeTab === 'riwayat-klaim' ? (
-          <ClaimTicketsTab
-            claimsHistory={claimsHistory}
-            isLoadingProfileData={isLoadingProfileData}
-            profileLoadError={profileLoadError}
-            loadProfileData={loadProfileData}
-            setActiveReceiptModal={setActiveReceiptModal}
-            onOpenRewardCatalog={() => setActiveTab('katalog-reward')}
-          />
-        ) : activeTab === 'favorit' ? (
-          <FavoritesTab
-            favoritePlaces={favoritePlaces}
-            onNavigate={onNavigate}
-            onSelectPlace={onSelectPlace}
-            onToggleFavorite={onToggleFavorite}
-          />
+        ) : showMobileSubPage ? (
+          renderTabContent()
         ) : (
-          <ActivityTab
-            isLoadingProfileData={isLoadingProfileData}
-            profileLoadError={profileLoadError}
-            loadProfileData={loadProfileData}
-            myPlacesCount={myPlaces.length}
-            activityStats={activityStats}
-          />
+          <>
+            <nav
+              aria-label="Breadcrumb"
+              className="hidden lg:flex items-center gap-1.5 text-xs text-charcoal-subtle font-medium"
+            >
+              <button
+                type="button"
+                onClick={() => onNavigate && onNavigate('beranda')}
+                className="hover:text-on-surface transition-colors cursor-pointer"
+              >
+                Beranda
+              </button>
+              <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+              <span className="text-on-surface font-semibold">Akun Saya</span>
+              <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+              <span className="text-primary font-bold">Profil &amp; Saldo Poin</span>
+            </nav>
+
+            <ProfileHeader
+              userProfile={userProfile}
+              userLevel={userLevel}
+              userInitials={userInitials}
+              avatarPreviewUrl={avatarPreviewUrl}
+              onOpenEditProfile={() => {
+                setEditName(userProfile.name);
+                setEditCampus(userProfile.campus || '');
+                setEditPhone(userProfile.phone || '');
+                setEditAvatarUrl(userProfile.avatarUrl || null);
+                setPendingAvatarPreview(null);
+                setIsSettingsOpen(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              businessClaims={businessClaims}
+              places={places}
+              onOpenPartnershipModal={onOpenPartnershipModal}
+              onNavigate={onNavigate}
+              setActiveTab={setActiveTab}
+              onSelectSection={handleSelectSection}
+            />
+
+            <GamificationCards
+              userProfile={userProfile}
+              activeCardLevel={activeCardLevel}
+              nextLevel={nextLevel}
+              onOpenLevelModal={() => setShowLevelModal(true)}
+              onGoToRewardCatalog={() =>
+                handleSelectSection('katalog-reward', { scrollDesktop: true })
+              }
+            />
+
+            <ProfileTabsNav
+              activeTab={activeTab}
+              onSelectTab={(tabId) => handleSelectSection(tabId)}
+              myPlacesCount={myPlaces.length}
+              businessClaimsCount={uniqueBusinessClaims.length}
+              hasApprovedClaim={uniqueBusinessClaims.some((c) => {
+                const p = places.find(
+                  (pl) => String(pl.id) === String(c.placeId || c.place_id)
+                );
+                const isPending =
+                  c.status === 'pending' ||
+                  c.partnership_status === 'pending' ||
+                  p?.partnership_status === 'pending';
+                return (
+                  !isPending &&
+                  (c.status === 'approved' ||
+                    c.partnership_status === 'approved' ||
+                    p?.partnership_status === 'approved')
+                );
+              })}
+              claimsHistoryCount={claimsHistory.length}
+              favoritesCount={favorites.length}
+            />
+
+            {isDesktop && renderTabContent()}
+          </>
         )}
       </div>
 
@@ -726,25 +808,6 @@ export default function ProfilePage({
         handleRefreshQr={handleRefreshQr}
         onClose={() => setActiveReceiptModal(null)}
         showToast={showToast}
-      />
-
-      <EditProfileModal
-        isOpen={showEditProfileModal}
-        name={editName}
-        setName={setEditName}
-        campus={editCampus}
-        setCampus={setEditCampus}
-        phone={editPhone}
-        setPhone={setEditPhone}
-        avatarUrl={editAvatarUrl}
-        onAvatarChange={(nextUrl, localPreview) => {
-          setEditAvatarUrl(nextUrl);
-          setPendingAvatarPreview(localPreview || null);
-        }}
-        userInitials={userInitials}
-        isSaving={isSavingProfile}
-        onSubmit={handleSaveProfile}
-        onClose={() => setShowEditProfileModal(false)}
       />
 
       <EditPlaceModal

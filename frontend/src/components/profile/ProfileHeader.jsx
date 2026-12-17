@@ -11,6 +11,7 @@ export default function ProfileHeader({
   onOpenPartnershipModal,
   onNavigate,
   setActiveTab,
+  onSelectSection,
 }) {
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const resolvedAvatar = !avatarLoadError
@@ -79,23 +80,12 @@ export default function ProfileHeader({
               </h1>
               {userLevel && (
                 <span
-                  className={`text-xs px-2.5 py-0.5 rounded-lg border flex items-center gap-1 shadow-2xs ${userLevel.profileBadgeStyle}`}
+                  className={`text-xs px-2.5 py-0.5 rounded-lg border inline-flex items-center shadow-2xs ${userLevel.profileBadgeStyle}`}
                 >
-                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                    {userLevel.icon}
-                  </span>
                   <span>{userLevel.name}</span>
                 </span>
               )}
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-surface-container text-on-surface uppercase tracking-wider border border-border-hairline">
-                {userProfile.role === 'user' || userProfile.role === 'mahasiswa' ? 'Mahasiswa' : userProfile.role?.toUpperCase()}
-              </span>
             </div>
-            {userProfile.campus && (
-              <p className="text-xs text-charcoal-subtle font-medium">
-                {userProfile.campus}
-              </p>
-            )}
             <div className="flex flex-wrap items-center gap-3 text-xs text-charcoal-subtle mt-0.5">
               <span className="inline-flex items-center gap-1 font-semibold text-on-surface">
                 <span className="material-symbols-outlined text-[15px] text-primary">military_tech</span>
@@ -132,9 +122,6 @@ export default function ProfileHeader({
               <h3 className="font-extrabold text-sm md:text-base text-on-surface">
                 Ajukan bisnis anda
               </h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-surface-container text-primary uppercase tracking-wider">
-                Mitra Kafe
-              </span>
               {hasApprovedClaim ? (
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-300">
                   <span className="material-symbols-outlined text-[13px]">verified</span>
@@ -158,11 +145,15 @@ export default function ProfileHeader({
             <button
               type="button"
               onClick={() => {
-                setActiveTab('kemitraan');
-                setTimeout(() => {
-                  const el = document.getElementById('profile-tabs-section');
-                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }, 50);
+                if (onSelectSection) {
+                  onSelectSection('kemitraan', { scrollDesktop: true });
+                } else if (setActiveTab) {
+                  setActiveTab('kemitraan');
+                  setTimeout(() => {
+                    const el = document.getElementById('profile-tabs-section');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }, 50);
+                }
               }}
               className="px-4 py-2.5 rounded-2xl border border-border-hairline hover:border-[#242424] text-on-surface text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer bg-surface-container/50 hover:bg-surface-container"
             >
