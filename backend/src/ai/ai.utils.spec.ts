@@ -1,7 +1,10 @@
 import type { PublicPlaceItem } from '../places/places.service.js';
 import {
   buildFallbackRecommendations,
+  buildFallbackReviewInsight,
   normalizePromptCacheKey,
+  normalizeReviewInsightPayload,
+  parseCachedReviewInsight,
   validateAndHydrateAiRecommendations,
 } from './ai.utils.js';
 
@@ -109,5 +112,64 @@ describe('ai.utils', () => {
     expect(fallback.recommendations).toHaveLength(2);
     expect(fallback.recommendations[0].placeId).toBe('study-1');
     expect(fallback.recommendations[0].matchScore).toBeGreaterThanOrEqual(80);
+  });
+
+  it('normalizes AI review insight payload and validates cached DB objects', () => {
+    const normalized = normalizeReviewInsightPayload({
+      overallSentiment: 'positive',
+      summary: '  Suasana tenang dengan WiFi cepat.  ',
+      strengths: ['WiFi cepat', 'wifi cepat', ' Colokan banyak ', ''],
+      weaknesses: ['Parkir sempit'],
+      actionItems: ['Tambah rak helm', 'Perjelas papan parkir'],
+    });
+
+    expect(normalized).toEqual({
+      overallSentiment: 'POSITIF',
+      summary: 'Suasana tenang dengan WiFi cepat.',
+      strengths: ['WiFi cepat', 'Colokan banyak'],
+      weaknesses: ['Parkir sempit'],
+      actionItems: ['Tambah rak helm', 'Perjelas papan parkir'],
+    });
+
+    const cached = parseCachedReviewInsight({
+      ...normalized,
+      analyzedReviewCount: 12,
+      totalReviewsAtGeneration: 12,
+      latestReviewCreatedAt: '2026-12-16T08:00:00.000Z',
+      source: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+    });
+
+    expect(cached?.analyzedReviewCount).toBe(12);
+    expect(cached?.source).toBe('gemini');
+    expect(parseCachedReviewInsight({ summary: 'Missing counts' })).toBeNull();
+  });
+
+  it('builds deterministic fallback review insight when Gemini is unavailable', () => {
+    const fallback = buildFallbackReviewInsight('Koffie Dago', [
+      {
+        score: 5,
+        reviewText: 'Tempatnya tenang dan colokan aman.',
+        facilityScore: 5,
+        atmosphereScore: 4,
+        valueScore: 4,
+        serviceScore: 5,
+        createdAt: '2026-12-16T10:00:00.000Z',
+      },
+      {
+        score: 4,
+        reviewText: 'Kopi enak tapi toilet perlu dicek berkala.',
+        facilityScore: 4,
+        atmosphereScore: 4,
+        valueScore: 4,
+        serviceScore: 3,
+        createdAt: '2026-12-15T10:00:00.000Z',
+      },
+    ]);
+
+    expect(fallback.overallSentiment).toBe('POSITIF');
+    expect(fallback.summary).toContain('Koffie Dago');
+    expect(fallback.strengths.length).toBeGreaterThan(0);
+    expect(fallback.actionItems.length).toBeGreaterThan(0);
   });
 });

@@ -1,30 +1,44 @@
 import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PartnershipStatus, PlaceStatus, Prisma } from '@prisma/client';
+import type { AuthenticatedUser } from '../auth/auth.types.js';
 import type { PublicPlaceItem } from '../places/places.service.js';
 import {
   DEFAULT_ORIGIN_LAT,
   DEFAULT_ORIGIN_LNG,
+  assertOwnerOrAdmin,
   calculateHaversineKm,
   isPlace24Hours,
   isPlaceOpenNow,
+  resolvePlaceWhere,
 } from '../places/places.utils.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   AI_CACHE_TTL_MS,
+  AI_INSIGHT_COOLDOWN_MS,
+  MAX_INSIGHT_REVIEWS,
   type GroundedAiRecommendation,
   type RawAiRecommendationItem,
+  type ReviewInsightSentiment,
+  type StoredReviewInsightCache,
   buildFallbackRecommendations,
+  buildFallbackReviewInsight,
   normalizePromptCacheKey,
+  normalizeReviewInsightPayload,
+  parseCachedReviewInsight,
   toCompactPromptCandidate,
   validateAndHydrateAiRecommendations,
 } from './ai.utils.js';
+import { PlaceReviewInsightDto } from './dto/place-review-insight.dto.js';
 import { RecommendPlacesDto } from './dto/recommend-places.dto.js';
 import {
   GEMINI_CLIENT_ADAPTER,
@@ -91,6 +105,57 @@ const RECOMMEND_RESPONSE_SCHEMA = {
   },
   required: ['summary', 'recommendations'],
 };
+
+const REVIEW_INSIGHT_RESPONSE_SCHEMA = {
+  type: GEMINI_SCHEMA_TYPES.OBJECT,
+  properties: {
+    overallSentiment: {
+      type: GEMINI_SCHEMA_TYPES.STRING,
+      enum: ['POSITIF', 'CAMPURAN', 'NEGATIF'],
+      description: 'Sentimen keseluruhan dari kumpulan ulasan pengunjung',
+    },
+    summary: {
+      type: GEMINI_SCHEMA_TYPES.STRING,
+      description: 'Ringkasan analisis ulasan dalam 2 sampai 3 kalimat bahasa Indonesia',
+    },
+    strengths: {
+      type: GEMINI_SCHEMA_TYPES.ARRAY,
+      items: { type: GEMINI_SCHEMA_TYPES.STRING },
+      description: 'Daftar 2 hingga 5 kekuatan utama yang sering dipuji pengunjung',
+    },
+    weaknesses: {
+      type: GEMINI_SCHEMA_TYPES.ARRAY,
+      items: { type: GEMINI_SCHEMA_TYPES.STRING },
+      description: 'Daftar 0 hingga 5 keluhan atau aspek yang perlu ditingkatkan',
+    },
+    actionItems: {
+      type: GEMINI_SCHEMA_TYPES.ARRAY,
+      items: { type: GEMINI_SCHEMA_TYPES.STRING },
+      description: 'Daftar 2 hingga 4 langkah perbaikan konkrit bagi pemilik tempat',
+    },
+  },
+  required: ['overallSentiment', 'summary', 'strengths', 'weaknesses', 'actionItems'],
+};
+
+export interface AiReviewInsightResponse {
+  placeId: string;
+  overallSentiment: ReviewInsightSentiment;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+  actionItems: string[];
+  meta: {
+    source: 'gemini' | 'fallback';
+    model: string;
+    cached: boolean;
+    analyzedReviewCount: number;
+    totalReviews: number;
+    updatedAt: string | null;
+    cooldownSeconds: number;
+    cooldownRemainingSec: number;
+    fallbackReason?: string;
+  };
+}
 
 @Injectable()
 export class AiService {
@@ -336,5 +401,226 @@ export class AiService {
     await this.cacheManager.set(cacheKey, result, ttlMs);
 
     return result;
+  }
+
+  async generatePlaceReviewInsight(
+    idOrSlug: string,
+    actor: AuthenticatedUser,
+    dto: PlaceReviewInsightDto = {},
+  ): Promise<AiReviewInsightResponse> {
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        ownerId: true,
+        aiInsightJson: true,
+        aiInsightUpdatedAt: true,
+      },
+    });
+
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    assertOwnerOrAdmin(
+      place,
+      actor,
+      'Anda tidak berwenang mengakses AI Review Insight tempat ini.',
+    );
+
+    const [totalReviews, latestReviews] = await Promise.all([
+      this.prisma.rating.count({ where: { placeId: place.id } }),
+      this.prisma.rating.findMany({
+        where: { placeId: place.id },
+        select: {
+          id: true,
+          score: true,
+          reviewText: true,
+          visitWith: true,
+          facilityScore: true,
+          atmosphereScore: true,
+          valueScore: true,
+          serviceScore: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: MAX_INSIGHT_REVIEWS,
+      }),
+    ]);
+
+    const latestReviewCreatedAt = latestReviews[0]?.createdAt
+      ? latestReviews[0].createdAt instanceof Date
+        ? latestReviews[0].createdAt.toISOString()
+        : new Date(latestReviews[0].createdAt).toISOString()
+      : null;
+
+    if (latestReviews.length === 0) {
+      const emptyInsight = buildFallbackReviewInsight(place.name, []);
+      return {
+        placeId: place.id,
+        ...emptyInsight,
+        meta: {
+          source: 'fallback',
+          model: this.geminiAdapter.getModelName(),
+          cached: false,
+          analyzedReviewCount: 0,
+          totalReviews: 0,
+          updatedAt: null,
+          cooldownSeconds: Math.round(AI_INSIGHT_COOLDOWN_MS / 1000),
+          cooldownRemainingSec: 0,
+        },
+      };
+    }
+
+    const cached = parseCachedReviewInsight(place.aiInsightJson);
+    const updatedAtDate =
+      place.aiInsightUpdatedAt instanceof Date
+        ? place.aiInsightUpdatedAt
+        : place.aiInsightUpdatedAt
+          ? new Date(place.aiInsightUpdatedAt)
+          : null;
+    const updatedAtIso =
+      updatedAtDate && !Number.isNaN(updatedAtDate.getTime())
+        ? updatedAtDate.toISOString()
+        : null;
+
+    const hasNewReviews =
+      !cached ||
+      cached.totalReviewsAtGeneration !== totalReviews ||
+      cached.latestReviewCreatedAt !== latestReviewCreatedAt;
+
+    const elapsedMs = updatedAtDate ? Date.now() - updatedAtDate.getTime() : Infinity;
+    const cooldownRemainingSec =
+      elapsedMs < AI_INSIGHT_COOLDOWN_MS
+        ? Math.max(1, Math.ceil((AI_INSIGHT_COOLDOWN_MS - elapsedMs) / 1000))
+        : 0;
+
+    if (!dto.forceRefresh && cached && !hasNewReviews) {
+      return {
+        placeId: place.id,
+        overallSentiment: cached.overallSentiment,
+        summary: cached.summary,
+        strengths: cached.strengths,
+        weaknesses: cached.weaknesses,
+        actionItems: cached.actionItems,
+        meta: {
+          source: cached.source,
+          model: cached.model,
+          cached: true,
+          analyzedReviewCount: cached.analyzedReviewCount,
+          totalReviews,
+          updatedAt: updatedAtIso,
+          cooldownSeconds: Math.round(AI_INSIGHT_COOLDOWN_MS / 1000),
+          cooldownRemainingSec,
+        },
+      };
+    }
+
+    if (dto.forceRefresh && cached && !hasNewReviews && cooldownRemainingSec > 0) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          error: 'Too Many Requests',
+          message: `Mohon tunggu ${cooldownRemainingSec} detik sebelum melakukan analisis ulang Gemini AI.`,
+          cooldownRemainingSec,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    let source: 'gemini' | 'fallback' = 'fallback';
+    let parsedInsight = buildFallbackReviewInsight(place.name, latestReviews);
+    let fallbackReason: string | undefined;
+
+    if (this.geminiAdapter.isConfigured()) {
+      try {
+        const systemInstruction =
+          'Kamu adalah konsultan analitik pengalaman pelanggan untuk pemilik kafe dan spot komunitas pNongki! di Indonesia. ' +
+          'Analisis maksimal 30 ulasan terbaru secara objektif dalam bahasa Indonesia yang ringkas dan dapat ditindaklanjuti. ' +
+          'Kelompokkan kekuatan, kelemahan, dan rekomendasi aksi hanya berdasarkan fakta di ulasan.';
+
+        const compactReviews = latestReviews.map((review) => ({
+          score: review.score,
+          text: (review.reviewText || '').slice(0, 280),
+          visitWith: review.visitWith ?? null,
+          facilityScore: review.facilityScore ?? null,
+          atmosphereScore: review.atmosphereScore ?? null,
+          valueScore: review.valueScore ?? null,
+          serviceScore: review.serviceScore ?? null,
+        }));
+
+        const rawPayload =
+          await this.geminiAdapter.generateStructuredJson<Record<string, unknown>>({
+            systemInstruction,
+            prompt: JSON.stringify({
+              placeName: place.name,
+              category: place.category,
+              totalReviews,
+              analyzedCount: compactReviews.length,
+              reviews: compactReviews,
+            }),
+            responseSchema: REVIEW_INSIGHT_RESPONSE_SCHEMA,
+            timeoutMs: Number(this.configService.get('AI_TIMEOUT_MS')) || 12_000,
+          });
+
+        const normalized = normalizeReviewInsightPayload(rawPayload);
+        if (normalized) {
+          source = 'gemini';
+          parsedInsight = normalized;
+        } else {
+          fallbackReason = 'Format respons Gemini AI tidak lengkap.';
+        }
+      } catch (error) {
+        fallbackReason =
+          error instanceof Error ? error.message : 'Layanan Gemini sedang tidak tersedia.';
+        this.logger.warn(
+          `Mengaktifkan fallback AI Review Insight (${place.id}): ${fallbackReason}`,
+        );
+      }
+    } else {
+      fallbackReason = 'Kunci API Gemini belum dikonfigurasi pada server.';
+    }
+
+    const modelName = this.geminiAdapter.getModelName();
+    let finalUpdatedAtIso = updatedAtIso;
+
+    if (source === 'gemini') {
+      const now = new Date();
+      const cachePayload: StoredReviewInsightCache = {
+        ...parsedInsight,
+        analyzedReviewCount: latestReviews.length,
+        totalReviewsAtGeneration: totalReviews,
+        latestReviewCreatedAt,
+        source,
+        model: modelName,
+      };
+      await this.prisma.place.update({
+        where: { id: place.id },
+        data: {
+          aiInsightJson: cachePayload as unknown as Prisma.InputJsonValue,
+          aiInsightUpdatedAt: now,
+        },
+      });
+      finalUpdatedAtIso = now.toISOString();
+    }
+
+    return {
+      placeId: place.id,
+      ...parsedInsight,
+      meta: {
+        source,
+        model: modelName,
+        cached: false,
+        analyzedReviewCount: latestReviews.length,
+        totalReviews,
+        updatedAt: finalUpdatedAtIso,
+        cooldownSeconds: Math.round(AI_INSIGHT_COOLDOWN_MS / 1000),
+        cooldownRemainingSec:
+          source === 'gemini' ? Math.round(AI_INSIGHT_COOLDOWN_MS / 1000) : 0,
+        ...(fallbackReason ? { fallbackReason } : {}),
+      },
+    };
   }
 }

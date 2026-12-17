@@ -33,11 +33,11 @@ export class GeminiClientAdapter implements GeminiClientPort {
   ) {
     this.apiKey = (this.configService.get<string>('GEMINI_API_KEY') || '').trim();
     this.model =
-      (this.configService.get<string>('GEMINI_MODEL') || 'gemini-2.5-flash').trim() ||
-      'gemini-2.5-flash';
+      (this.configService.get<string>('GEMINI_MODEL') || 'gemini-3.5-flash-lite').trim() ||
+      'gemini-3.5-flash-lite';
     const explicitVertex =
       (this.configService.get<string>('GEMINI_USE_VERTEXAI') || '').toLowerCase() === 'true';
-    this.useVertexAi = explicitVertex || this.apiKey.startsWith('AQ.');
+    this.useVertexAi = explicitVertex;
   }
 
   isConfigured(): boolean {

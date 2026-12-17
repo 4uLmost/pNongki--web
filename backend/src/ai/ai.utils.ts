@@ -2,6 +2,37 @@ import type { PublicPlaceItem } from '../places/places.service.js';
 import { matchesFacilities } from '../places/places.utils.js';
 
 export const AI_CACHE_TTL_MS = 300_000;
+export const AI_INSIGHT_COOLDOWN_MS = 60_000;
+export const MAX_INSIGHT_REVIEWS = 30;
+
+export type ReviewInsightSentiment = 'POSITIF' | 'CAMPURAN' | 'NEGATIF' | 'NETRAL';
+
+export interface StructuredReviewInsightPayload {
+  overallSentiment: ReviewInsightSentiment;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+  actionItems: string[];
+}
+
+export interface StoredReviewInsightCache extends StructuredReviewInsightPayload {
+  analyzedReviewCount: number;
+  totalReviewsAtGeneration: number;
+  latestReviewCreatedAt: string | null;
+  source: 'gemini' | 'fallback';
+  model: string;
+}
+
+export interface ReviewInsightSourceItem {
+  score: number;
+  reviewText: string;
+  visitWith?: string | null;
+  facilityScore?: number | null;
+  atmosphereScore?: number | null;
+  valueScore?: number | null;
+  serviceScore?: number | null;
+  createdAt: Date | string;
+}
 
 export interface RawAiRecommendationItem {
   placeId?: unknown;
@@ -266,5 +297,154 @@ export function buildFallbackRecommendations(
   return {
     summary: `Menampilkan ${top.length} spot terbaik dari katalog database (${topNames}) berdasarkan kecocokan kata kunci, fasilitas, rating, dan jarak dari lokasi Anda.`,
     recommendations: top,
+  };
+}
+
+function normalizeSentimentLabel(raw: unknown): ReviewInsightSentiment {
+  const clean = String(raw || '').trim().toUpperCase();
+  if (clean === 'POSITIF' || clean === 'POSITIVE') return 'POSITIF';
+  if (clean === 'NEGATIF' || clean === 'NEGATIVE') return 'NEGATIF';
+  if (clean === 'CAMPURAN' || clean === 'MIXED') return 'CAMPURAN';
+  return 'CAMPURAN';
+}
+
+function normalizeInsightList(raw: unknown, maxItems = 5): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const clean = entry.trim().slice(0, 200);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+    if (result.length >= maxItems) break;
+  }
+  return result;
+}
+
+export function normalizeReviewInsightPayload(
+  raw: Record<string, unknown> | null | undefined,
+): StructuredReviewInsightPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const summary =
+    typeof raw.summary === 'string' ? raw.summary.trim().slice(0, 500) : '';
+  if (!summary) return null;
+
+  return {
+    overallSentiment: normalizeSentimentLabel(raw.overallSentiment),
+    summary,
+    strengths: normalizeInsightList(raw.strengths),
+    weaknesses: normalizeInsightList(raw.weaknesses),
+    actionItems: normalizeInsightList(raw.actionItems),
+  };
+}
+
+export function parseCachedReviewInsight(
+  raw: unknown,
+): StoredReviewInsightCache | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as Record<string, unknown>;
+  const normalized = normalizeReviewInsightPayload(record);
+  if (!normalized) return null;
+
+  const analyzedReviewCount = Number(record.analyzedReviewCount);
+  const totalReviewsAtGeneration = Number(record.totalReviewsAtGeneration);
+  if (
+    !Number.isFinite(analyzedReviewCount) ||
+    !Number.isFinite(totalReviewsAtGeneration)
+  ) {
+    return null;
+  }
+
+  return {
+    ...normalized,
+    analyzedReviewCount,
+    totalReviewsAtGeneration,
+    latestReviewCreatedAt:
+      typeof record.latestReviewCreatedAt === 'string'
+        ? record.latestReviewCreatedAt
+        : null,
+    source: record.source === 'gemini' ? 'gemini' : 'fallback',
+    model: typeof record.model === 'string' ? record.model : 'gemini',
+  };
+}
+
+export function buildFallbackReviewInsight(
+  placeName: string,
+  reviews: ReviewInsightSourceItem[],
+): StructuredReviewInsightPayload {
+  if (!reviews.length) {
+    return {
+      overallSentiment: 'NETRAL',
+      summary: `Belum ada ulasan pengunjung untuk ${placeName}.`,
+      strengths: [],
+      weaknesses: [],
+      actionItems: [
+        'Ajak pengunjung menulis ulasan setelah berkunjung agar AI dapat memetakan masukan.',
+      ],
+    };
+  }
+
+  const avgScore =
+    reviews.reduce((sum, item) => sum + (Number(item.score) || 0), 0) /
+    reviews.length;
+  const overallSentiment: ReviewInsightSentiment =
+    avgScore >= 4.0 ? 'POSITIF' : avgScore >= 3.0 ? 'CAMPURAN' : 'NEGATIF';
+
+  const aspectBuckets: Array<{ key: keyof ReviewInsightSourceItem; label: string }> = [
+    { key: 'facilityScore', label: 'Fasilitas & Stopkontak' },
+    { key: 'atmosphereScore', label: 'Suasana & Kenyamanan' },
+    { key: 'valueScore', label: 'Kesesuaian Harga' },
+    { key: 'serviceScore', label: 'Kecepatan & Keramahan Layanan' },
+  ];
+
+  const strengths: string[] = [];
+  const weaknesses: string[] = [];
+
+  for (const bucket of aspectBuckets) {
+    const vals = reviews
+      .map((r) => Number(r[bucket.key]))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (vals.length === 0) continue;
+    const aspectAvg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    if (aspectAvg >= 4.0) {
+      strengths.push(`${bucket.label} dinilai baik (rata-rata ${aspectAvg.toFixed(1)}/5).`);
+    } else if (aspectAvg < 3.5) {
+      weaknesses.push(`${bucket.label} perlu peningkatan (rata-rata ${aspectAvg.toFixed(1)}/5).`);
+    }
+  }
+
+  if (strengths.length === 0) {
+    const positiveReview = reviews.find((r) => r.score >= 4 && r.reviewText.trim());
+    if (positiveReview) {
+      strengths.push(`Ulasan positif menyoroti: "${positiveReview.reviewText.trim().slice(0, 120)}"`);
+    } else {
+      strengths.push(`Rata-rata penilaian pengunjung berada di ${avgScore.toFixed(1)} dari 5.`);
+    }
+  }
+
+  if (weaknesses.length === 0) {
+    const criticalReview = reviews.find((r) => r.score <= 3 && r.reviewText.trim());
+    if (criticalReview) {
+      weaknesses.push(`Catatan perbaikan pengunjung: "${criticalReview.reviewText.trim().slice(0, 120)}"`);
+    }
+  }
+
+  const actionItems = [
+    'Tanggapi ulasan pengunjung terbaru secara personal untuk menjaga kepercayaan komunitas.',
+    weaknesses.length > 0
+      ? 'Prioritaskan perbaikan pada aspek yang mendapat skor atau catatan terendah dari pengunjung.'
+      : 'Pertahankan konsistensi kualitas layanan, menu, dan kenyamanan ruangan saat jam ramai.',
+  ];
+
+  return {
+    overallSentiment,
+    summary: `Berdasarkan ${reviews.length} ulasan terbaru untuk ${placeName}, sentimen pengunjung cenderung ${overallSentiment.toLowerCase()} dengan rata-rata rating ${avgScore.toFixed(1)}/5.`,
+    strengths: strengths.slice(0, 4),
+    weaknesses: weaknesses.slice(0, 4),
+    actionItems,
   };
 }
