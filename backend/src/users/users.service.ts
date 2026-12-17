@@ -21,7 +21,10 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateAdminUserDto } from './dto/create-admin-user.dto.js';
 import type { CreateBusinessClaimDto } from './dto/create-business-claim.dto.js';
 import type { NotificationActionDto } from './dto/notification-action.dto.js';
+import type { QueryAdminUsersDto } from './dto/query-admin-users.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
+import type { UpdateUserRoleDto } from './dto/update-user-role.dto.js';
+import type { UpdateUserStatusDto } from './dto/update-user-status.dto.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -920,7 +923,7 @@ export class UsersService {
   }
 
   async getAdminUsers() {
-    return this.prisma.user.findMany({
+    const rows = await this.prisma.user.findMany({
       where: {
         role: { in: [UserRole.ADMIN, UserRole.SUPER_ADMIN] },
       },
@@ -935,6 +938,271 @@ export class UsersService {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    return rows.map((row) => ({
+      ...row,
+      full_name: row.fullName,
+      role: row.role.toLowerCase(),
+      roleCode: row.role,
+    }));
+  }
+
+  private mapManagedUser(row: {
+    id: string;
+    email: string;
+    fullName: string;
+    role: UserRole;
+    campus: string;
+    phoneNumber: string | null;
+    isActive: boolean;
+    xpPoints: number;
+    pointsBalance: number;
+    createdAt: Date;
+  }) {
+    const createdAtIso =
+      row.createdAt instanceof Date
+        ? row.createdAt.toISOString()
+        : new Date(row.createdAt).toISOString();
+
+    return {
+      id: row.id,
+      email: row.email,
+      fullName: row.fullName,
+      full_name: row.fullName,
+      role: row.role.toLowerCase(),
+      roleCode: row.role,
+      campus: row.campus,
+      phoneNumber: row.phoneNumber ?? null,
+      isActive: row.isActive,
+      xpPoints: row.xpPoints,
+      pointsBalance: row.pointsBalance,
+      createdAt: createdAtIso,
+    };
+  }
+
+  async getAllUsersForAdmin(query: QueryAdminUsersDto) {
+    const where: Prisma.UserWhereInput = {};
+    if (query.role && query.role !== 'ALL') {
+      where.role = query.role;
+    }
+    if (query.status === 'active') {
+      where.isActive = true;
+    } else if (query.status === 'suspended') {
+      where.isActive = false;
+    }
+    if (query.search?.trim()) {
+      const q = query.search.trim();
+      where.OR = [
+        { fullName: { contains: q, mode: 'insensitive' } },
+        { email: { contains: q, mode: 'insensitive' } },
+        { campus: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
+    const userSelect = {
+      id: true,
+      email: true,
+      fullName: true,
+      role: true,
+      campus: true,
+      phoneNumber: true,
+      isActive: true,
+      xpPoints: true,
+      pointsBalance: true,
+      createdAt: true,
+    } satisfies Prisma.UserSelect;
+
+    const [rows, allSummaryRows] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: userSelect,
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      this.prisma.user.findMany({
+        select: { role: true, isActive: true },
+      }),
+    ]);
+
+    const roleCounts: Record<string, number> = {
+      MAHASISWA: 0,
+      OWNER: 0,
+      ADMIN: 0,
+      SUPER_ADMIN: 0,
+    };
+    let activeCount = 0;
+    let suspendedCount = 0;
+    for (const item of allSummaryRows) {
+      roleCounts[item.role] = (roleCounts[item.role] || 0) + 1;
+      if (item.isActive) activeCount += 1;
+      else suspendedCount += 1;
+    }
+
+    return {
+      users: rows.map((row) => this.mapManagedUser(row)),
+      summary: {
+        total: allSummaryRows.length,
+        activeCount,
+        suspendedCount,
+        roleCounts,
+      },
+    };
+  }
+
+  async updateUserRole(
+    targetUserId: string,
+    dto: UpdateUserRoleDto,
+    actor: AuthenticatedUser,
+  ) {
+    if (!UUID_REGEX.test(targetUserId)) {
+      throw new BadRequestException('ID pengguna harus berupa UUID valid.');
+    }
+    if (targetUserId === actor.sub) {
+      throw new BadRequestException('Tidak dapat mengubah peran akun sendiri.');
+    }
+    if (dto.role === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Peran Super Admin tidak dapat ditetapkan melalui manajemen user.',
+      );
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, email: true, fullName: true, role: true },
+    });
+    if (!target) {
+      throw new NotFoundException('Pengguna tidak ditemukan.');
+    }
+    if (target.role === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Peran akun Super Admin tidak dapat diubah.');
+    }
+    if (
+      (dto.role === UserRole.ADMIN || target.role === UserRole.ADMIN) &&
+      actor.role !== UserRole.SUPER_ADMIN
+    ) {
+      throw new ForbiddenException(
+        'Hanya Super Admin yang dapat mengelola peran akun Admin.',
+      );
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: targetUserId },
+        data: { role: dto.role },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          campus: true,
+          phoneNumber: true,
+          isActive: true,
+          xpPoints: true,
+          pointsBalance: true,
+          createdAt: true,
+        },
+      });
+
+      if (target.role !== dto.role) {
+        await tx.notification.create({
+          data: {
+            userId: targetUserId,
+            title: 'Pembaruan Peran Akun',
+            message: `Peran akun Anda di pNongki! diperbarui menjadi ${dto.role} oleh administrator.`,
+            type: 'account_role',
+            isRead: false,
+            targetUrl: '#profile',
+          },
+        });
+      }
+
+      return saved;
+    });
+
+    return {
+      success: true,
+      user: this.mapManagedUser(updated),
+    };
+  }
+
+  async updateUserStatus(
+    targetUserId: string,
+    dto: UpdateUserStatusDto,
+    actor: AuthenticatedUser,
+  ) {
+    if (!UUID_REGEX.test(targetUserId)) {
+      throw new BadRequestException('ID pengguna harus berupa UUID valid.');
+    }
+    if (targetUserId === actor.sub) {
+      throw new BadRequestException(
+        'Tidak dapat mengubah status aktif akun sendiri.',
+      );
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true, isActive: true },
+    });
+    if (!target) {
+      throw new NotFoundException('Pengguna tidak ditemukan.');
+    }
+    if (target.role === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Status aktif akun Super Admin tidak dapat diubah.',
+      );
+    }
+    if (
+      target.role === UserRole.ADMIN &&
+      actor.role !== UserRole.SUPER_ADMIN
+    ) {
+      throw new ForbiddenException(
+        'Hanya Super Admin yang dapat menangguhkan atau mengaktifkan akun Admin.',
+      );
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: targetUserId },
+        data: {
+          isActive: dto.isActive,
+          // Invalidate refresh sessions immediately on account suspension.
+          ...(dto.isActive ? {} : { refreshTokenHash: null }),
+        },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          campus: true,
+          phoneNumber: true,
+          isActive: true,
+          xpPoints: true,
+          pointsBalance: true,
+          createdAt: true,
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: targetUserId,
+          title: dto.isActive
+            ? 'Akun Diaktifkan Kembali'
+            : 'Akun Ditangguhkan Sementara',
+          message: dto.isActive
+            ? 'Akun pNongki! Anda telah diaktifkan kembali oleh administrator.'
+            : `Akun pNongki! Anda ditangguhkan oleh administrator.${dto.reason ? ` Alasan: ${dto.reason}` : ''}`,
+          type: 'account_status',
+          isRead: false,
+          targetUrl: '#profile',
+        },
+      });
+
+      return saved;
+    });
+
+    return {
+      success: true,
+      user: this.mapManagedUser(updated),
+    };
   }
 
   async createAdminUser(dto: CreateAdminUserDto) {
@@ -963,11 +1231,20 @@ export class UsersService {
         fullName: true,
         role: true,
         campus: true,
+        isActive: true,
         createdAt: true,
       },
     });
 
-    return { success: true, user: created };
+    return {
+      success: true,
+      user: {
+        ...created,
+        full_name: created.fullName,
+        role: created.role.toLowerCase(),
+        roleCode: created.role,
+      },
+    };
   }
 
   async deleteAdminUser(adminId: string, actorId: string) {

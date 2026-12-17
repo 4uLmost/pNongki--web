@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -30,8 +31,11 @@ import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { CreateAdminUserDto } from './dto/create-admin-user.dto.js';
 import { CreateBusinessClaimDto } from './dto/create-business-claim.dto.js';
 import { NotificationActionDto } from './dto/notification-action.dto.js';
+import { QueryAdminUsersDto } from './dto/query-admin-users.dto.js';
 import { ToggleFavoriteDto } from './dto/toggle-favorite.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { UpdateUserRoleDto } from './dto/update-user-role.dto.js';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto.js';
 import {
   type BusinessClaimItem,
   type NotificationItem,
@@ -227,12 +231,56 @@ export class UsersController {
 
   @Get('admin-list')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Daftar akun Admin & Super Admin' })
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Daftar akun Admin & Super Admin (khusus SUPER_ADMIN)' })
   @ApiOkResponse({ description: 'Daftar akun admin dari Prisma' })
-  @ApiForbiddenResponse({ description: 'Khusus peran Admin / Super Admin' })
+  @ApiForbiddenResponse({ description: 'Khusus peran Super Admin' })
   async getAdminList() {
     return this.usersService.getAdminUsers();
+  }
+
+  @Get('admin/users')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiOperation({
+    summary: 'Daftar seluruh pengguna beserta filter pencarian, peran, dan status akun',
+  })
+  @ApiOkResponse({ description: 'Daftar pengguna & ringkasan jumlah per peran' })
+  @ApiForbiddenResponse({ description: 'Khusus peran Admin atau Super Admin' })
+  async getManagedUsers(@Query() query: QueryAdminUsersDto) {
+    return this.usersService.getAllUsersForAdmin(query);
+  }
+
+  @Patch('admin/users/:id/role')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Ubah peran pengguna (ADMIN hanya non-admin; SUPER_ADMIN termasuk ADMIN)' })
+  @ApiOkResponse({ description: 'Peran pengguna berhasil diperbarui' })
+  @ApiForbiddenResponse({ description: 'Tidak berhak mengubah peran target ini' })
+  @ApiNotFoundResponse({ description: 'Pengguna tidak ditemukan' })
+  @ApiBadRequestResponse({ description: 'ID atau peran tidak valid' })
+  async updateManagedUserRole(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateUserRoleDto,
+  ) {
+    return this.usersService.updateUserRole(id, dto, user);
+  }
+
+  @Patch('admin/users/:id/status')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Tangguhkan atau aktifkan kembali status akun pengguna (isActive)' })
+  @ApiOkResponse({ description: 'Status aktif pengguna berhasil diperbarui' })
+  @ApiForbiddenResponse({ description: 'Tidak berhak mengubah status akun target ini' })
+  @ApiNotFoundResponse({ description: 'Pengguna tidak ditemukan' })
+  @ApiBadRequestResponse({ description: 'ID atau status tidak valid' })
+  async updateManagedUserStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateUserStatusDto,
+  ) {
+    return this.usersService.updateUserStatus(id, dto, user);
   }
 
   @Post('admin')
