@@ -13,6 +13,8 @@ import {
   PlaceCategory,
   PlaceStatus,
   Prisma,
+  PromotionStatus,
+  ReservationStatus,
   UserRole,
 } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
@@ -22,15 +24,28 @@ import {
   XP_REWARDS,
 } from '../gamification/gamification.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { SupabaseService } from '../supabase/supabase.service.js';
+import {
+  CreateAdminPromotionDto,
+  UpdateAdminPromotionDto,
+} from './dto/admin-promotion.dto.js';
 import { CreatePlaceDto } from './dto/create-place.dto.js';
+import { CreatePromotionDto } from './dto/create-promotion.dto.js';
 import { UpsertReviewDto } from './dto/create-review.dto.js';
+import { CreateReservationDto } from './dto/create-reservation.dto.js';
+import { ModeratePartnershipDto } from './dto/moderate-partnership.dto.js';
+import { ModeratePlaceDto } from './dto/moderate-place.dto.js';
 import { PlaceDetailQueryDto } from './dto/place-detail-query.dto.js';
 import { QueryPlacesDto } from './dto/query-places.dto.js';
+import { QueryReservationsDto } from './dto/query-reservations.dto.js';
+import { ReplyReviewDto } from './dto/reply-review.dto.js';
+import { UpdatePlaceDto } from './dto/update-place.dto.js';
+import { UpdateReservationStatusDto } from './dto/update-reservation-status.dto.js';
 import {
   CATALOG_CACHE_TTL_MS,
   DEFAULT_ORIGIN_LAT,
   DEFAULT_ORIGIN_LNG,
+  UUID_REGEX,
+  assertOwnerOrAdmin,
   calculateHaversineKm,
   isPlace24Hours,
   isPlaceNew,
@@ -40,6 +55,7 @@ import {
   matchesFacilities,
   matchesSearchQuery,
   normalizeCategoryFilter,
+  resolvePlaceWhere,
 } from './places.utils.js';
 
 export interface PlaceItem {
@@ -253,13 +269,57 @@ export interface DeletePlaceResponse {
   roleReverted: boolean;
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function resolvePlaceWhere(idOrSlug: string): Prisma.PlaceWhereUniqueInput {
-  const clean = String(idOrSlug || '').trim();
-  return UUID_REGEX.test(clean) ? { id: clean } : { slug: clean };
+export interface ReservationItem {
+  id: string;
+  bookingCode: string;
+  placeId: string;
+  userId: string | null;
+  guestName: string;
+  campus: string;
+  phone: string;
+  reservationDate: string;
+  date: string;
+  reservationTime: string;
+  time: string;
+  guestsCount: number;
+  needs: string;
+  status: ReservationStatus;
+  createdAt: string;
+  updatedAt: string;
 }
+
+export interface AdminPlaceReviewItem extends PlaceReviewItem {
+  placeName: string;
+  placeSlug: string | null;
+  userEmail: string;
+}
+
+export interface PromotionItem {
+  id: string;
+  placeId: string;
+  ownerId: string;
+  placeName: string;
+  placeSlug?: string | null;
+  placeCity?: string | null;
+  ownerName?: string | null;
+  ownerEmail?: string | null;
+  title: string;
+  subtitle: string | null;
+  bannerUrl: string;
+  targetUrl: string | null;
+  startDate: string;
+  endDate: string;
+  status: PromotionStatus;
+  adminNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const SEATING_AREA_LABELS: Record<string, string> = {
+  indoor: 'Area Indoor',
+  outdoor: 'Area Outdoor',
+  pod: 'Private Pod',
+};
 
 @Injectable()
 export class PlacesService {
@@ -268,7 +328,6 @@ export class PlacesService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(SupabaseService) private readonly supabaseService: SupabaseService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     @Inject(GamificationService)
     private readonly gamificationService: GamificationService,
@@ -420,6 +479,74 @@ export class PlacesService {
 
   invalidateCatalogCache(): void {
     this.catalogCacheVersion += 1;
+  }
+
+  private assertOwnerOrAdmin(
+    place: { ownerId: string | null },
+    actor: AuthenticatedUser,
+    message: string,
+  ): void {
+    assertOwnerOrAdmin(place, actor, message);
+  }
+
+  private mapPrismaPromotionToItem(row: any, placeNameFallback = ''): PromotionItem {
+    const toIso = (val: Date | string) =>
+      val instanceof Date ? val.toISOString() : new Date(val).toISOString();
+
+    return {
+      id: row.id,
+      placeId: row.placeId,
+      ownerId: row.ownerId,
+      placeName: row.place?.name || placeNameFallback || '',
+      placeSlug: row.place?.slug ?? null,
+      placeCity: row.place?.city ?? null,
+      ownerName: row.owner?.fullName ?? null,
+      ownerEmail: row.owner?.email ?? null,
+      title: row.title || '',
+      subtitle: row.subtitle ?? null,
+      bannerUrl: row.bannerUrl || '',
+      targetUrl: row.targetUrl ?? null,
+      startDate: toIso(row.startDate),
+      endDate: toIso(row.endDate),
+      status: row.status || PromotionStatus.PENDING,
+      adminNotes: row.adminNotes ?? null,
+      createdAt: toIso(row.createdAt),
+      updatedAt: toIso(row.updatedAt || row.createdAt),
+    };
+  }
+
+  private mapPrismaReservationToItem(row: any): ReservationItem {
+    const bookingCode = `PNK-${String(row.id)
+      .replace(/-/g, '')
+      .slice(0, 6)
+      .toUpperCase()}`;
+    const createdAtIso =
+      row.createdAt instanceof Date
+        ? row.createdAt.toISOString()
+        : new Date(row.createdAt).toISOString();
+    const updatedAtIso =
+      row.updatedAt instanceof Date
+        ? row.updatedAt.toISOString()
+        : new Date(row.updatedAt || row.createdAt).toISOString();
+
+    return {
+      id: row.id,
+      bookingCode,
+      placeId: row.placeId,
+      userId: row.userId ?? null,
+      guestName: row.guestName || row.user?.fullName || 'Tamu',
+      campus: row.campus || row.user?.campus || 'Mahasiswa',
+      phone: row.phone || row.user?.phoneNumber || '',
+      reservationDate: row.reservationDate,
+      date: row.reservationDate,
+      reservationTime: row.reservationTime,
+      time: row.reservationTime,
+      guestsCount: Number(row.guestsCount) || 1,
+      needs: row.needs || '',
+      status: row.status as ReservationStatus,
+      createdAt: createdAtIso,
+      updatedAt: updatedAtIso,
+    };
   }
 
   async findAll(dto: QueryPlacesDto = {}): Promise<PaginatedPlacesResponse> {
@@ -787,7 +914,9 @@ export class PlacesService {
     }
 
     const places = await this.prisma.place.findMany({
-      where: { addedById: cleanUserId },
+      where: {
+        OR: [{ ownerId: cleanUserId }, { addedById: cleanUserId }],
+      },
       include: { detail: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -795,256 +924,604 @@ export class PlacesService {
     return places.map((place) => this.mapPrismaPlaceToPublicItem(place));
   }
 
-  async applyPartnership(
-    placeId: string,
-    partnershipData: any,
-  ): Promise<PublicPlaceItem | PlaceItem | null> {
-    const client = this.supabaseService.getAdminClient();
-    const { data, error } = await client
-      .from('places')
-      .update({
-        partnership_status: 'pending',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', placeId)
-      .select('*, place_details(*)')
-      .single();
-
-    if (error || !data) {
-      throw new Error(`Gagal update kemitraan: ${error?.message}`);
+  async update(
+    idOrSlug: string,
+    actor: AuthenticatedUser,
+    dto: UpdatePlaceDto,
+  ): Promise<PublicPlaceItem> {
+    if ((dto.latitude !== undefined) !== (dto.longitude !== undefined)) {
+      throw new BadRequestException(
+        'Parameter latitude dan longitude harus dikirim bersamaan.',
+      );
     }
 
-    await client
-      .from('place_details')
-      .update({
-        contact_phone: partnershipData.contactPhone,
-        instagram: partnershipData.instagram,
-      })
-      .eq('place_id', placeId);
+    const updatedPlace = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        include: { detail: true },
+      });
 
-    if (partnershipData.userId) {
-      try {
-        await client.from('business_claims').insert({
-          user_id: partnershipData.userId,
-          place_id: placeId,
-          business_name: data.name,
-          contact_person: `${partnershipData.picName || 'PIC'} (${partnershipData.picRole || 'Owner'})`,
-          whatsapp_number: partnershipData.contactPhone,
-          social_media_link: partnershipData.instagram || partnershipData.email,
-          status: 'pending',
-          admin_notes: `[${partnershipData.ticketCode || 'Tiket Kemitraan'}] Kemitraan diajukan: ${partnershipData.partnershipType || 'Official Partner'}. Dokumen: ${partnershipData.legalDoc || '-'}. Catatan: ${partnershipData.notes || '-'}`,
+      if (!existing) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
+      }
+
+      const isAdminActor =
+        actor.role === UserRole.ADMIN || actor.role === UserRole.SUPER_ADMIN;
+      const isVerifiedOwner =
+        Boolean(existing.ownerId) && existing.ownerId === actor.sub;
+      const isOriginalSubmitter =
+        Boolean(existing.addedById) && existing.addedById === actor.sub;
+
+      if (!isAdminActor && !isVerifiedOwner && !isOriginalSubmitter) {
+        throw new ForbiddenException(
+          'Anda tidak memiliki izin untuk mengubah profil tempat ini.',
+        );
+      }
+
+      const placeData: Prisma.PlaceUpdateInput = {};
+      if (!isAdminActor && !isVerifiedOwner) {
+        // Edit oleh pengaju non-mitra mengembalikan tempat ke antrean review admin.
+        placeData.status = PlaceStatus.PENDING;
+      }
+
+      const canSubmitPartnership =
+        Boolean(dto.requestPartnership) &&
+        existing.partnershipStatus !== PartnershipStatus.APPROVED &&
+        existing.partnershipStatus !== PartnershipStatus.PENDING;
+
+      if (canSubmitPartnership) {
+        placeData.partnershipStatus = PartnershipStatus.PENDING;
+      }
+      if (dto.name !== undefined) placeData.name = dto.name;
+      if (dto.category !== undefined) {
+        placeData.category = PlaceCategory[dto.category];
+      }
+      if (dto.address !== undefined) placeData.address = dto.address;
+      if (dto.city !== undefined) placeData.city = dto.city;
+      if (dto.latitude !== undefined && dto.longitude !== undefined) {
+        placeData.latitude = dto.latitude;
+        placeData.longitude = dto.longitude;
+      }
+      if (dto.priceRange !== undefined) placeData.priceRange = dto.priceRange;
+      if (dto.openStatus !== undefined) placeData.openStatus = dto.openStatus;
+
+      if (dto.coverImageUrl !== undefined) {
+        placeData.coverImageUrl =
+          dto.coverImageUrl || dto.venuePhotos?.[0] || null;
+      } else if (!existing.coverImageUrl && dto.venuePhotos?.length) {
+        placeData.coverImageUrl = dto.venuePhotos[0];
+      }
+
+      const normalizedMenus =
+        dto.menus !== undefined
+          ? dto.menus.map((item, idx) => {
+              const isRecommended = Boolean(item.isRecommended);
+              const rawTag = item.tag?.trim();
+              const cleanTag =
+                rawTag || (isRecommended ? 'Rekomendasi' : undefined);
+              const keepTag =
+                Boolean(cleanTag) &&
+                (isRecommended || cleanTag !== 'Rekomendasi');
+
+              return {
+                id: item.id?.trim() || `menu-${Date.now()}-${idx + 1}`,
+                name: item.name.trim(),
+                price: item.price.trim(),
+                category: item.category?.trim() || 'kopi',
+                image: item.image?.trim() || '',
+                desc: item.desc?.trim() || '',
+                isRecommended,
+                ...(keepTag
+                  ? { tag: cleanTag, tagType: item.tagType || 'primary' }
+                  : {}),
+              };
+            })
+          : undefined;
+
+      let derivedRecommendedMenu: string | null | undefined;
+      if (dto.recommendedMenu !== undefined) {
+        derivedRecommendedMenu = dto.recommendedMenu ?? '';
+      } else if (normalizedMenus !== undefined) {
+        derivedRecommendedMenu = normalizedMenus
+          .filter((m) => m.isRecommended)
+          .map((m) => m.name)
+          .join(', ')
+          .slice(0, 160);
+      }
+
+      const detailUpdateData: Prisma.PlaceDetailUpdateInput = {};
+      const detailCreateData: Prisma.PlaceDetailUncheckedCreateInput = {
+        placeId: existing.id,
+      };
+
+      if (dto.description !== undefined) {
+        detailUpdateData.description = dto.description;
+        detailCreateData.description = dto.description;
+      }
+      if (dto.openingHours !== undefined) {
+        detailUpdateData.openingHours = dto.openingHours as Prisma.InputJsonValue;
+        detailCreateData.openingHours = dto.openingHours as Prisma.InputJsonValue;
+      }
+      if (dto.facilities !== undefined) {
+        detailUpdateData.facilities = dto.facilities;
+        detailCreateData.facilities = dto.facilities;
+      }
+      if (derivedRecommendedMenu !== undefined) {
+        detailUpdateData.recommendedMenu = derivedRecommendedMenu;
+        detailCreateData.recommendedMenu = derivedRecommendedMenu;
+      }
+      if (normalizedMenus !== undefined) {
+        detailUpdateData.menus = normalizedMenus as unknown as Prisma.InputJsonValue;
+        detailCreateData.menus = normalizedMenus as unknown as Prisma.InputJsonValue;
+      }
+      if (dto.menuImages !== undefined) {
+        detailUpdateData.menuImages = dto.menuImages;
+        detailCreateData.menuImages = dto.menuImages;
+      }
+      if (dto.venuePhotos !== undefined) {
+        detailUpdateData.venuePhotos = dto.venuePhotos;
+        detailCreateData.venuePhotos = dto.venuePhotos;
+      }
+      if (dto.bookingUrl !== undefined) {
+        detailUpdateData.bookingUrl = dto.bookingUrl;
+        detailCreateData.bookingUrl = dto.bookingUrl;
+      }
+      if (dto.contactPhone !== undefined) {
+        detailUpdateData.contactPhone = dto.contactPhone;
+        detailCreateData.contactPhone = dto.contactPhone;
+      }
+      if (dto.instagram !== undefined) {
+        detailUpdateData.instagram = dto.instagram;
+        detailCreateData.instagram = dto.instagram;
+      }
+
+      const savedPlace =
+        Object.keys(placeData).length > 0
+          ? await tx.place.update({
+              where: { id: existing.id },
+              data: placeData,
+            })
+          : existing;
+
+      const savedDetail =
+        Object.keys(detailUpdateData).length > 0
+          ? await tx.placeDetail.upsert({
+              where: { placeId: existing.id },
+              update: detailUpdateData,
+              create: detailCreateData,
+            })
+          : existing.detail;
+
+      if (canSubmitPartnership) {
+        const ticketCode = `PTR-${randomBytes(3).toString('hex').toUpperCase()}`;
+        await tx.businessClaim.create({
+          data: {
+            userId: actor.sub,
+            placeId: existing.id,
+            businessName: savedPlace.name,
+            contactPerson: `${dto.picName || 'Owner'} (${dto.picRole || 'Pemilik Usaha'})`,
+            whatsappNumber: dto.contactPhone || savedDetail?.contactPhone || '-',
+            socialMediaLink: dto.instagram || savedDetail?.instagram || dto.picEmail || null,
+            status: BusinessClaimStatus.PENDING,
+            adminNotes: `[${ticketCode}] Pengajuan Kemitraan: ${dto.partnershipServices || 'Official Partner'}. Dokumen: ${dto.legalDoc || '-'}. Bukti: ${dto.proofUrl || '-'}. Catatan: ${dto.partnershipNotes || '-'}`,
+          },
         });
-      } catch (err: any) {
-        this.logger.warn(`Could not save to business_claims: ${err?.message}`);
+      }
+
+      if (!isAdminActor && !isVerifiedOwner) {
+        await tx.notification.create({
+          data: {
+            userId: actor.sub,
+            title: 'Perubahan Tempat Menunggu Review',
+            message: `Pembaruan data "${savedPlace.name}" telah dikirim dan menunggu peninjauan ulang admin pNongki!.`,
+            type: 'place_submission',
+            isRead: false,
+            targetUrl: '#profile',
+          },
+        });
+      }
+
+      return { ...savedPlace, detail: savedDetail };
+    });
+
+    this.invalidateCatalogCache();
+    return this.mapPrismaPlaceToPublicItem(updatedPlace);
+  }
+
+  private async syncOwnerRolesInTx(
+    tx: Prisma.TransactionClient,
+    userIds: Iterable<string>,
+    actorId?: string,
+  ): Promise<boolean> {
+    let actorRoleReverted = false;
+    const uniqueIds = Array.from(new Set(userIds)).filter(Boolean);
+
+    for (const uid of uniqueIds) {
+      const userRecord = await tx.user.findUnique({
+        where: { id: uid },
+        select: { role: true },
+      });
+      if (!userRecord || userRecord.role !== UserRole.OWNER) {
+        continue;
+      }
+
+      const remainingPartnerPlaceCount = await tx.place.count({
+        where: {
+          OR: [{ addedById: uid }, { ownerId: uid }],
+          AND: {
+            OR: [
+              { isPartner: true },
+              {
+                partnershipStatus: {
+                  in: [PartnershipStatus.APPROVED, PartnershipStatus.PENDING],
+                },
+              },
+            ],
+          },
+        },
+      });
+      const remainingActiveClaimCount = await tx.businessClaim.count({
+        where: {
+          userId: uid,
+          status: {
+            in: [BusinessClaimStatus.APPROVED, BusinessClaimStatus.PENDING],
+          },
+        },
+      });
+
+      if (remainingPartnerPlaceCount === 0 && remainingActiveClaimCount === 0) {
+        await tx.user.update({
+          where: { id: uid },
+          data: { role: UserRole.MAHASISWA },
+        });
+        if (actorId && uid === actorId) {
+          actorRoleReverted = true;
+        }
       }
     }
+
+    return actorRoleReverted;
+  }
+
+  async applyPartnership(
+    idOrSlug: string,
+    userId: string,
+    partnershipData: Record<string, any> = {},
+  ): Promise<PublicPlaceItem> {
+    const placeId = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        select: { id: true, name: true },
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
+      }
+
+      await tx.place.update({
+        where: { id: existing.id },
+        data: { partnershipStatus: PartnershipStatus.PENDING },
+      });
+
+      if (partnershipData.contactPhone || partnershipData.instagram) {
+        await tx.placeDetail.upsert({
+          where: { placeId: existing.id },
+          update: {
+            ...(partnershipData.contactPhone
+              ? { contactPhone: String(partnershipData.contactPhone).trim() }
+              : {}),
+            ...(partnershipData.instagram
+              ? { instagram: String(partnershipData.instagram).trim() }
+              : {}),
+          },
+          create: {
+            placeId: existing.id,
+            contactPhone: partnershipData.contactPhone
+              ? String(partnershipData.contactPhone).trim()
+              : null,
+            instagram: partnershipData.instagram
+              ? String(partnershipData.instagram).trim()
+              : null,
+          },
+        });
+      }
+
+      const ticketCode =
+        partnershipData.ticketCode ||
+        `PTR-${randomBytes(3).toString('hex').toUpperCase()}`;
+
+      await tx.businessClaim.create({
+        data: {
+          userId,
+          placeId: existing.id,
+          businessName: existing.name,
+          contactPerson: `${partnershipData.picName || 'PIC'} (${partnershipData.picRole || 'Owner'})`,
+          whatsappNumber: String(partnershipData.contactPhone || '-'),
+          socialMediaLink:
+            partnershipData.instagram || partnershipData.email || null,
+          status: BusinessClaimStatus.PENDING,
+          adminNotes: `[${ticketCode}] Kemitraan diajukan: ${partnershipData.partnershipType || 'Official Partner'}. Dokumen: ${partnershipData.legalDoc || '-'}. Catatan: ${partnershipData.notes || '-'}`,
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId,
+          title: 'Pengajuan Kemitraan Diterima',
+          message: `Pengajuan kemitraan untuk "${existing.name}" (${ticketCode}) sedang ditinjau oleh admin pNongki!.`,
+          type: 'business_claim',
+          isRead: false,
+          targetUrl: '#profile',
+        },
+      });
+
+      return existing.id;
+    });
 
     this.invalidateCatalogCache();
     return this.findOne(placeId);
   }
 
-  async verifyUserOwnerRole(userId: string): Promise<boolean> {
-    if (!userId) return false;
-    const client = this.supabaseService.getAdminClient();
+  async updatePartnershipStatus(
+    idOrSlug: string,
+    dto: ModeratePartnershipDto,
+  ): Promise<PublicPlaceItem> {
+    const isApproving =
+      dto.partnershipStatus === PartnershipStatus.APPROVED ||
+      Boolean(dto.isPartner);
+    const targetPartnershipStatus = isApproving
+      ? PartnershipStatus.APPROVED
+      : dto.partnershipStatus;
+    const noteSuffix = dto.notes ? ` Catatan Admin: ${dto.notes}` : '';
 
-    // Admin stays admin
-    const { data: userProfile } = await client
-      .from('users')
-      .select('role')
-      .eq('id', userId)
-      .single();
+    const placeId = await this.prisma.$transaction(async (tx) => {
+      const place = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          addedById: true,
+          ownerId: true,
+        },
+      });
 
-    if (userProfile?.role === 'admin') {
-      return false;
-    }
-
-    // 1. Check partner places in places table
-    const { data: partnerPlaces } = await client
-      .from('places')
-      .select('id, is_partner, partnership_status')
-      .or(`added_by.eq.${userId},owner_id.eq.${userId}`);
-
-    const hasPartnerPlace =
-      Array.isArray(partnerPlaces) &&
-      partnerPlaces.some(
-        (p) =>
-          (Boolean(p.is_partner) ||
-            p.partnership_status === 'approved' ||
-            p.partnership_status === 'pending') &&
-          p.partnership_status !== 'none',
-      );
-
-    // 2. Check business_claims table
-    const { data: activeClaims } = await client
-      .from('business_claims')
-      .select('id')
-      .eq('user_id', userId)
-      .in('status', ['approved', 'pending']);
-
-    const hasActiveClaim = Array.isArray(activeClaims) && activeClaims.length > 0;
-
-    if (!hasPartnerPlace && !hasActiveClaim) {
-      this.logger.log(`User ${userId} no longer has active partnerships. Reverting role to 'user'.`);
-      await client
-        .from('users')
-        .update({ role: 'user', updated_at: new Date().toISOString() })
-        .eq('id', userId);
-
-      try {
-        await client.auth.admin.updateUserById(userId, {
-          user_metadata: { role: 'user' },
-        });
-      } catch (authErr: any) {
-        this.logger.warn(`Could not update auth metadata: ${authErr?.message}`);
+      if (!place) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
       }
 
-      return true;
-    }
-
-    return false;
-  }
-
-  async updatePartnershipStatus(
-    placeId: string,
-    partnershipStatus: string,
-    isPartner: boolean = false,
-  ): Promise<any> {
-    const client = this.supabaseService.getAdminClient();
-    const claimStatus =
-      partnershipStatus === 'approved' || isPartner
-        ? 'approved'
-        : partnershipStatus === 'rejected'
-        ? 'rejected'
-        : 'pending';
-
-    const updatePayload: any = {
-      partnership_status: partnershipStatus,
-      is_partner: Boolean(isPartner),
-      updated_at: new Date().toISOString(),
-    };
-    if (claimStatus === 'approved') {
-      updatePayload.status = 'approved';
-    } else if (claimStatus === 'rejected') {
-      updatePayload.status = 'rejected';
-    }
-
-    await client
-      .from('places')
-      .update(updatePayload)
-      .eq('id', placeId);
-
-    await client
-      .from('business_claims')
-      .update({
-        status: claimStatus,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('place_id', placeId);
-
-    const { data: claimsData } = await client
-      .from('business_claims')
-      .select('user_id')
-      .eq('place_id', placeId);
-
-    const { data: placeData } = await client
-      .from('places')
-      .select('added_by, owner_id')
-      .eq('id', placeId)
-      .single();
-
-    const affectedUserIds = new Set<string>();
-    if (Array.isArray(claimsData)) {
-      claimsData.forEach((c) => {
-        if (c.user_id) affectedUserIds.add(c.user_id);
+      const claims = await tx.businessClaim.findMany({
+        where: { placeId: place.id },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+          adminNotes: true,
+        },
       });
-    }
-    if (placeData?.added_by) affectedUserIds.add(placeData.added_by);
-    if (placeData?.owner_id) affectedUserIds.add(placeData.owner_id);
 
-    if (claimStatus === 'approved') {
-      for (const uid of affectedUserIds) {
-        await client
-          .from('users')
-          .update({ role: 'owner', updated_at: new Date().toISOString() })
-          .eq('id', uid);
+      const pendingClaim = claims.find(
+        (c) => c.status === BusinessClaimStatus.PENDING,
+      );
+      const primaryClaimantId =
+        pendingClaim?.userId ??
+        claims[0]?.userId ??
+        place.ownerId ??
+        place.addedById ??
+        null;
 
-        try {
-          await client.auth.admin.updateUserById(uid, {
-            user_metadata: { role: 'owner' },
+      const candidateUserIds = new Set<string>();
+      if (primaryClaimantId) candidateUserIds.add(primaryClaimantId);
+      for (const claim of claims) {
+        if (claim.userId) candidateUserIds.add(claim.userId);
+      }
+      if (place.ownerId) candidateUserIds.add(place.ownerId);
+      if (place.addedById) candidateUserIds.add(place.addedById);
+
+      if (targetPartnershipStatus === PartnershipStatus.APPROVED) {
+        await tx.place.update({
+          where: { id: place.id },
+          data: {
+            partnershipStatus: PartnershipStatus.APPROVED,
+            isPartner: true,
+            status: PlaceStatus.APPROVED,
+            ownerId: primaryClaimantId,
+          },
+        });
+
+        if (claims.length > 0) {
+          await tx.businessClaim.updateMany({
+            where: { placeId: place.id },
+            data: {
+              status: BusinessClaimStatus.APPROVED,
+              ...(dto.notes ? { adminNotes: dto.notes } : {}),
+            },
           });
-        } catch (e: any) {
-          this.logger.warn(`Could not update auth metadata for ${uid}: ${e?.message}`);
+        }
+
+        const upgradeIds = Array.from(
+          new Set(
+            [
+              primaryClaimantId,
+              ...claims
+                .filter((c) => c.status === BusinessClaimStatus.PENDING)
+                .map((c) => c.userId),
+            ].filter((uid): uid is string => Boolean(uid)),
+          ),
+        );
+
+        if (upgradeIds.length > 0) {
+          // Promote applicants atomically without downgrading existing ADMIN/SUPER_ADMIN users.
+          await tx.user.updateMany({
+            where: {
+              id: { in: upgradeIds },
+              role: UserRole.MAHASISWA,
+            },
+            data: { role: UserRole.OWNER },
+          });
+
+          for (const uid of upgradeIds) {
+            await tx.notification.create({
+              data: {
+                userId: uid,
+                title: 'Kemitraan Resmi Disetujui',
+                message: `Pengajuan kemitraan untuk "${place.name}" telah disetujui dan berstatus Mitra Resmi.${noteSuffix}`,
+                type: 'business_claim',
+                isRead: false,
+                targetUrl: '#owner-dashboard',
+              },
+            });
+          }
+        }
+      } else if (targetPartnershipStatus === PartnershipStatus.REJECTED) {
+        await tx.place.update({
+          where: { id: place.id },
+          data: {
+            partnershipStatus: PartnershipStatus.REJECTED,
+            isPartner: false,
+          },
+        });
+
+        await tx.businessClaim.updateMany({
+          where: {
+            placeId: place.id,
+            status: BusinessClaimStatus.PENDING,
+          },
+          data: {
+            status: BusinessClaimStatus.REJECTED,
+            ...(dto.notes ? { adminNotes: dto.notes } : {}),
+          },
+        });
+
+        await this.syncOwnerRolesInTx(tx, candidateUserIds);
+
+        const notifyIds = Array.from(
+          new Set(
+            [
+              primaryClaimantId,
+              ...claims
+                .filter((c) => c.status === BusinessClaimStatus.PENDING)
+                .map((c) => c.userId),
+            ].filter((uid): uid is string => Boolean(uid)),
+          ),
+        );
+        for (const uid of notifyIds) {
+          await tx.notification.create({
+            data: {
+              userId: uid,
+              title: 'Pengajuan Kemitraan Ditolak',
+              message: `Pengajuan kemitraan untuk "${place.name}" belum dapat disetujui.${noteSuffix}`,
+              type: 'business_claim',
+              isRead: false,
+              targetUrl: '#profile',
+            },
+          });
+        }
+      } else {
+        await tx.place.update({
+          where: { id: place.id },
+          data: {
+            partnershipStatus: targetPartnershipStatus,
+            isPartner: false,
+            ...(targetPartnershipStatus === PartnershipStatus.NONE
+              ? { ownerId: null }
+              : {}),
+          },
+        });
+
+        if (targetPartnershipStatus === PartnershipStatus.NONE) {
+          await tx.businessClaim.updateMany({
+            where: {
+              placeId: place.id,
+              status: BusinessClaimStatus.APPROVED,
+            },
+            data: {
+              status: BusinessClaimStatus.REJECTED,
+              ...(dto.notes ? { adminNotes: dto.notes } : {}),
+            },
+          });
+          await this.syncOwnerRolesInTx(tx, candidateUserIds);
+          if (primaryClaimantId) {
+            await tx.notification.create({
+              data: {
+                userId: primaryClaimantId,
+                title: 'Status Kemitraan Dicabut',
+                message: `Status Mitra Resmi untuk "${place.name}" telah dinonaktifkan oleh admin.${noteSuffix}`,
+                type: 'business_claim',
+                isRead: false,
+                targetUrl: '#profile',
+              },
+            });
+          }
         }
       }
-    } else {
-      for (const uid of affectedUserIds) {
-        await this.verifyUserOwnerRole(uid);
-      }
-    }
+
+      return place.id;
+    });
 
     this.invalidateCatalogCache();
     return this.findOne(placeId);
   }
 
   async deletePartnership(
-    placeId: string,
-    userId?: string,
+    idOrSlug: string,
+    actor: AuthenticatedUser,
+    requestedUserId?: string,
   ): Promise<{ success: boolean; roleReverted: boolean }> {
-    const client = this.supabaseService.getAdminClient();
+    const isAdminActor =
+      actor.role === UserRole.ADMIN || actor.role === UserRole.SUPER_ADMIN;
 
-    const affectedUserIds = new Set<string>();
-    if (userId) affectedUserIds.add(userId);
-
-    const { data: placeData } = await client
-      .from('places')
-      .select('added_by, owner_id')
-      .eq('id', placeId)
-      .single();
-
-    if (placeData?.added_by) affectedUserIds.add(placeData.added_by);
-    if (placeData?.owner_id) affectedUserIds.add(placeData.owner_id);
-
-    const { data: claimsData } = await client
-      .from('business_claims')
-      .select('user_id')
-      .eq('place_id', placeId);
-
-    if (Array.isArray(claimsData)) {
-      claimsData.forEach((c) => {
-        if (c.user_id) affectedUserIds.add(c.user_id);
+    const roleReverted = await this.prisma.$transaction(async (tx) => {
+      const place = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        select: { id: true, addedById: true, ownerId: true },
       });
-    }
 
-    const { error: claimsError } = await client
-      .from('business_claims')
-      .delete()
-      .eq('place_id', placeId);
-
-    if (claimsError) {
-      this.logger.warn(`Failed to delete business claims for place ${placeId}: ${claimsError.message}`);
-    }
-
-    const { error: placeError } = await client
-      .from('places')
-      .update({
-        is_partner: false,
-        partnership_status: 'none',
-        owner_id: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', placeId);
-
-    if (placeError) {
-      throw new Error(`Gagal menghapus kemitraan tempat: ${placeError.message}`);
-    }
-
-    let roleReverted = false;
-    for (const uid of affectedUserIds) {
-      const reverted = await this.verifyUserOwnerRole(uid);
-      if (userId && uid === userId && reverted) {
-        roleReverted = true;
+      if (!place) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
       }
-    }
+
+      const claims = await tx.businessClaim.findMany({
+        where: { placeId: place.id },
+        select: { id: true, userId: true },
+      });
+
+      const isClaimantOrOwner =
+        place.addedById === actor.sub ||
+        place.ownerId === actor.sub ||
+        claims.some((c) => c.userId === actor.sub);
+
+      if (!isAdminActor && !isClaimantOrOwner) {
+        throw new ForbiddenException(
+          'Anda tidak berwenang menghapus kemitraan tempat ini.',
+        );
+      }
+
+      const affectedUserIds = new Set<string>();
+      if (requestedUserId) affectedUserIds.add(requestedUserId);
+      if (place.addedById) affectedUserIds.add(place.addedById);
+      if (place.ownerId) affectedUserIds.add(place.ownerId);
+      for (const claim of claims) {
+        if (claim.userId) affectedUserIds.add(claim.userId);
+      }
+
+      await tx.businessClaim.deleteMany({ where: { placeId: place.id } });
+      await tx.place.update({
+        where: { id: place.id },
+        data: {
+          isPartner: false,
+          partnershipStatus: PartnershipStatus.NONE,
+          ownerId: null,
+        },
+      });
+
+      return this.syncOwnerRolesInTx(
+        tx,
+        affectedUserIds,
+        requestedUserId || actor.sub,
+      );
+    });
 
     this.invalidateCatalogCache();
     return { success: true, roleReverted };
@@ -1090,50 +1567,11 @@ export class PlacesService {
       await tx.businessClaim.deleteMany({ where: { placeId: place.id } });
       await tx.place.delete({ where: { id: place.id } });
 
-      let roleReverted = false;
-      for (const uid of affectedUserIds) {
-        const userRecord = await tx.user.findUnique({
-          where: { id: uid },
-          select: { role: true },
-        });
-        if (!userRecord || userRecord.role !== UserRole.OWNER) {
-          continue;
-        }
-
-        const remainingPartnerPlaceCount = await tx.place.count({
-          where: {
-            OR: [{ addedById: uid }, { ownerId: uid }],
-            AND: {
-              OR: [
-                { isPartner: true },
-                {
-                  partnershipStatus: {
-                    in: [PartnershipStatus.APPROVED, PartnershipStatus.PENDING],
-                  },
-                },
-              ],
-            },
-          },
-        });
-        const remainingActiveClaimCount = await tx.businessClaim.count({
-          where: {
-            userId: uid,
-            status: {
-              in: [BusinessClaimStatus.APPROVED, BusinessClaimStatus.PENDING],
-            },
-          },
-        });
-
-        if (remainingPartnerPlaceCount === 0 && remainingActiveClaimCount === 0) {
-          await tx.user.update({
-            where: { id: uid },
-            data: { role: UserRole.MAHASISWA },
-          });
-          if (uid === actor.sub) {
-            roleReverted = true;
-          }
-        }
-      }
+      const roleReverted = await this.syncOwnerRolesInTx(
+        tx,
+        affectedUserIds,
+        actor.sub,
+      );
 
       return {
         deleted: true,
@@ -1147,81 +1585,143 @@ export class PlacesService {
     return result;
   }
 
-  async findAdminPlaces(status?: string, partnershipStatus?: string): Promise<PlaceItem[]> {
-    const client = this.supabaseService.getAdminClient();
-    let dbQuery = client
-      .from('places')
-      .select('*, place_details(*)')
-      .order('created_at', { ascending: false });
-
-    if (status && status !== 'all') {
-      dbQuery = dbQuery.eq('status', status);
-    }
-    if (partnershipStatus && partnershipStatus !== 'all') {
-      dbQuery = dbQuery.eq('partnership_status', partnershipStatus);
-    }
-
-    const { data, error } = await dbQuery;
-    if (error || !Array.isArray(data)) {
-      return [];
+  async findAdminPlaces(
+    status?: string,
+    partnershipStatus?: string,
+  ): Promise<PublicPlaceItem[]> {
+    const where: Prisma.PlaceWhereInput = {};
+    const upperStatus = status?.trim().toUpperCase();
+    if (
+      upperStatus &&
+      upperStatus !== 'ALL' &&
+      Object.values(PlaceStatus).includes(upperStatus as PlaceStatus)
+    ) {
+      where.status = upperStatus as PlaceStatus;
     }
 
-    return data.map((item: any) => {
-      const details = Array.isArray(item.place_details)
-        ? item.place_details[0]
-        : item.place_details;
+    const upperPartnership = partnershipStatus?.trim().toUpperCase();
+    if (
+      upperPartnership &&
+      upperPartnership !== 'ALL' &&
+      Object.values(PartnershipStatus).includes(
+        upperPartnership as PartnershipStatus,
+      )
+    ) {
+      where.partnershipStatus = upperPartnership as PartnershipStatus;
+    }
+
+    const rows = await this.prisma.place.findMany({
+      where,
+      include: {
+        detail: true,
+        addedBy: {
+          select: { id: true, fullName: true, email: true },
+        },
+        owner: {
+          select: { id: true, fullName: true, email: true },
+        },
+        businessClaims: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: {
+            user: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return rows.map((row) => {
+      const latestClaim = row.businessClaims?.[0] ?? null;
       return {
-        id: item.id,
-        name: item.name,
-        category: item.category,
-        address: item.address,
-        city: item.city || 'Bandung',
-        latitude: item.latitude,
-        longitude: item.longitude,
-        cover_image_url: item.cover_image_url,
-        imageUrl: item.cover_image_url,
-        rating: Number(item.rating) || 0,
-        review_count: item.review_count || 0,
-        price_range: item.price_range || 'Rp 15.000 - Rp 35.000',
-        open_status: item.open_status || 'Buka',
-        distanceKm: Number(item.distanceKm) || 1.2,
-        status: item.status || 'pending',
-        facilities: details?.facilities || [],
-        recommended_menu: details?.recommended_menu || '',
-        booking_url: details?.booking_url || null,
-        is_partner: Boolean(item.is_partner) && item.partnership_status === 'approved',
-        partnership_status: item.partnership_status || 'none',
-        description: details?.description || `Spot berkumpul di ${item.city || 'Bandung'}`,
-        opening_hours: details?.opening_hours || null,
-        menus: details?.menus || [],
-        menu_images: details?.menu_images || [],
-        venue_photos: details?.venue_photos || [],
-        contact_phone: details?.contact_phone || null,
-        instagram: details?.instagram || null,
-        added_by: item.added_by,
+        ...this.mapPrismaPlaceToPublicItem(row),
+        addedByName: row.addedBy?.fullName ?? null,
+        addedByEmail: row.addedBy?.email ?? null,
+        ownerName: row.owner?.fullName ?? null,
+        ownerEmail: row.owner?.email ?? null,
+        latestClaim: latestClaim
+          ? {
+              id: latestClaim.id,
+              businessName: latestClaim.businessName,
+              contactPerson: latestClaim.contactPerson,
+              whatsappNumber: latestClaim.whatsappNumber,
+              socialMediaLink: latestClaim.socialMediaLink ?? null,
+              status: String(latestClaim.status).toLowerCase(),
+              adminNotes: latestClaim.adminNotes ?? null,
+              applicantId: latestClaim.userId,
+              applicantName: latestClaim.user?.fullName ?? null,
+              applicantEmail: latestClaim.user?.email ?? null,
+            }
+          : null,
       };
     });
   }
 
   async updateStatus(
-    placeId: string,
-    status: string,
-  ): Promise<PublicPlaceItem | PlaceItem | null> {
-    const client = this.supabaseService.getAdminClient();
-    const { error } = await client
-      .from('places')
-      .update({
-        status,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', placeId);
+    idOrSlug: string,
+    dto: ModeratePlaceDto,
+  ): Promise<PublicPlaceItem & { moderationNote: string | null }> {
+    const placeId = await this.prisma.$transaction(async (tx) => {
+      const place = await tx.place.findUnique({
+        where: resolvePlaceWhere(idOrSlug),
+        select: {
+          id: true,
+          name: true,
+          addedById: true,
+          ownerId: true,
+        },
+      });
 
-    if (error) {
-      throw new Error(`Gagal update status tempat: ${error.message}`);
-    }
+      if (!place) {
+        throw new NotFoundException('Tempat tidak ditemukan.');
+      }
+
+      await tx.place.update({
+        where: { id: place.id },
+        data: { status: dto.status },
+      });
+
+      const recipientIds = Array.from(
+        new Set(
+          [place.addedById, place.ownerId].filter(
+            (uid): uid is string => Boolean(uid),
+          ),
+        ),
+      );
+
+      if (recipientIds.length > 0 && dto.status !== PlaceStatus.PENDING) {
+        const isApproved = dto.status === PlaceStatus.APPROVED;
+        const noteSuffix = dto.notes ? ` Catatan Admin: ${dto.notes}` : '';
+        const title = isApproved
+          ? 'Pengajuan Tempat Disetujui'
+          : 'Pengajuan Tempat Ditolak';
+        const message = isApproved
+          ? `Tempat "${place.name}" telah disetujui admin dan kini tayang di direktori pNongki!.${noteSuffix}`
+          : `Pengajuan tempat "${place.name}" belum dapat disetujui admin.${noteSuffix}`;
+
+        for (const uid of recipientIds) {
+          await tx.notification.create({
+            data: {
+              userId: uid,
+              title,
+              message,
+              type: isApproved ? 'place_approved' : 'place_rejected',
+              isRead: false,
+              targetUrl: isApproved ? '#explore' : '#profile',
+            },
+          });
+        }
+      }
+
+      return place.id;
+    });
 
     this.invalidateCatalogCache();
-    return this.findOne(placeId);
+    const updated = await this.findOne(placeId);
+    return {
+      ...updated,
+      moderationNote: dto.notes ?? null,
+    };
   }
 
   async findPlaceReviews(idOrSlug: string): Promise<PlaceReviewItem[]> {
@@ -1457,69 +1957,593 @@ export class PlacesService {
     return result;
   }
 
-  async findPlaceReservations(placeId: string): Promise<any[]> {
-    const client = this.supabaseService.getAdminClient();
-    const { data, error } = await client
-      .from('reservations')
-      .select('*, users!user_id(id, full_name, name, campus)')
-      .eq('place_id', placeId)
-      .order('created_at', { ascending: false });
+  async findPlaceReservations(
+    idOrSlug: string,
+    actor: AuthenticatedUser,
+    query: QueryReservationsDto = {},
+  ): Promise<ReservationItem[]> {
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: { id: true, ownerId: true },
+    });
 
-    if (error || !Array.isArray(data)) {
-      return [];
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
     }
 
-    return data.map((r: any) => ({
-      id: r.booking_code || r.id,
-      guestName: r.guest_name || r.users?.full_name || 'Tamu',
-      phone: r.phone || '',
-      campus: r.campus || r.users?.campus || 'Mahasiswa',
-      date: r.reservation_date,
-      time: r.reservation_time,
-      guestsCount: r.guests_count || 2,
-      needs: r.special_requests || 'Meja nugas',
-      status: r.status || 'confirmed',
+    this.assertOwnerOrAdmin(
+      place,
+      actor,
+      'Anda tidak berwenang melihat daftar reservasi tempat ini.',
+    );
+
+    const reservations = await this.prisma.reservation.findMany({
+      where: {
+        placeId: place.id,
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.date ? { reservationDate: query.date } : {}),
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            campus: true,
+            phoneNumber: true,
+          },
+        },
+      },
+      orderBy: [
+        { reservationDate: 'desc' },
+        { reservationTime: 'desc' },
+        { createdAt: 'desc' },
+      ],
+    });
+
+    return reservations.map((row) => this.mapPrismaReservationToItem(row));
+  }
+
+  async createReservation(
+    idOrSlug: string,
+    userId: string,
+    dto: CreateReservationDto,
+  ): Promise<ReservationItem> {
+    const reservationDate = (dto.reservationDate || dto.date || '').trim();
+    const reservationTime = (dto.reservationTime || dto.time || '').trim();
+    if (!reservationDate || !reservationTime) {
+      throw new BadRequestException(
+        'Tanggal dan jam reservasi wajib diisi.',
+      );
+    }
+
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: { id: true },
+    });
+
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        fullName: true,
+        campus: true,
+        phoneNumber: true,
+      },
+    });
+
+    const guestName = dto.guestName?.trim() || user?.fullName || 'Tamu';
+    const campus = dto.campus?.trim() || user?.campus || null;
+    const phone = dto.phone?.trim() || user?.phoneNumber || '-';
+
+    const areaLabel = dto.seatingArea
+      ? SEATING_AREA_LABELS[dto.seatingArea.toLowerCase()] || dto.seatingArea
+      : '';
+    const extraNotes = dto.specialRequests?.trim() || '';
+    const composedNeeds =
+      dto.needs?.trim() ||
+      [areaLabel, extraNotes].filter(Boolean).join(' - ') ||
+      null;
+
+    const created = await this.prisma.reservation.create({
+      data: {
+        placeId: place.id,
+        userId,
+        guestName,
+        campus,
+        phone,
+        reservationDate,
+        reservationTime,
+        guestsCount: dto.guestsCount,
+        needs: composedNeeds,
+        status: ReservationStatus.CONFIRMED,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            campus: true,
+            phoneNumber: true,
+          },
+        },
+      },
+    });
+
+    return this.mapPrismaReservationToItem(created);
+  }
+
+  async updateReservationStatus(
+    idOrSlug: string,
+    resId: string,
+    actor: AuthenticatedUser,
+    dto: UpdateReservationStatusDto,
+  ): Promise<ReservationItem> {
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: { id: true, ownerId: true },
+    });
+
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    this.assertOwnerOrAdmin(
+      place,
+      actor,
+      'Anda tidak berwenang mengubah status reservasi tempat ini.',
+    );
+
+    const cleanResId = String(resId || '').trim();
+    if (!UUID_REGEX.test(cleanResId)) {
+      throw new NotFoundException('Reservasi tidak ditemukan.');
+    }
+
+    const existing = await this.prisma.reservation.findFirst({
+      where: {
+        id: cleanResId,
+        placeId: place.id,
+      },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Reservasi tidak ditemukan.');
+    }
+
+    const updated = await this.prisma.reservation.update({
+      where: { id: cleanResId },
+      data: { status: dto.status },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            campus: true,
+            phoneNumber: true,
+          },
+        },
+      },
+    });
+
+    return this.mapPrismaReservationToItem(updated);
+  }
+
+  async replyToReview(
+    idOrSlug: string,
+    reviewId: string,
+    actor: AuthenticatedUser,
+    dto: ReplyReviewDto,
+  ): Promise<PlaceReviewItem> {
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: { id: true, ownerId: true },
+    });
+
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    this.assertOwnerOrAdmin(
+      place,
+      actor,
+      'Anda tidak berwenang membalas ulasan pada tempat ini.',
+    );
+
+    const cleanReviewId = String(reviewId || '').trim();
+    if (!UUID_REGEX.test(cleanReviewId)) {
+      throw new NotFoundException('Ulasan tidak ditemukan.');
+    }
+
+    const existing = await this.prisma.rating.findFirst({
+      where: {
+        id: cleanReviewId,
+        placeId: place.id,
+      },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Ulasan tidak ditemukan.');
+    }
+
+    const updated = await this.prisma.rating.update({
+      where: { id: cleanReviewId },
+      data: {
+        ownerReply: dto.ownerReply,
+        ownerRepliedAt: new Date(),
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            avatarUrl: true,
+            campus: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    return this.mapPrismaReviewToItem(updated);
+  }
+
+  async findPlacePromotions(
+    idOrSlug: string,
+    actor: AuthenticatedUser,
+  ): Promise<PromotionItem[]> {
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: { id: true, name: true, ownerId: true },
+    });
+
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    this.assertOwnerOrAdmin(
+      place,
+      actor,
+      'Anda tidak berwenang melihat riwayat promosi tempat ini.',
+    );
+
+    const rows = await this.prisma.promotion.findMany({
+      where: { placeId: place.id },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return rows.map((row) => this.mapPrismaPromotionToItem(row, place.name));
+  }
+
+  async createPromotion(
+    idOrSlug: string,
+    actor: AuthenticatedUser,
+    dto: CreatePromotionDto,
+  ): Promise<PromotionItem> {
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(idOrSlug),
+      select: { id: true, name: true, ownerId: true },
+    });
+
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    this.assertOwnerOrAdmin(
+      place,
+      actor,
+      'Anda tidak berwenang mengajukan promosi untuk tempat ini.',
+    );
+
+    const start = new Date(dto.startDate);
+    const end = new Date(dto.endDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException(
+        'Format tanggal mulai atau tanggal berakhir promosi tidak valid.',
+      );
+    }
+
+    if (end.getTime() < start.getTime()) {
+      throw new BadRequestException(
+        'Tanggal berakhir promosi tidak boleh lebih awal dari tanggal mulai.',
+      );
+    }
+
+    const created = await this.prisma.promotion.create({
+      data: {
+        placeId: place.id,
+        ownerId: actor.sub,
+        title: dto.title,
+        subtitle: dto.subtitle ?? null,
+        bannerUrl: dto.bannerUrl,
+        targetUrl: dto.targetUrl ?? null,
+        startDate: start,
+        endDate: end,
+        status: PromotionStatus.PENDING,
+      },
+    });
+
+    return this.mapPrismaPromotionToItem(created, place.name);
+  }
+
+  async findAdminReviews(search?: string): Promise<AdminPlaceReviewItem[]> {
+    const cleanSearch = String(search || '').trim();
+    const rows = await this.prisma.rating.findMany({
+      where: cleanSearch
+        ? {
+            OR: [
+              { reviewText: { contains: cleanSearch, mode: 'insensitive' } },
+              { user: { fullName: { contains: cleanSearch, mode: 'insensitive' } } },
+              { user: { email: { contains: cleanSearch, mode: 'insensitive' } } },
+              { place: { name: { contains: cleanSearch, mode: 'insensitive' } } },
+            ],
+          }
+        : undefined,
+      include: {
+        place: { select: { id: true, name: true, slug: true } },
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            avatarUrl: true,
+            campus: true,
+            role: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return rows.map((row) => ({
+      ...this.mapPrismaReviewToItem(row),
+      placeName: row.place?.name ?? 'Tempat',
+      placeSlug: row.place?.slug ?? null,
+      userEmail: row.user?.email ?? '-',
     }));
   }
 
-  async createReservation(placeId: string, reservationData: any): Promise<any> {
-    const client = this.supabaseService.getAdminClient();
-    const bookingCode = reservationData.bookingCode || `PNK-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    const { data, error } = await client
-      .from('reservations')
-      .insert({
-        place_id: placeId,
-        user_id: reservationData.userId || null,
-        booking_code: bookingCode,
-        guest_name: reservationData.guestName || 'Tamu',
-        phone: reservationData.phone || null,
-        campus: reservationData.campus || null,
-        reservation_date: reservationData.date || 'Hari ini',
-        reservation_time: reservationData.time || '14:00',
-        guests_count: Number(reservationData.guestsCount) || 2,
-        seating_area: reservationData.seatingArea || 'indoor',
-        special_requests: reservationData.specialRequests || null,
-        status: 'confirmed',
-      })
-      .select()
-      .single();
-
-    if (error) {
-      throw new Error(`Gagal menyimpan reservasi: ${error.message}`);
+  async deleteAdminReview(
+    reviewId: string,
+  ): Promise<DeletePlaceReviewResponse & { reviewId: string }> {
+    const cleanReviewId = String(reviewId || '').trim();
+    if (!UUID_REGEX.test(cleanReviewId)) {
+      throw new NotFoundException('Ulasan tidak ditemukan.');
     }
 
-    return {
-      id: data.booking_code,
-      bookingCode: data.booking_code,
-      guestName: data.guest_name,
-      phone: data.phone,
-      campus: data.campus,
-      date: data.reservation_date,
-      time: data.reservation_time,
-      guestsCount: data.guests_count,
-      needs: data.special_requests,
-      status: data.status,
-    };
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.rating.findUnique({
+        where: { id: cleanReviewId },
+        select: { id: true, placeId: true },
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Ulasan tidak ditemukan.');
+      }
+
+      await tx.rating.delete({ where: { id: cleanReviewId } });
+      const placeRating =
+        await this.gamificationService.recalculatePlaceRating(tx, existing.placeId);
+
+      return {
+        deleted: true,
+        reviewId: cleanReviewId,
+        placeId: existing.placeId,
+        placeRating,
+      };
+    });
+
+    this.invalidateCatalogCache();
+    return result;
+  }
+
+  async findActivePromotions(): Promise<PromotionItem[]> {
+    const wibTodayStr = new Date(Date.now() + 7 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const startOfTodayUtc = new Date(`${wibTodayStr}T00:00:00.000Z`);
+    const endOfTodayUtc = new Date(`${wibTodayStr}T23:59:59.999Z`);
+
+    const rows = await this.prisma.promotion.findMany({
+      where: {
+        status: PromotionStatus.APPROVED,
+        startDate: { lte: endOfTodayUtc },
+        endDate: { gte: startOfTodayUtc },
+      },
+      include: {
+        place: { select: { name: true, slug: true, city: true } },
+      },
+      orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    return rows.map((row) => this.mapPrismaPromotionToItem(row));
+  }
+
+  async findAdminPromotions(
+    status?: string,
+    search?: string,
+  ): Promise<PromotionItem[]> {
+    let statusFilter: PromotionStatus | undefined;
+    const normalized = String(status || '').trim().toUpperCase();
+    if (normalized && normalized !== 'ALL') {
+      if (
+        normalized === PromotionStatus.PENDING ||
+        normalized === PromotionStatus.APPROVED ||
+        normalized === PromotionStatus.REJECTED ||
+        normalized === PromotionStatus.EXPIRED
+      ) {
+        statusFilter = normalized as PromotionStatus;
+      } else {
+        throw new BadRequestException('Filter status banner promosi tidak valid.');
+      }
+    }
+
+    const cleanSearch = String(search || '').trim();
+    const rows = await this.prisma.promotion.findMany({
+      where: {
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(cleanSearch
+          ? {
+              OR: [
+                { title: { contains: cleanSearch, mode: 'insensitive' } },
+                { subtitle: { contains: cleanSearch, mode: 'insensitive' } },
+                { place: { name: { contains: cleanSearch, mode: 'insensitive' } } },
+                { owner: { fullName: { contains: cleanSearch, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        place: { select: { name: true, slug: true, city: true } },
+        owner: { select: { fullName: true, email: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }],
+    });
+
+    return rows.map((row) => this.mapPrismaPromotionToItem(row));
+  }
+
+  async createAdminPromotion(
+    actor: AuthenticatedUser,
+    dto: CreateAdminPromotionDto,
+  ): Promise<PromotionItem> {
+    const place = await this.prisma.place.findUnique({
+      where: { id: dto.placeId },
+      select: { id: true, name: true, ownerId: true },
+    });
+    if (!place) {
+      throw new NotFoundException('Tempat terkait banner tidak ditemukan.');
+    }
+
+    const start = new Date(dto.startDate);
+    const end = new Date(dto.endDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException('Format tanggal banner promosi tidak valid.');
+    }
+    if (end.getTime() < start.getTime()) {
+      throw new BadRequestException(
+        'Tanggal berakhir tidak boleh lebih awal dari tanggal mulai.',
+      );
+    }
+
+    const created = await this.prisma.promotion.create({
+      data: {
+        placeId: place.id,
+        ownerId: place.ownerId ?? actor.sub,
+        title: dto.title,
+        subtitle: dto.subtitle ?? null,
+        bannerUrl: dto.bannerUrl,
+        targetUrl: dto.targetUrl ?? null,
+        startDate: start,
+        endDate: end,
+        status: dto.status ?? PromotionStatus.APPROVED,
+      },
+      include: {
+        place: { select: { name: true, slug: true, city: true } },
+        owner: { select: { fullName: true, email: true } },
+      },
+    });
+
+    return this.mapPrismaPromotionToItem(created, place.name);
+  }
+
+  async updateAdminPromotion(
+    promoId: string,
+    dto: UpdateAdminPromotionDto,
+  ): Promise<PromotionItem> {
+    const cleanId = String(promoId || '').trim();
+    if (!UUID_REGEX.test(cleanId)) {
+      throw new NotFoundException('Banner promosi tidak ditemukan.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.promotion.findUnique({
+        where: { id: cleanId },
+        include: {
+          place: { select: { name: true, slug: true, city: true } },
+        },
+      });
+      if (!existing) {
+        throw new NotFoundException('Banner promosi tidak ditemukan.');
+      }
+
+      const nextStart = dto.startDate ? new Date(dto.startDate) : existing.startDate;
+      const nextEnd = dto.endDate ? new Date(dto.endDate) : existing.endDate;
+      if (Number.isNaN(nextStart.getTime()) || Number.isNaN(nextEnd.getTime())) {
+        throw new BadRequestException('Format tanggal banner promosi tidak valid.');
+      }
+      if (nextEnd.getTime() < nextStart.getTime()) {
+        throw new BadRequestException(
+          'Tanggal berakhir tidak boleh lebih awal dari tanggal mulai.',
+        );
+      }
+
+      const updated = await tx.promotion.update({
+        where: { id: cleanId },
+        data: {
+          ...(dto.status !== undefined ? { status: dto.status } : {}),
+          ...(dto.adminNotes !== undefined ? { adminNotes: dto.adminNotes } : {}),
+          ...(dto.title !== undefined ? { title: dto.title } : {}),
+          ...(dto.subtitle !== undefined ? { subtitle: dto.subtitle } : {}),
+          ...(dto.bannerUrl !== undefined ? { bannerUrl: dto.bannerUrl } : {}),
+          ...(dto.targetUrl !== undefined ? { targetUrl: dto.targetUrl } : {}),
+          ...(dto.startDate !== undefined ? { startDate: nextStart } : {}),
+          ...(dto.endDate !== undefined ? { endDate: nextEnd } : {}),
+        },
+        include: {
+          place: { select: { name: true, slug: true, city: true } },
+          owner: { select: { fullName: true, email: true } },
+        },
+      });
+
+      if (
+        dto.status &&
+        dto.status !== existing.status &&
+        (dto.status === PromotionStatus.APPROVED ||
+          dto.status === PromotionStatus.REJECTED)
+      ) {
+        const isApproved = dto.status === PromotionStatus.APPROVED;
+        await tx.notification.create({
+          data: {
+            userId: existing.ownerId,
+            title: isApproved
+              ? 'Banner Promosi Disetujui'
+              : 'Pengajuan Banner Promosi Ditolak',
+            message: isApproved
+              ? `Banner "${updated.title}" untuk ${existing.place?.name || 'tempat Anda'} disetujui Admin dan siap tampil sesuai jadwal.`
+              : `Banner "${updated.title}" ditolak oleh Admin.${dto.adminNotes ? ` Catatan: ${dto.adminNotes}` : ''}`,
+            type: 'promotion_moderation',
+            isRead: false,
+            targetUrl: '#owner-dashboard',
+          },
+        });
+      }
+
+      return this.mapPrismaPromotionToItem(updated);
+    });
+  }
+
+  async deleteAdminPromotion(
+    promoId: string,
+  ): Promise<{ deleted: boolean; id: string }> {
+    const cleanId = String(promoId || '').trim();
+    if (!UUID_REGEX.test(cleanId)) {
+      throw new NotFoundException('Banner promosi tidak ditemukan.');
+    }
+
+    const existing = await this.prisma.promotion.findUnique({
+      where: { id: cleanId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Banner promosi tidak ditemukan.');
+    }
+
+    await this.prisma.promotion.delete({ where: { id: cleanId } });
+    return { deleted: true, id: cleanId };
   }
 }

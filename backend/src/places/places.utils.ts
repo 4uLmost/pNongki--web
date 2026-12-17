@@ -1,4 +1,6 @@
-import { PlaceCategory } from '@prisma/client';
+import { ForbiddenException } from '@nestjs/common';
+import { PlaceCategory, Prisma, UserRole } from '@prisma/client';
+import type { AuthenticatedUser } from '../auth/auth.types.js';
 
 export const DEFAULT_ORIGIN_LAT = -6.8915;
 export const DEFAULT_ORIGIN_LNG = 107.6107;
@@ -157,6 +159,16 @@ function isWithinRange(currentMinutes: number, open: number, close: number): boo
   return currentMinutes >= open || currentMinutes <= close;
 }
 
+const DAY_KEYS_WIB = [
+  'minggu',
+  'senin',
+  'selasa',
+  'rabu',
+  'kamis',
+  'jumat',
+  'sabtu',
+] as const;
+
 export function isPlaceOpenNow(
   openStatus?: string | null,
   openingHours?: unknown,
@@ -183,11 +195,32 @@ export function isPlaceOpenNow(
 
   if (openingHours && typeof openingHours === 'object' && !Array.isArray(openingHours)) {
     const hoursMap = openingHours as Record<string, unknown>;
+    if (hoursMap.is24Hours === true) {
+      return true;
+    }
+
     const day = wib.getUTCDay();
+    if (hoursMap.days && typeof hoursMap.days === 'object' && !Array.isArray(hoursMap.days)) {
+      const daysMap = hoursMap.days as Record<string, unknown>;
+      const dayKey = DAY_KEYS_WIB[day];
+      const daySchedule = daysMap[dayKey];
+      if (typeof daySchedule === 'string') {
+        const cleanSchedule = daySchedule.trim().toLowerCase();
+        if (cleanSchedule === 'tutup' || cleanSchedule === 'closed') {
+          return false;
+        }
+        if (isPlace24Hours(daySchedule)) return true;
+        const dayRange = parseRangeMinutes(daySchedule);
+        if (dayRange) {
+          return isWithinRange(currentMinutes, dayRange.open, dayRange.close);
+        }
+      }
+    }
+
     const isWeekend = day === 0 || day === 6;
     const candidate = isWeekend
-      ? hoursMap.sabtu_minggu ?? hoursMap.senin_jumat
-      : hoursMap.senin_jumat ?? hoursMap.sabtu_minggu;
+      ? hoursMap.sabtu_minggu ?? hoursMap.weekend ?? hoursMap.senin_jumat ?? hoursMap.weekday
+      : hoursMap.senin_jumat ?? hoursMap.weekday ?? hoursMap.sabtu_minggu ?? hoursMap.weekend;
 
     if (typeof candidate === 'string') {
       if (isPlace24Hours(candidate)) return true;
@@ -258,4 +291,27 @@ export function matchesSearchQuery(
     .toLowerCase();
 
   return haystack.includes(q);
+}
+
+export const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function resolvePlaceWhere(idOrSlug: string): Prisma.PlaceWhereUniqueInput {
+  const clean = String(idOrSlug || '').trim();
+  return UUID_REGEX.test(clean) ? { id: clean } : { slug: clean };
+}
+
+export function assertOwnerOrAdmin(
+  place: { ownerId: string | null },
+  actor: AuthenticatedUser,
+  message: string,
+): void {
+  const isAdminActor =
+    actor.role === UserRole.ADMIN || actor.role === UserRole.SUPER_ADMIN;
+  const isVerifiedOwner =
+    Boolean(place.ownerId) && place.ownerId === actor.sub;
+
+  if (!isAdminActor && !isVerifiedOwner) {
+    throw new ForbiddenException(message);
+  }
 }

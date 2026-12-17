@@ -19,26 +19,37 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-const HTTP_URL_OPTIONS = {
+export const HTTP_URL_OPTIONS = {
   protocols: ['http', 'https'],
   require_protocol: true,
   require_tld: false,
 };
 
-const ALLOWED_CREATE_CATEGORIES = [
+export const ALLOWED_CREATE_CATEGORIES = [
   'NONGKRONG',
   'NUGAS',
   'OLAHRAGA',
   'FASILITAS_PUBLIK',
 ] as const;
 
-function emptyStringToUndefined(value: unknown): unknown {
+export function emptyStringToUndefined(value: unknown): unknown {
   if (typeof value !== 'string') return value;
   const trimmed = value.trim();
   return trimmed === '' ? undefined : trimmed;
 }
 
-function parseCoordinate(value: unknown): number {
+export function emptyStringToNull(value: unknown): unknown {
+  if (value === null) return null;
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+export function trimString(value: unknown): unknown {
+  return typeof value === 'string' ? value.trim() : value;
+}
+
+export function parseCoordinate(value: unknown): number {
   if (
     value === undefined ||
     value === null ||
@@ -49,6 +60,18 @@ function parseCoordinate(value: unknown): number {
     return Number.NaN;
   }
   return Number(value);
+}
+
+export function transformBooleanInput(value: unknown): unknown {
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return value;
+}
+
+export function normalizeCategoryInput(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const clean = value.trim().toUpperCase().replace(/-/g, '_');
+  return clean === 'FASILITAS_UMUM' ? 'FASILITAS_PUBLIK' : clean;
 }
 
 export class CreatePlaceMenuItemDto {
@@ -85,7 +108,13 @@ export class CreatePlaceMenuItemDto {
   })
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @ValidateIf((_, value) => typeof value === 'string' && value.trim() !== '')
+  @ValidateIf(
+    (_, value) =>
+      value !== undefined &&
+      value !== null &&
+      (typeof value !== 'string' || value.trim() !== ''),
+  )
+  @IsString({ message: 'Foto menu harus berupa URL string.' })
   @IsUrl(HTTP_URL_OPTIONS, {
     message: 'Foto menu harus berupa URL HTTP/HTTPS valid (bukan Base64).',
   })
@@ -93,9 +122,34 @@ export class CreatePlaceMenuItemDto {
 
   @ApiPropertyOptional({ example: 'Menu andalan', maxLength: 300 })
   @IsOptional()
+  @Transform(({ value }) => trimString(value))
   @IsString({ message: 'Deskripsi menu harus berupa string.' })
   @MaxLength(300, { message: 'Deskripsi menu maksimal 300 karakter.' })
   desc?: string;
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @Transform(({ value }) => transformBooleanInput(value))
+  @IsBoolean({ message: 'isRecommended harus berupa boolean.' })
+  isRecommended?: boolean;
+
+  @ApiPropertyOptional({ example: 'Rekomendasi', maxLength: 40, nullable: true })
+  @IsOptional()
+  @Transform(({ value }) => emptyStringToUndefined(value))
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString({ message: 'Tag menu harus berupa string.' })
+  @MaxLength(40, { message: 'Tag menu maksimal 40 karakter.' })
+  tag?: string | null;
+
+  @ApiPropertyOptional({
+    enum: ['primary', 'success', 'neutral'],
+    example: 'primary',
+  })
+  @IsOptional()
+  @IsIn(['primary', 'success', 'neutral'], {
+    message: 'tagType harus bernilai primary, success, atau neutral.',
+  })
+  tagType?: 'primary' | 'success' | 'neutral';
 }
 
 export class CreatePlaceDto {

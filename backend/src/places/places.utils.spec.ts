@@ -52,6 +52,22 @@ describe('places.utils', () => {
       // Monday 12:00 UTC = 19:00 WIB -> closed on weekday schedule
       expect(isPlaceOpenNow('Buka', schedule, new Date('2026-12-14T12:00:00Z'))).toBe(false);
     });
+
+    it('evaluates 7-day daily schedule and is24Hours flag cleanly', () => {
+      const customSchedule = {
+        is24Hours: false,
+        mode: 'custom-days',
+        days: {
+          senin: 'Tutup',
+          sabtu: '10:00 - 22:00',
+        },
+      };
+      // Monday 04:00 UTC = 11:00 WIB -> Tutup
+      expect(isPlaceOpenNow('Sesuai jadwal harian', customSchedule, new Date('2026-12-14T04:00:00Z'))).toBe(false);
+      // Saturday 04:00 UTC = 11:00 WIB -> Open
+      expect(isPlaceOpenNow('Sesuai jadwal harian', customSchedule, new Date('2026-12-12T04:00:00Z'))).toBe(true);
+      expect(isPlaceOpenNow('Buka', { is24Hours: true }, new Date('2026-12-14T20:00:00Z'))).toBe(true);
+    });
   });
 
   describe('matchesFacilities', () => {
