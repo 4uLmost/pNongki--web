@@ -6,7 +6,7 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import { Throttle } from '../common/guards/rate-limit.guard.js';
 import { AiService } from './ai.service.js';
 import { RecommendPlacesDto } from './dto/recommend-places.dto.js';
 
