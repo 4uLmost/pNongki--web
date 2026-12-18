@@ -402,6 +402,8 @@ export default function WriteReviewPage({
                 alt={resolvedPlace.name}
                 width={320}
                 height={200}
+                loading="lazy"
+                decoding="async"
                 className="w-20 h-20 sm:w-24 sm:h-24 md:w-full md:h-44 lg:h-48 rounded-xl object-cover shrink-0 border border-border-hairline"
               />
               <div className="min-w-0 flex flex-col gap-1">
@@ -696,6 +698,8 @@ export default function WriteReviewPage({
                             alt={`Foto ulasan ${idx + 1}`}
                             width={160}
                             height={160}
+                            loading="lazy"
+                            decoding="async"
                             onError={() =>
                               setFailedPreviewUrls((prev) => {
                                 const next = new Set(prev);

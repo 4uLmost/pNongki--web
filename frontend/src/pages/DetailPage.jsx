@@ -54,8 +54,10 @@ export default function DetailPage({
   });
   const [bookingTime, setBookingTime] = useState('14:00');
   const [bookingSeating, setBookingSeating] = useState('indoor');
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState('');
   const [bookingSuccess, setBookingSuccess] = useState(false);
-  const [bookingCode, setBookingCode] = useState('PNK-842915');
+  const [bookingCode, setBookingCode] = useState('');
 
   const auth = useAuth() || {};
   const currentUser = auth.user;
@@ -412,25 +414,34 @@ export default function DetailPage({
 
   const handleConfirmBooking = async () => {
     if (!currentPlace?.id) return;
-    const code = `PNK-${Math.floor(100000 + Math.random() * 900000)}`;
-    setBookingCode(code);
-    setBookingSuccess(true);
+    if (!currentUserId) {
+      onNavigate?.('login', {
+        notice: 'Silakan masuk terlebih dahulu untuk membuat reservasi meja.',
+      });
+      return;
+    }
+
+    setBookingSubmitting(true);
+    setBookingError('');
     try {
-      await api.createReservation(currentPlace.id, {
-        userId: currentUserId,
-        bookingCode: code,
+      const created = await api.createReservation(currentPlace.id, {
         guestName: currentUserName,
         phone: currentUser?.phone || '',
         campus: currentUser?.campus || '',
-        date: bookingDate,
-        time: bookingTime,
+        reservationDate: bookingDate,
+        reservationTime: bookingTime,
         guestsCount: bookingGuestCount,
         seatingArea: bookingSeating,
       });
+      setBookingCode(created?.bookingCode || '');
+      setBookingSuccess(true);
       showToast('Reservasi meja berhasil dikonfirmasi dan tersimpan.');
     } catch (err) {
-      console.warn('Gagal simpan reservasi ke server:', err);
-      showToast('Reservasi meja berhasil dikonfirmasi.');
+      const msg = err?.message || 'Gagal menyimpan reservasi meja. Silakan coba lagi.';
+      setBookingError(msg);
+      showToast(msg);
+    } finally {
+      setBookingSubmitting(false);
     }
   };
 
@@ -584,27 +595,28 @@ export default function DetailPage({
           currentPlace.longitude,
         );
 
-  const transitInfo = getTransitGuide(currentPlace, currentCity);
-  const currentTransitRoute = transitInfo ? (transitInfo[activeTransitMode] || transitInfo.angkot) : null;
+  const transitInfo = getTransitGuide(currentPlace, userLocation);
+  const currentTransitRoute = transitInfo
+    ? transitInfo[activeTransitMode] || transitInfo.angkot || transitInfo.bus || null
+    : null;
 
   const handleCopyTransitRoute = (modeInfo) => {
     if (!modeInfo || !transitInfo) return;
-    const textToCopy = `Panduan Rute Transportasi Umum ke ${currentPlace.name}:
-Titik Awal: ${transitInfo.userOrigin}
-Tujuan: ${currentPlace.name} (${currentPlace.address || ''})
-
-Mode: ${modeInfo.type} (${modeInfo.code})
-1. Jalan Kaki: ${modeInfo.walkToPickup} menuju ${modeInfo.pickupPoint}
-2. Naik: ${modeInfo.code}
-   - Ciri: ${modeInfo.color || '-'}
-   - Instruksi: ${modeInfo.instruction}
-   - Estimasi Tarif: ${modeInfo.fare}
-   - Estimasi Waktu: ${modeInfo.duration}
-3. Titik Turun: ${modeInfo.dropPoint}
-   - Tips: ${modeInfo.dropTips}
-4. Jalan Kaki: ${modeInfo.walkToDest} tiba di tujuan
-
-Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
+    const rideLines = (modeInfo.legs || []).map((leg, idx) =>
+      `${idx + 2}. Naik ${leg.code} (${leg.fromStop} -> ${leg.toStop}, ${leg.fare} - ${leg.paymentMethod})`,
+    );
+    const lastStepNum = (modeInfo.legs?.length || 1) + 2;
+    const textToCopy = [
+      `Rute Transportasi Umum ke ${currentPlace.name}`,
+      `Dari: ${transitInfo.userOrigin}`,
+      `Tujuan: ${currentPlace.name}${currentPlace.address ? ` (${currentPlace.address})` : ''}`,
+      '',
+      `1. Jalan kaki ${modeInfo.walkToPickup} ke ${modeInfo.pickupPoint}`,
+      ...rideLines,
+      `${lastStepNum}. Jalan kaki ${modeInfo.walkToDest} tiba di ${currentPlace.name}`,
+      '',
+      `Estimasi: ${modeInfo.duration} | Tarif: ${modeInfo.fare}`,
+    ].join('\n');
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(textToCopy);
@@ -702,6 +714,8 @@ Estimasi Total: ${modeInfo.duration} | ${modeInfo.fare}`;
               setBookingSeating={setBookingSeating}
               bookingCode={bookingCode}
               setBookingCode={setBookingCode}
+              bookingSubmitting={bookingSubmitting}
+              bookingError={bookingError}
               onConfirmBooking={handleConfirmBooking}
               showToast={showToast}
             />

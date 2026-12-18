@@ -785,16 +785,23 @@ export default function DetailReviewsTab({
 
                 {rev.ownerReply && (
                   <div className="bg-surface-container-low rounded-xl p-3.5 border border-border-hairline flex flex-col gap-1">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                      <span
-                        className="material-symbols-outlined text-[15px]"
-                        aria-hidden="true"
-                      >
-                        storefront
-                      </span>
-                      <span>Balasan Pengelola Tempat</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                        <span
+                          className="material-symbols-outlined text-[15px]"
+                          aria-hidden="true"
+                        >
+                          storefront
+                        </span>
+                        <span>Balasan Pengelola Tempat</span>
+                      </div>
+                      {rev.ownerRepliedAt && (
+                        <span className="text-[11px] text-charcoal-subtle">
+                          {formatReviewDate(rev.ownerRepliedAt)}
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs text-on-surface leading-relaxed">
+                    <p className="text-xs text-on-surface leading-relaxed whitespace-pre-line">
                       {rev.ownerReply}
                     </p>
                   </div>

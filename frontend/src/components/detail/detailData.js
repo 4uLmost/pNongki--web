@@ -1,3 +1,6 @@
+import { calculateHaversineKm } from '../../lib/location.js';
+import { hasValidCoordinates } from '../map/mapPins.js';
+
 export const DEFAULT_SLIDES = [
   {
     image:
@@ -243,122 +246,483 @@ export function getFacilityDetails(fac) {
   return { label: str, icon };
 }
 
-export function getTransitGuide(place, userCity = 'Dago, Bandung') {
-  const address = (place?.address || '').toLowerCase();
-  const city = (place?.city || userCity || '').toLowerCase();
-  const name = place?.name || 'Tempat Tujuan';
+export const TRANSIT_CORRIDORS = [
+  {
+    id: 'bdg-mjt-4d',
+    city: 'Bandung',
+    mode: 'bus',
+    type: 'Metro Jabar Trans (TMP)',
+    code: 'Koridor 4D (Leuwipanjang - Dago)',
+    color: 'Bus Merah-Putih ber-AC',
+    fare: 'Rp 4.900',
+    paymentMethod: 'QRIS / Kartu E-Money',
+    operatingHours: '05:00 - 21:00 WIB',
+    stops: [
+      { id: 'bdg-lwpanjang', name: 'Terminal Leuwipanjang', lat: -6.9462, lng: 107.5936 },
+      { id: 'bdg-alun-alun', name: 'Halte Alun-Alun Bandung', lat: -6.9218, lng: 107.607 },
+      { id: 'bdg-balaikota', name: 'Halte Balai Kota / Wastukencana', lat: -6.9122, lng: 107.6095 },
+      { id: 'bdg-bip', name: 'Halte Merdeka / BIP', lat: -6.9088, lng: 107.6107 },
+      { id: 'bdg-itb', name: 'Halte Tamansari / ITB Ganesha', lat: -6.8925, lng: 107.6104 },
+      { id: 'bdg-du', name: 'Halte Unpad Dipatiukur', lat: -6.8926, lng: 107.6174 },
+      { id: 'bdg-simpang-dago', name: 'Halte Simpang Dago', lat: -6.885, lng: 107.614 },
+      { id: 'bdg-term-dago', name: 'Terminal Dago', lat: -6.8725, lng: 107.6195 },
+    ],
+  },
+  {
+    id: 'bdg-mjt-2d',
+    city: 'Bandung',
+    mode: 'bus',
+    type: 'Metro Jabar Trans (TMP)',
+    code: 'Koridor 2D (Cimahi - Alun-Alun)',
+    color: 'Bus Merah-Putih ber-AC',
+    fare: 'Rp 4.900',
+    paymentMethod: 'QRIS / Kartu E-Money',
+    operatingHours: '05:00 - 21:00 WIB',
+    stops: [
+      { id: 'bdg-cimahi-alun', name: 'Halte Alun-Alun Cimahi', lat: -6.8732, lng: 107.5425 },
+      { id: 'bdg-cimahi-cibabat', name: 'Halte Cibabat Cimahi', lat: -6.8841, lng: 107.5413 },
+      { id: 'bdg-pasteur', name: 'Halte Pasteur / Dr. Djunjunan', lat: -6.8935, lng: 107.5865 },
+      { id: 'bdg-bip', name: 'Halte Merdeka / BIP', lat: -6.9088, lng: 107.6107 },
+      { id: 'bdg-alun-alun', name: 'Halte Alun-Alun Bandung', lat: -6.9218, lng: 107.607 },
+    ],
+  },
+  {
+    id: 'bdg-mjt-3d',
+    city: 'Bandung',
+    mode: 'bus',
+    type: 'Metro Jabar Trans (TMP)',
+    code: 'Koridor 3D (Bojongsoang - Merdeka)',
+    color: 'Bus Merah-Putih ber-AC',
+    fare: 'Rp 4.900',
+    paymentMethod: 'QRIS / Kartu E-Money',
+    operatingHours: '05:00 - 21:00 WIB',
+    stops: [
+      { id: 'bdg-telkom', name: 'Halte Telkom University / Bojongsoang', lat: -6.9745, lng: 107.6322 },
+      { id: 'bdg-buahbatu', name: 'Halte Simpang Buahbatu', lat: -6.9452, lng: 107.6385 },
+      { id: 'bdg-laswi', name: 'Halte Laswi / Gatot Subroto', lat: -6.919, lng: 107.629 },
+      { id: 'bdg-riau', name: 'Halte Riau / Citarum', lat: -6.9065, lng: 107.6185 },
+      { id: 'bdg-bip', name: 'Halte Merdeka / BIP', lat: -6.9088, lng: 107.6107 },
+    ],
+  },
+  {
+    id: 'bdg-tmb-k2',
+    city: 'Bandung',
+    mode: 'bus',
+    type: 'Trans Metro Bandung (TMB)',
+    code: 'Koridor Setiabudi - Alun-Alun',
+    color: 'Bus Biru-Kuning TMB',
+    fare: 'Rp 4.000',
+    paymentMethod: 'QRIS / Kartu E-Money',
+    operatingHours: '05:30 - 20:30 WIB',
+    stops: [
+      { id: 'bdg-alun-alun', name: 'Halte Alun-Alun Bandung', lat: -6.9218, lng: 107.607 },
+      { id: 'bdg-bip', name: 'Halte Merdeka / BIP', lat: -6.9088, lng: 107.6107 },
+      { id: 'bdg-sukajadi', name: 'Halte Sukajadi / PVJ', lat: -6.8878, lng: 107.596 },
+      { id: 'bdg-setiabudi', name: 'Halte Setiabudi Bawah', lat: -6.8765, lng: 107.5975 },
+      { id: 'bdg-ledeng', name: 'Halte Terminal Ledeng', lat: -6.8575, lng: 107.5945 },
+    ],
+  },
+  {
+    id: 'bdg-angkot-02',
+    city: 'Bandung',
+    mode: 'angkot',
+    type: 'Angkot Kota Bandung',
+    code: 'Angkot 02 (Abdul Muis - Dago)',
+    color: 'Hijau Garis Oranye',
+    fare: 'Rp 4.000 - Rp 6.000',
+    paymentMethod: 'Tunai',
+    operatingHours: '05:30 - 21:30 WIB',
+    stops: [
+      { id: 'bdg-kalapa', name: 'Terminal Kebon Kalapa / Alun-Alun', lat: -6.9255, lng: 107.6062 },
+      { id: 'bdg-braga', name: 'Jl. Braga / Asia Afrika', lat: -6.918, lng: 107.6092 },
+      { id: 'bdg-bip', name: 'Jl. Merdeka / BIP', lat: -6.9088, lng: 107.6107 },
+      { id: 'bdg-riau-west', name: 'Jl. LLRE Martadinata (Riau)', lat: -6.9078, lng: 107.6152 },
+      { id: 'bdg-gasibu', name: 'Simpang Gasibu / Diponegoro', lat: -6.9012, lng: 107.619 },
+      { id: 'bdg-itb', name: 'Gerbang ITB Ganesha', lat: -6.8915, lng: 107.6107 },
+      { id: 'bdg-simpang-dago', name: 'Simpang Dago', lat: -6.885, lng: 107.614 },
+      { id: 'bdg-term-dago', name: 'Terminal Dago', lat: -6.8725, lng: 107.6195 },
+    ],
+  },
+  {
+    id: 'bdg-angkot-18',
+    city: 'Bandung',
+    mode: 'angkot',
+    type: 'Angkot Kota Bandung',
+    code: 'Angkot 18 (Dipatiukur - Riau - Laswi)',
+    color: 'Cokelat Putih / Hijau',
+    fare: 'Rp 4.000 - Rp 5.000',
+    paymentMethod: 'Tunai',
+    operatingHours: '06:00 - 21:00 WIB',
+    stops: [
+      { id: 'bdg-simpang-dago', name: 'Simpang Dago', lat: -6.885, lng: 107.614 },
+      { id: 'bdg-du', name: 'Kampus Unpad Dipatiukur', lat: -6.8926, lng: 107.6174 },
+      { id: 'bdg-gasibu', name: 'Monumen Perjuangan / Gasibu', lat: -6.9005, lng: 107.6188 },
+      { id: 'bdg-progo', name: 'Jl. Progo / Cimanuk', lat: -6.905, lng: 107.6185 },
+      { id: 'bdg-gandapura', name: 'Jl. Gandapura / Riau Timur', lat: -6.9115, lng: 107.6245 },
+      { id: 'bdg-laswi', name: 'Jl. Laswi / Kosambi', lat: -6.9172, lng: 107.6291 },
+    ],
+  },
+  {
+    id: 'bdg-angkot-05',
+    city: 'Bandung',
+    mode: 'angkot',
+    type: 'Angkot Kota Bandung',
+    code: 'Angkot 05 / 15 (Ledeng - Sukajadi - Riau)',
+    color: 'Kuning Hijau / Biru',
+    fare: 'Rp 4.000 - Rp 6.000',
+    paymentMethod: 'Tunai',
+    operatingHours: '05:30 - 21:00 WIB',
+    stops: [
+      { id: 'bdg-ledeng', name: 'Terminal Ledeng', lat: -6.8575, lng: 107.5945 },
+      { id: 'bdg-setiabudi', name: 'Jl. Dr. Setiabudi', lat: -6.8765, lng: 107.5975 },
+      { id: 'bdg-sukajadi', name: 'Jl. Sukajadi / PVJ', lat: -6.8845, lng: 107.5955 },
+      { id: 'bdg-bip', name: 'Jl. Merdeka / BIP', lat: -6.9088, lng: 107.6107 },
+      { id: 'bdg-lombok', name: 'Jl. Lombok / Riau', lat: -6.9108, lng: 107.6182 },
+      { id: 'bdg-laswi', name: 'Jl. Laswi', lat: -6.9172, lng: 107.6291 },
+    ],
+  },
+  {
+    id: 'bdg-angkot-08',
+    city: 'Bandung',
+    mode: 'angkot',
+    type: 'Angkot Kota Bandung',
+    code: 'Angkot Buahbatu - Bojongsoang - Braga',
+    color: 'Merah Putih / Hijau',
+    fare: 'Rp 5.000 - Rp 7.000',
+    paymentMethod: 'Tunai',
+    operatingHours: '05:30 - 21:00 WIB',
+    stops: [
+      { id: 'bdg-telkom', name: 'Bojongsoang / Telkom University', lat: -6.9745, lng: 107.6322 },
+      { id: 'bdg-buahbatu', name: 'Simpang Buahbatu', lat: -6.9452, lng: 107.6385 },
+      { id: 'bdg-laswi', name: 'Jl. Laswi / Kosambi', lat: -6.9172, lng: 107.6291 },
+      { id: 'bdg-braga', name: 'Jl. Braga / Asia Afrika', lat: -6.918, lng: 107.6092 },
+      { id: 'bdg-kalapa', name: 'Terminal Kebon Kalapa / Alun-Alun', lat: -6.9255, lng: 107.6062 },
+    ],
+  },
+  {
+    id: 'mlg-tj-1',
+    city: 'Malang',
+    mode: 'bus',
+    type: 'Trans Jatim / Bus Koridor Malang',
+    code: 'Koridor Pelajar (Suhat - Ijen - Alun-Alun)',
+    color: 'Bus Hijau-Biru ber-AC',
+    fare: 'Rp 5.000',
+    paymentMethod: 'QRIS / Kartu E-Money',
+    operatingHours: '05:00 - 21:00 WIB',
+    stops: [
+      { id: 'mlg-suhat', name: 'Halte Soekarno Hatta / Lowokwaru', lat: -7.9425, lng: 112.6182 },
+      { id: 'mlg-veteran', name: 'Halte Gerbang UB / Jl. Veteran', lat: -7.9548, lng: 112.615 },
+      { id: 'mlg-ijen', name: 'Halte Jl. Ijen / Klojen', lat: -7.971, lng: 112.623 },
+      { id: 'mlg-alun', name: 'Halte Alun-Alun Malang', lat: -7.9826, lng: 112.6308 },
+    ],
+  },
+  {
+    id: 'mlg-angkot-gl',
+    city: 'Malang',
+    mode: 'angkot',
+    type: 'Angkot Kota Malang',
+    code: 'Angkot GL / AL (Lowokwaru - Veteran - Ijen)',
+    color: 'Biru Tua Khas Malang',
+    fare: 'Rp 4.000 - Rp 5.000',
+    paymentMethod: 'Tunai',
+    operatingHours: '05:30 - 20:30 WIB',
+    stops: [
+      { id: 'mlg-suhat', name: 'Simpang Suhat / Bunga Coklat', lat: -7.9425, lng: 112.6182 },
+      { id: 'mlg-veteran', name: 'Bundaran UB / Jl. Veteran', lat: -7.9548, lng: 112.615 },
+      { id: 'mlg-ijen', name: 'Simpang Balapan / Jl. Ijen', lat: -7.971, lng: 112.623 },
+      { id: 'mlg-alun', name: 'Alun-Alun Malang', lat: -7.9826, lng: 112.6308 },
+    ],
+  },
+];
 
-  const isMalang = address.includes('malang') || city.includes('malang');
+const WALK_ONLY_THRESHOLD_KM = 0.45;
+const MAX_WALK_TO_STOP_KM = 1.2;
+const MAX_URBAN_TRANSIT_KM = 35;
+const MAX_TRANSFER_WALK_KM = 0.35;
 
-  if (isMalang) {
-    const isSuhath = address.includes('soekarno hatta') || address.includes('bunga');
-    const isIjen = address.includes('ijen') || address.includes('semeru');
-    const isVeteran = address.includes('veteran') || address.includes('ub');
+function formatWalkSummary(distanceKm) {
+  const meters = Math.max(30, Math.round(distanceKm * 1000));
+  const minutes = Math.max(1, Math.round(distanceKm * 13));
+  return {
+    meters,
+    minutes,
+    text: meters >= 1000 ? `${distanceKm.toFixed(1)} km (${minutes} mnt)` : `${meters} m (${minutes} mnt)`,
+  };
+}
 
-    let angkotCode = 'Angkot GL (Gadang - Landungsari)';
-    let angkotColor = 'Warna Biru Tua Khas Malang';
-    let angkotRouteDesc = 'Menghubungkan Terminal Gadang, Dinoyo, Jl. Veteran hingga Terminal Landungsari';
+function estimateTransitDurationText(totalWalkKm, rideKm, transferCount) {
+  const walkMins = totalWalkKm * 13;
+  const rideMins = (rideKm / 18) * 60;
+  const overhead = 4 + transferCount * 6;
+  const minTotal = Math.max(6, Math.round(walkMins + rideMins + overhead - 2));
+  const maxTotal = minTotal + 6;
+  return `${minTotal} - ${maxTotal} menit`;
+}
 
-    if (isSuhath) {
-      angkotCode = 'Angkot ABG / CKL / GL';
-      angkotColor = 'Warna Biru / Putih Biru';
-      angkotRouteDesc = 'Melintasi koridor Suhat, gerbang UB, hingga persimpangan Borobudur';
-    } else if (isIjen || isVeteran) {
-      angkotCode = 'Angkot AL / GL';
-      angkotColor = 'Warna Biru Khas Malang';
-      angkotRouteDesc = 'Melintasi Jl. Besar Ijen, Simpang Balapan, dan kawasan kampus';
+function findNearestStop(stops, lat, lng) {
+  let bestStop = null;
+  let bestDistKm = Infinity;
+  for (const stop of stops) {
+    const dist = calculateHaversineKm(lat, lng, stop.lat, stop.lng);
+    if (dist < bestDistKm) {
+      bestDistKm = dist;
+      bestStop = stop;
     }
+  }
+  return { stop: bestStop, distKm: bestDistKm };
+}
 
+function findBestModeRoute(mode, userLat, userLng, placeLat, placeLng, directKm) {
+  const corridors = TRANSIT_CORRIDORS.filter((c) => c.mode === mode);
+  if (corridors.length === 0) return null;
+
+  let bestDirect = null;
+  let bestDirectScore = Infinity;
+
+  for (const corridor of corridors) {
+    const origin = findNearestStop(corridor.stops, userLat, userLng);
+    const dest = findNearestStop(corridor.stops, placeLat, placeLng);
+    if (!origin.stop || !dest.stop || origin.stop.id === dest.stop.id) continue;
+    if (origin.distKm > MAX_WALK_TO_STOP_KM || dest.distKm > MAX_WALK_TO_STOP_KM) continue;
+
+    const totalWalkKm = origin.distKm + dest.distKm;
+    if (totalWalkKm >= directKm * 0.95) continue;
+
+    const rideKm = calculateHaversineKm(origin.stop.lat, origin.stop.lng, dest.stop.lat, dest.stop.lng);
+    const score = totalWalkKm + rideKm * 0.25;
+    if (score < bestDirectScore) {
+      bestDirectScore = score;
+      bestDirect = { corridor, origin, dest, totalWalkKm, rideKm };
+    }
+  }
+
+  if (bestDirect) {
+    const { corridor, origin, dest, totalWalkKm, rideKm } = bestDirect;
+    const walkStart = formatWalkSummary(origin.distKm);
+    const walkEnd = formatWalkSummary(dest.distKm);
     return {
-      cityName: 'Kota Malang',
-      userOrigin: (userCity || 'Lokasi Anda (Malang)').replace(/\s*\(.*?\)/, '').trim(),
-      destinationName: name,
-      angkot: {
-        type: 'Angkot Kota Malang',
-        badge: 'Paling Populer & Hemat',
-        code: angkotCode,
-        color: angkotColor,
-        routeDescription: angkotRouteDesc,
-        fare: 'Rp 4.000 – Rp 5.000',
-        duration: '±12 – 18 menit',
-        walkToPickup: '±100 meter (2–3 mnt jalan kaki)',
-        pickupPoint: 'Tepi jalan utama / Halte angkot terdekat',
-        instruction: `Dari lokasi Anda, jalan kaki ke tepi jalan raya dan naik ${angkotCode}. Duduk di bagian kiri/tengah. Konfirmasi ke sopir arah ke ${place?.address ? place.address.split(',')[0] : name}.`,
-        dropPoint: `Seberang patokan ${name} (${place?.address ? place.address.split(',')[0] : 'Jalan Utama'})`,
-        dropTips: 'Ucapkan "Kiri, Cak!" atau "Kiri, Nawak!" sekitar 50 meter sebelum sampai di titik tujuan.',
-        walkToDest: '±60 meter (1–2 mnt jalan kaki)',
-      },
-      bus: {
-        type: 'Bus Trans Jatim / Macito Malang',
-        badge: 'AC & Jalur Terjadwal',
-        code: 'Bus Trans Koridor Pelajar',
-        fare: 'Rp 5.000 (Kartu / QRIS)',
-        duration: '±15 – 25 menit',
-        walkToPickup: '±250 meter ke Halte Bus Trans',
-        pickupPoint: 'Halte Utama Trans Jatim / Bus Transit',
-        instruction: 'Naik bus koridor arah pusat aktivitas mahasiswa. Tap-in menggunakan QRIS atau kartu uang elektronik.',
-        dropPoint: `Halte terdekat dari ${name}`,
-        dropTips: 'Tekan tombol stop bell atau beri aba-aba kepada kru bus sebelum halte tujuan.',
-        walkToDest: '±150 meter ke pintu masuk lokasi',
-      },
+      mode,
+      isTransfer: false,
+      type: corridor.type,
+      code: corridor.code,
+      color: corridor.color,
+      fare: corridor.fare,
+      paymentMethod: corridor.paymentMethod,
+      operatingHours: corridor.operatingHours,
+      duration: estimateTransitDurationText(totalWalkKm, rideKm, 0),
+      pickupPoint: origin.stop.name,
+      walkToPickup: walkStart.text,
+      dropPoint: dest.stop.name,
+      walkToDest: walkEnd.text,
+      legs: [
+        {
+          code: corridor.code,
+          type: corridor.type,
+          color: corridor.color,
+          fare: corridor.fare,
+          paymentMethod: corridor.paymentMethod,
+          operatingHours: corridor.operatingHours,
+          fromStop: origin.stop.name,
+          toStop: dest.stop.name,
+        },
+      ],
     };
   }
 
-  const isDago = address.includes('dago') || address.includes('juanda');
-  const isDipatiukur = address.includes('dipatiukur') || address.includes('lebakgede');
-  const isRiau = address.includes('riau') || address.includes('martadinata');
-  const isGanesha = address.includes('ganesha') || address.includes('itb');
+  // Try 1x transfer between two corridors of the same mode
+  let bestTransfer = null;
+  let bestTransferScore = Infinity;
 
-  let angkotCode = 'Angkot No. 02 / 09';
-  let angkotColor = 'Warna Hijau - Garis Oranye / Hijau Tua';
-  let angkotRouteDesc = 'Trayek Cicaheum - Ciroyom / Dago - St. Hall';
+  for (const c1 of corridors) {
+    const origin = findNearestStop(c1.stops, userLat, userLng);
+    if (!origin.stop || origin.distKm > MAX_WALK_TO_STOP_KM) continue;
 
-  if (isDago || isGanesha) {
-    angkotCode = 'Angkot No. 02 (Cicaheum – Ciroyom) / No. 09 (Dago – Kalapa)';
-    angkotColor = 'Warna Hijau Garis Oranye';
-    angkotRouteDesc = 'Melewati Jl. Ir. H. Juanda (Dago), Simpang Dago, Cikapayang, hingga Dago Bawah';
-  } else if (isDipatiukur) {
-    angkotCode = 'Angkot No. 18 (Dipatiukur – Panghegar) / No. 06 (Cikutra – Kalapa)';
-    angkotColor = 'Warna Cokelat Putih / Hijau';
-    angkotRouteDesc = 'Melintasi koridor Kampus Unpad Dipatiukur, Monumen Perjuangan, dan Gasibu';
-  } else if (isRiau) {
-    angkotCode = 'Angkot No. 15 (Margahayu – Ledeng) / No. 31 (Antapani – Ciroyom)';
-    angkotColor = 'Warna Kuning Hijau';
-    angkotRouteDesc = 'Melintasi koridor Riau Factory Outlet, BIP, dan Taman Pramuka';
+    for (const c2 of corridors) {
+      if (c1.id === c2.id) continue;
+      const dest = findNearestStop(c2.stops, placeLat, placeLng);
+      if (!dest.stop || dest.distKm > MAX_WALK_TO_STOP_KM) continue;
+
+      for (const s1 of c1.stops) {
+        if (s1.id === origin.stop.id) continue;
+        for (const s2 of c2.stops) {
+          if (s2.id === dest.stop.id) continue;
+          const transferWalkKm = calculateHaversineKm(s1.lat, s1.lng, s2.lat, s2.lng);
+          if (transferWalkKm > MAX_TRANSFER_WALK_KM) continue;
+
+          const totalWalkKm = origin.distKm + dest.distKm + transferWalkKm;
+          if (totalWalkKm >= directKm * 0.95) continue;
+
+          const ride1Km = calculateHaversineKm(origin.stop.lat, origin.stop.lng, s1.lat, s1.lng);
+          const ride2Km = calculateHaversineKm(s2.lat, s2.lng, dest.stop.lat, dest.stop.lng);
+          const score = totalWalkKm + (ride1Km + ride2Km) * 0.25 + 0.5;
+          if (score < bestTransferScore) {
+            bestTransferScore = score;
+            bestTransfer = {
+              c1,
+              c2,
+              origin,
+              dest,
+              hub1: s1,
+              hub2: s2,
+              transferWalkKm,
+              totalWalkKm,
+              rideKm: ride1Km + ride2Km,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  if (!bestTransfer) return null;
+
+  const { c1, c2, origin, dest, hub1, hub2, transferWalkKm, totalWalkKm, rideKm } = bestTransfer;
+  const walkStart = formatWalkSummary(origin.distKm);
+  const walkEnd = formatWalkSummary(dest.distKm);
+  const sameHubName = hub1.name === hub2.name ? hub1.name : `${hub1.name} / ${hub2.name}`;
+
+  return {
+    mode,
+    isTransfer: true,
+    type: `${c1.type} (1x Transit)`,
+    code: `${c1.code} -> ${c2.code}`,
+    color: `${c1.color} / ${c2.color}`,
+    fare: c1.fare === c2.fare ? `${c1.fare} (2x tap / naik)` : `${c1.fare} + ${c2.fare}`,
+    paymentMethod: c1.paymentMethod === c2.paymentMethod ? c1.paymentMethod : `${c1.paymentMethod} & ${c2.paymentMethod}`,
+    operatingHours: c1.operatingHours,
+    duration: estimateTransitDurationText(totalWalkKm, rideKm, 1),
+    pickupPoint: origin.stop.name,
+    walkToPickup: walkStart.text,
+    transferPoint: sameHubName,
+    transferWalkText: transferWalkKm > 0.05 ? formatWalkSummary(transferWalkKm).text : 'Di halte yang sama',
+    dropPoint: dest.stop.name,
+    walkToDest: walkEnd.text,
+    legs: [
+      {
+        code: c1.code,
+        type: c1.type,
+        color: c1.color,
+        fare: c1.fare,
+        paymentMethod: c1.paymentMethod,
+        operatingHours: c1.operatingHours,
+        fromStop: origin.stop.name,
+        toStop: hub1.name,
+      },
+      {
+        code: c2.code,
+        type: c2.type,
+        color: c2.color,
+        fare: c2.fare,
+        paymentMethod: c2.paymentMethod,
+        operatingHours: c2.operatingHours,
+        fromStop: hub2.name,
+        toStop: dest.stop.name,
+      },
+    ],
+  };
+}
+
+export function getTransitGuide(place, userLocation) {
+  const destinationName = place?.name || 'Tempat Tujuan';
+  const originLabel =
+    typeof userLocation === 'object' && userLocation?.label
+      ? String(userLocation.label).trim()
+      : typeof userLocation === 'string' && userLocation.trim()
+      ? userLocation.trim()
+      : 'Lokasi Anda';
+
+  if (!hasValidCoordinates(place)) {
+    return {
+      status: 'unavailable',
+      reason: 'Koordinat lokasi tempat tujuan belum tersedia.',
+      directKm: null,
+      userOrigin: originLabel,
+      destinationName,
+      angkot: null,
+      bus: null,
+    };
+  }
+
+  if (!hasValidCoordinates(userLocation)) {
+    return {
+      status: 'unavailable',
+      reason: 'Koordinat lokasi Anda belum tersedia. Aktifkan GPS untuk memeriksa rute.',
+      directKm: null,
+      userOrigin: originLabel,
+      destinationName,
+      angkot: null,
+      bus: null,
+    };
+  }
+
+  const userLat = Number(userLocation.latitude);
+  const userLng = Number(userLocation.longitude);
+  const placeLat = Number(place.latitude);
+  const placeLng = Number(place.longitude);
+
+  const directKm = calculateHaversineKm(userLat, userLng, placeLat, placeLng);
+
+  if (directKm < WALK_ONLY_THRESHOLD_KM) {
+    const walk = formatWalkSummary(directKm);
+    return {
+      status: 'walk_only',
+      directKm,
+      walkMeters: walk.meters,
+      walkMinutes: walk.minutes,
+      walkText: walk.text,
+      reason: `Jarak ke tujuan hanya ${walk.text}. Anda dapat berjalan kaki langsung tanpa naik transportasi umum.`,
+      userOrigin: originLabel,
+      destinationName,
+      angkot: null,
+      bus: null,
+    };
+  }
+
+  if (directKm > MAX_URBAN_TRANSIT_KM) {
+    return {
+      status: 'no_route',
+      reason: `Jarak ke tujuan (${directKm.toFixed(1)} km) berada di luar jangkauan layanan angkutan umum dalam kota.`,
+      directKm,
+      userOrigin: originLabel,
+      destinationName,
+      angkot: null,
+      bus: null,
+    };
+  }
+
+  const angkot = findBestModeRoute('angkot', userLat, userLng, placeLat, placeLng, directKm);
+  const bus = findBestModeRoute('bus', userLat, userLng, placeLat, placeLng, directKm);
+
+  if (!angkot && !bus) {
+    const allStops = TRANSIT_CORRIDORS.flatMap((c) => c.stops);
+    const nearestToUser = findNearestStop(allStops, userLat, userLng);
+    const nearestToPlace = findNearestStop(allStops, placeLat, placeLng);
+
+    let reason = 'Belum ada jalur angkutan kota atau bus yang menghubungkan lokasi Anda ke tempat tujuan.';
+    if (nearestToPlace.distKm > MAX_WALK_TO_STOP_KM) {
+      reason = `Area tujuan berjarak ${nearestToPlace.distKm.toFixed(1)} km dari halte atau jalur angkutan terdekat.`;
+    } else if (nearestToUser.distKm > MAX_WALK_TO_STOP_KM) {
+      reason = `Lokasi Anda berjarak ${nearestToUser.distKm.toFixed(1)} km dari halte atau jalur angkutan terdekat.`;
+    }
+
+    return {
+      status: 'no_route',
+      reason,
+      directKm,
+      userOrigin: originLabel,
+      destinationName,
+      angkot: null,
+      bus: null,
+    };
   }
 
   return {
-    cityName: 'Kota Bandung',
-    userOrigin: (userCity || 'Lokasi Anda (Dago / Bandung)').replace(/\s*\(.*?\)/, '').trim(),
-    destinationName: name,
-    angkot: {
-      type: 'Angkot (Angkutan Kota)',
-      badge: 'Pilihan Mahasiswa • Paling Hemat',
-      code: angkotCode,
-      color: angkotColor,
-      routeDescription: angkotRouteDesc,
-      fare: 'Rp 4.000 – Rp 5.000',
-      duration: '±10 – 16 menit',
-      walkToPickup: '±120 meter (2–3 mnt jalan kaki)',
-      pickupPoint: 'Tepi jalan raya / Halte pangkalan angkot terdekat',
-      instruction: `Dari lokasi Anda, jalan kaki ke jalan raya lalu cegat ${angkotCode}. Konfirmasi ke supir: "Punten Mang, ngalangkung ${name} / ${place?.address ? place.address.split(',')[0] : 'arah sini'}?".`,
-      dropPoint: `Depan atau seberang ${name} (${place?.address ? place.address.split(',')[0] : 'Jalan Utama'})`,
-      dropTips: 'Katakan "Kiri, Mang!" dengan jelas begitu Anda melihat plang atau gedung tempat tujuan.',
-      walkToDest: '±50 – 80 meter (1 mnt menyeberang ke pintu masuk)',
-    },
-    bus: {
-      type: 'Trans Metro Pasundan (TMP) / Teman Bus',
-      badge: 'Nyaman • Ber-AC • Cashless',
-      code: 'TMP Koridor 1 (Leuwipanjang – Dago)',
-      fare: 'Rp 4.900 (Tap Kartu E-Money / QRIS)',
-      duration: '±15 – 20 menit',
-      walkToPickup: '±250 meter ke Halte Bus Trans',
-      pickupPoint: 'Halte Bus Trans Metro Pasundan (TMP) terdekat',
-      instruction: 'Naik bus TMP ber-AC. Siapkan kartu uang elektronik (e-money, Flazz, Brizzi, TapCash) atau scan QRIS melalui aplikasi.',
-      dropPoint: `Halte bus terdekat dari ${name} (Halte Cikapayang / Dago)`,
-      dropTips: 'Dengarkan pengumuman audio atau perhatikan layar rute di dalam bus saat mendekati halte tujuan.',
-      walkToDest: '±120 meter ke gerbang tempat tujuan',
-    },
+    status: 'available',
+    directKm,
+    userOrigin: originLabel,
+    destinationName,
+    angkot,
+    bus,
   };
 }
 

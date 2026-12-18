@@ -94,6 +94,7 @@ export default function EmbeddedMapViewer({
   isLocatingGps = false,
   heightClass = 'h-80 sm:h-96',
   showUserToggle = true,
+  interactive = true,
 }) {
   const hasPlaceCoords = hasValidCoordinates(place);
   const hasUserCoords = hasValidCoordinates(userLocation);
@@ -166,138 +167,168 @@ export default function EmbeddedMapViewer({
     <div
       className={`relative isolate z-0 w-full ${heightClass} rounded-2xl overflow-hidden border border-border-hairline bg-surface-container shadow-xs`}
       role="region"
-      aria-label={`Peta interaktif lokasi ${place?.name || 'tempat'}`}
+      aria-label={
+        interactive
+          ? `Peta interaktif lokasi ${place?.name || 'tempat'}`
+          : `Peta lokasi ${place?.name || 'tempat'}`
+      }
     >
-      <MapContainer
-        center={placeCoords}
-        zoom={16}
-        scrollWheelZoom={true}
-        zoomControl={true}
-        attributionControl={false}
-        className="w-full h-full z-0"
+      <div
+        className={interactive ? 'w-full h-full' : 'w-full h-full pointer-events-none select-none'}
+        aria-hidden={interactive ? undefined : 'true'}
       >
-        <TileLayer
-          attribution="&copy; OpenStreetMap contributors"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-
-        <EmbeddedMapController
-          placeCoords={placeCoords}
-          userCoords={userCoords}
-          showUserLocation={showUserLocation}
-          actionsRef={actionsRef}
-        />
-
-        {showUserLocation && userCoords && (
-          <>
-            <Polyline
-              positions={[userCoords, placeCoords]}
-              pathOptions={{
-                color: '#56650f',
-                weight: 2.5,
-                dashArray: '6 6',
-                opacity: 0.75,
-              }}
-            />
-            <Marker position={userCoords} icon={USER_LOCATION_ICON} zIndexOffset={600}>
-              <Tooltip direction="top" offset={[0, -10]}>
-                Posisi Kamu ({userLocation?.label || 'Lokasi Saat Ini'})
-              </Tooltip>
-            </Marker>
-          </>
-        )}
-
-        <Marker position={placeCoords} icon={spotIcon} zIndexOffset={900}>
-          <Popup className="pnongki-spot-popup" minWidth={230} maxWidth={260}>
-            <div className="p-3.5 bg-surface-card text-on-surface flex flex-col gap-1.5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary">
-                {place?.category || 'Spot pNongki'}
-              </span>
-              <h4 className="font-bold text-sm text-on-surface leading-snug">
-                {place?.name || 'Lokasi Spot'}
-              </h4>
-              {place?.address && (
-                <p className="text-[11px] text-charcoal-subtle leading-snug line-clamp-2">
-                  {place.address}
-                </p>
-              )}
-              <a
-                href={googleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <span className="material-symbols-outlined text-[15px] text-primary-container" aria-hidden="true">
-                  directions
-                </span>
-                <span>Buka Rute Google Maps</span>
-              </a>
-            </div>
-          </Popup>
-        </Marker>
-      </MapContainer>
-
-      <div className="absolute top-3 right-3 z-[450] flex flex-col items-end gap-1.5">
-        <button
-          type="button"
-          onClick={() => actionsRef.current.focusSpot()}
-          aria-label="Fokus ke lokasi tempat"
-          title="Fokus ke lokasi tempat"
-          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-card/95 border border-border-hairline text-on-surface hover:bg-surface-container shadow-xs flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        <MapContainer
+          center={placeCoords}
+          zoom={16}
+          dragging={interactive}
+          touchZoom={interactive}
+          doubleClickZoom={interactive}
+          scrollWheelZoom={interactive}
+          boxZoom={interactive}
+          keyboard={interactive}
+          zoomControl={interactive}
+          attributionControl={false}
+          className="w-full h-full z-0"
         >
-          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-            place
-          </span>
-        </button>
+          <TileLayer
+            attribution="&copy; OpenStreetMap contributors"
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
 
-        {showUserToggle && userCoords && (
-          <button
-            type="button"
-            onClick={() => setShowUserLocation((prev) => !prev)}
-            aria-pressed={showUserLocation}
-            aria-label={
-              showUserLocation ? 'Sembunyikan posisi saya di peta' : 'Tampilkan posisi saya di peta'
-            }
-            title={showUserLocation ? 'Sembunyikan Posisi Saya' : 'Tampilkan Posisi Saya'}
-            className={`min-h-[44px] px-3 rounded-xl border shadow-xs flex items-center gap-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-              showUserLocation
-                ? 'bg-inverse-surface text-inverse-on-surface border-inverse-surface'
-                : 'bg-surface-card/95 text-on-surface border-border-hairline hover:bg-surface-container'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              my_location
-            </span>
-            <span className="hidden sm:inline">Posisi Saya</span>
-          </button>
-        )}
+          <EmbeddedMapController
+            placeCoords={placeCoords}
+            userCoords={userCoords}
+            showUserLocation={showUserLocation}
+            actionsRef={actionsRef}
+          />
 
-        {onRequestGps && (
-          <button
-            type="button"
-            onClick={() => {
-              setShowUserLocation(true);
-              onRequestGps();
-            }}
-            disabled={isLocatingGps}
-            aria-label="Perbarui posisi GPS perangkat"
-            title="Perbarui posisi GPS perangkat"
-            className="min-h-[44px] px-3 rounded-xl bg-surface-card/95 border border-border-hairline text-on-surface hover:bg-surface-container shadow-xs flex items-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          {showUserLocation && userCoords && (
+            <>
+              <Polyline
+                positions={[userCoords, placeCoords]}
+                pathOptions={{
+                  color: '#56650f',
+                  weight: 2.5,
+                  dashArray: '6 6',
+                  opacity: 0.75,
+                }}
+              />
+              <Marker
+                position={userCoords}
+                icon={USER_LOCATION_ICON}
+                zIndexOffset={600}
+                interactive={interactive}
+              >
+                {interactive && (
+                  <Tooltip direction="top" offset={[0, -10]}>
+                    Posisi Kamu ({userLocation?.label || 'Lokasi Saat Ini'})
+                  </Tooltip>
+                )}
+              </Marker>
+            </>
+          )}
+
+          <Marker
+            position={placeCoords}
+            icon={spotIcon}
+            zIndexOffset={900}
+            interactive={interactive}
           >
-            <span
-              className={`material-symbols-outlined text-[18px] text-primary ${
-                isLocatingGps ? 'animate-spin' : ''
-              }`}
-              aria-hidden="true"
-            >
-              {isLocatingGps ? 'progress_activity' : 'gps_fixed'}
-            </span>
-            <span className="hidden sm:inline">
-              {isLocatingGps ? 'Mencari GPS...' : 'GPS Saya'}
-            </span>
-          </button>
-        )}
+            {interactive && (
+              <Popup className="pnongki-spot-popup" minWidth={230} maxWidth={260}>
+                <div className="p-3.5 bg-surface-card text-on-surface flex flex-col gap-1.5">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary">
+                    {place?.category || 'Spot pNongki'}
+                  </span>
+                  <h4 className="font-bold text-sm text-on-surface leading-snug">
+                    {place?.name || 'Lokasi Spot'}
+                  </h4>
+                  {place?.address && (
+                    <p className="text-[11px] text-charcoal-subtle leading-snug line-clamp-2">
+                      {place.address}
+                    </p>
+                  )}
+                  <a
+                    href={googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <span className="material-symbols-outlined text-[15px] text-primary-container" aria-hidden="true">
+                      directions
+                    </span>
+                    <span>Buka Rute Google Maps</span>
+                  </a>
+                </div>
+              </Popup>
+            )}
+          </Marker>
+        </MapContainer>
       </div>
+
+      {interactive && (
+        <div className="absolute top-3 right-3 z-[450] flex flex-col items-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => actionsRef.current.focusSpot()}
+            aria-label="Fokus ke lokasi tempat"
+            title="Fokus ke lokasi tempat"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-card/95 border border-border-hairline text-on-surface hover:bg-surface-container shadow-xs flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+              place
+            </span>
+          </button>
+
+          {showUserToggle && userCoords && (
+            <button
+              type="button"
+              onClick={() => setShowUserLocation((prev) => !prev)}
+              aria-pressed={showUserLocation}
+              aria-label={
+                showUserLocation ? 'Sembunyikan posisi saya di peta' : 'Tampilkan posisi saya di peta'
+              }
+              title={showUserLocation ? 'Sembunyikan Posisi Saya' : 'Tampilkan Posisi Saya'}
+              className={`min-h-[44px] px-3 rounded-xl border shadow-xs flex items-center gap-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                showUserLocation
+                  ? 'bg-inverse-surface text-inverse-on-surface border-inverse-surface'
+                  : 'bg-surface-card/95 text-on-surface border-border-hairline hover:bg-surface-container'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                my_location
+              </span>
+              <span className="hidden sm:inline">Posisi Saya</span>
+            </button>
+          )}
+
+          {onRequestGps && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowUserLocation(true);
+                onRequestGps();
+              }}
+              disabled={isLocatingGps}
+              aria-label="Perbarui posisi GPS perangkat"
+              title="Perbarui posisi GPS perangkat"
+              className="min-h-[44px] px-3 rounded-xl bg-surface-card/95 border border-border-hairline text-on-surface hover:bg-surface-container shadow-xs flex items-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span
+                className={`material-symbols-outlined text-[18px] text-primary ${
+                  isLocatingGps ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              >
+                {isLocatingGps ? 'progress_activity' : 'gps_fixed'}
+              </span>
+              <span className="hidden sm:inline">
+                {isLocatingGps ? 'Mencari GPS...' : 'GPS Saya'}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

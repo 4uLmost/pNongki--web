@@ -22,6 +22,8 @@ export default function PlaceDetailModal({ place, onClose, onInviteClick }) {
         <img
           src={place.imageUrl}
           alt={place.name}
+          loading="lazy"
+          decoding="async"
           className="w-full h-52 object-cover rounded-2xl mb-4"
         />
 

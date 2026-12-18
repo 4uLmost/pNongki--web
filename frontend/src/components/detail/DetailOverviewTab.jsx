@@ -15,9 +15,17 @@ export default function DetailOverviewTab({
   setBookingSeating,
   bookingCode,
   setBookingCode,
+  bookingSubmitting = false,
+  bookingError = '',
   onConfirmBooking,
   showToast,
 }) {
+  const dailyEntries =
+    currentPlace.opening_hours?.mode === 'custom-days' &&
+    currentPlace.opening_hours?.days &&
+    typeof currentPlace.opening_hours.days === 'object'
+      ? Object.entries(currentPlace.opening_hours.days)
+      : [];
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div className="lg:col-span-7 flex flex-col gap-6">
@@ -109,6 +117,25 @@ export default function DetailOverviewTab({
                 <span className="text-sm font-medium text-on-surface">Setiap Hari</span>
                 <span className="text-sm font-bold text-status-open">Buka 24 Jam</span>
               </div>
+            ) : dailyEntries.length > 0 ? (
+              dailyEntries.map(([dayKey, hoursText]) => (
+                <div
+                  key={dayKey}
+                  className="flex items-center justify-between p-3 rounded-xl bg-surface-container-low border border-border-hairline"
+                >
+                  <span className="text-sm font-medium text-on-surface capitalize">{dayKey}</span>
+                  <span
+                    className={`text-sm font-bold ${
+                      String(hoursText).toLowerCase() === 'tutup'
+                        ? 'text-error'
+                        : 'text-on-surface'
+                    }`}
+                  >
+                    {hoursText}
+                    {String(hoursText).toLowerCase() !== 'tutup' ? ' WIB' : ''}
+                  </span>
+                </div>
+              ))
             ) : currentPlace.opening_hours?.senin_jumat || currentPlace.opening_hours?.weekday ? (
               <>
                 <div className="flex items-center justify-between p-3 rounded-xl bg-surface-container-low border border-border-hairline">
@@ -144,6 +171,37 @@ export default function DetailOverviewTab({
             <p className="text-xs text-charcoal-subtle leading-relaxed">
               Layanan reservasi langsung untuk mitra resmi {currentPlace.name}. Bebas biaya pemesanan awal dan konfirmasi instan.
             </p>
+
+            {currentPlace.booking_url && (
+              <a
+                href={currentPlace.booking_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-border-hairline bg-surface-container-low hover:border-on-surface text-xs font-bold text-on-surface inline-flex items-center justify-between gap-2 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">
+                    open_in_new
+                  </span>
+                  <span>Tautan Reservasi Eksternal Pemilik</span>
+                </span>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </a>
+            )}
+
+            {bookingError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start gap-2"
+              >
+                <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
+                  error
+                </span>
+                <span>{bookingError}</span>
+              </div>
+            )}
 
             {!bookingSuccess ? (
               <div className="space-y-3.5 pt-1 text-xs">
@@ -218,6 +276,7 @@ export default function DetailOverviewTab({
                 <div className="pt-2">
                   <button
                     type="button"
+                    disabled={bookingSubmitting}
                     onClick={() => {
                       if (onConfirmBooking) {
                         onConfirmBooking();
@@ -229,10 +288,10 @@ export default function DetailOverviewTab({
                         }
                       }
                     }}
-                    className="w-full py-3 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs transition-all shadow-xs cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+                    className="w-full min-h-[44px] py-3 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-xs transition-all shadow-xs cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                   >
-                    <span className="material-symbols-outlined text-[16px] text-primary-container">table_restaurant</span>
-                    <span>Konfirmasi Reservasi</span>
+                    <span className="material-symbols-outlined text-[16px] text-primary-container" aria-hidden="true">table_restaurant</span>
+                    <span>{bookingSubmitting ? 'Menyimpan Reservasi...' : 'Konfirmasi Reservasi'}</span>
                   </button>
                   <p className="text-[10px] text-charcoal-subtle text-center mt-2">
                     Bebas biaya pembatalan hingga 1 jam sebelum jadwal.

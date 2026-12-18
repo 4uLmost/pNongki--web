@@ -23,6 +23,11 @@ export default function DetailTransitTab({
       : null;
 
   const hasUserCoords = hasValidCoordinates(userLocation);
+  const hasTransitRoute = transitInfo?.status === 'available' && Boolean(currentTransitRoute);
+  const effectiveMode = currentTransitRoute?.mode || activeTransitMode;
+  const hasAngkotOption = Boolean(transitInfo?.angkot);
+  const hasBusOption = Boolean(transitInfo?.bus);
+  const isUsingGps = userLocation?.source === 'gps';
   const directMapsUrl = buildGoogleMapsDirectionsUrl({
     latitude: currentPlace?.latitude,
     longitude: currentPlace?.longitude,
@@ -44,18 +49,16 @@ export default function DetailTransitTab({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 flex flex-col gap-2.5">
+        <div className="lg:col-span-7 flex flex-col">
           <EmbeddedMapViewer
             place={currentPlace}
             userLocation={userLocation}
             onRequestGps={onRequestGps}
             isLocatingGps={isLocatingGps}
             heightClass="h-80 sm:h-96"
-            showUserToggle={true}
+            showUserToggle={false}
+            interactive={false}
           />
-          <div className="flex items-center justify-between text-xs text-charcoal-subtle px-1">
-            <span>Gunakan kontrol +/- atau scroll untuk memperbesar dan menggeser peta OpenStreetMap.</span>
-          </div>
         </div>
 
         <div className="lg:col-span-5 flex flex-col gap-4">
@@ -120,31 +123,33 @@ export default function DetailTransitTab({
         </div>
       </div>
 
-      <div id="transportasi-umum-section" className="mt-4 pt-6 border-t border-border-hairline flex flex-col gap-6">
+      <div id="transportasi-umum-section" className="mt-4 pt-6 border-t border-border-hairline flex flex-col gap-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h3 className="text-lg md:text-xl font-bold text-on-surface">
-              Akomodasi & Rute Transportasi Umum
+              Rute Transportasi Umum
             </h3>
             <p className="text-xs text-charcoal-subtle mt-0.5">
-              Panduan rute transportasi umum menuju {currentPlace.name}
+              Rekomendasi angkutan dari lokasi Anda menuju {currentPlace.name}
             </p>
           </div>
 
           <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
-            <button
-              type="button"
-              onClick={() => handleCopyTransitRoute(currentTransitRoute)}
-              className="min-h-[44px] py-2 px-3.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold flex items-center gap-1.5 border border-border-hairline transition-all cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
-              <span>Salin Panduan Rute</span>
-            </button>
+            {hasTransitRoute && (
+              <button
+                type="button"
+                onClick={() => handleCopyTransitRoute(currentTransitRoute)}
+                className="min-h-[44px] py-2 px-3.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold flex items-center gap-1.5 border border-border-hairline transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+                <span>Salin Rute</span>
+              </button>
+            )}
             <a
               href={transitMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[44px] py-2 px-3.5 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-semibold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="min-h-[44px] py-2 px-3.5 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <span className="material-symbols-outlined text-[16px] text-primary-container" aria-hidden="true">open_in_new</span>
               <span>Google Maps Transit</span>
@@ -152,177 +157,230 @@ export default function DetailTransitTab({
           </div>
         </div>
 
-        <div className="bg-surface-container-low rounded-xl p-4 md:p-5 border border-border-hairline flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex flex-col items-center">
-              <span className="w-3 h-3 rounded-full bg-status-open ring-4 ring-status-open/20" aria-hidden="true" />
-              <span className="w-0.5 h-6 bg-border-hairline my-0.5" aria-hidden="true" />
-              <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">location_on</span>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-charcoal-subtle font-medium min-w-[42px]">Dari:</span>
-                <span className="font-bold text-on-surface">{transitInfo.userOrigin}</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-charcoal-subtle font-medium min-w-[42px]">Tujuan:</span>
-                <span className="font-bold text-on-surface">{currentPlace.name}</span>
-                {currentPlace.address && (
-                  <span className="text-[11px] text-charcoal-subtle hidden sm:inline">{currentPlace.address}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 flex-wrap border-t md:border-t-0 pt-3 md:pt-0 border-border-hairline text-xs">
-            <div className="flex flex-col items-start md:items-end">
-              <span className="text-[10px] text-charcoal-subtle uppercase tracking-wider font-semibold">Estimasi Waktu</span>
-              <span className="font-bold text-on-surface">
-                {currentTransitRoute.duration}
-              </span>
-            </div>
-            <div className="h-7 w-px bg-border-hairline hidden md:block" />
-            <div className="flex flex-col items-start md:items-end">
-              <span className="text-[10px] text-charcoal-subtle uppercase tracking-wider font-semibold">Estimasi Tarif</span>
-              <span className="font-bold text-primary">
-                {currentTransitRoute.fare}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <button
-            type="button"
-            onClick={() => setActiveTransitMode('angkot')}
-            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-              activeTransitMode === 'angkot'
-                ? 'bg-inverse-surface text-inverse-on-surface shadow-xs font-bold'
-                : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">local_taxi</span>
-            <span>Angkot (Angkutan Kota)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTransitMode('bus')}
-            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-              activeTransitMode === 'bus'
-                ? 'bg-inverse-surface text-inverse-on-surface shadow-xs font-bold'
-                : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">directions_bus</span>
-            <span>Bus Trans / Teman Bus</span>
-          </button>
-        </div>
-
-        <div className="relative pl-8 md:pl-10 space-y-5 before:absolute before:left-3.5 md:before:left-4 before:top-4 before:bottom-4 before:w-0.5 before:bg-border-hairline">
-          <div className="relative">
-            <div className="absolute -left-8 md:-left-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-surface-card border border-border-hairline text-on-surface flex items-center justify-center font-bold text-xs shadow-xs">
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">directions_walk</span>
-            </div>
-            <div className="bg-surface-container-low rounded-xl p-4 border border-border-hairline flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-on-surface">
-                  Langkah 1: Menuju Titik Keberangkatan
-                </span>
-                <span className="text-[11px] font-semibold text-charcoal-subtle bg-surface-card px-2 py-0.5 rounded border border-border-hairline">
-                  {currentTransitRoute.walkToPickup}
-                </span>
-              </div>
-              <p className="text-xs text-charcoal-subtle leading-relaxed">
-                Dari posisi Anda saat ini ({transitInfo.userOrigin}), jalan santai menuju <strong className="text-on-surface font-semibold">{currentTransitRoute.pickupPoint}</strong>.
-              </p>
-            </div>
-          </div>
-
-          <div className="relative">
-            <div className="absolute -left-8 md:-left-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-primary-container text-on-surface flex items-center justify-center font-bold text-xs shadow-xs">
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                {activeTransitMode === 'bus' ? 'directions_bus' : 'local_taxi'}
-              </span>
-            </div>
-            <div className="bg-surface-container-low rounded-xl p-4 border border-border-hairline flex flex-col gap-2">
-              <div className="flex items-center justify-between flex-wrap gap-1">
-                <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
-                  <span>Langkah 2: Naik {currentTransitRoute.type}</span>
-                  <span className="text-[11px] font-bold text-on-surface bg-primary-container px-2 py-0.5 rounded-full">
-                    {currentTransitRoute.code}
-                  </span>
-                </span>
-                <span className="text-[11px] font-semibold text-on-surface bg-surface-card px-2 py-0.5 rounded border border-border-hairline">
-                  {currentTransitRoute.fare} | {currentTransitRoute.duration}
-                </span>
-              </div>
-              {currentTransitRoute.color && (
-                <div className="text-[11px] font-medium text-charcoal-subtle flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-primary" aria-hidden="true" />
-                  <span>Ciri Kendaraan: {currentTransitRoute.color} ({currentTransitRoute.routeDescription})</span>
-                </div>
-              )}
-              <p className="text-xs text-on-surface leading-relaxed bg-surface-card p-3 rounded-lg border border-border-hairline">
-                {currentTransitRoute.instruction}
-              </p>
-            </div>
-          </div>
-
-          <div className="relative">
-            <div className="absolute -left-8 md:-left-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-surface-card border border-border-hairline text-on-surface flex items-center justify-center font-bold text-xs shadow-xs">
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">signpost</span>
-            </div>
-            <div className="bg-surface-container-low rounded-xl p-4 border border-border-hairline flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-on-surface">
-                  Langkah 3: Turun di Titik Pemberhentian
-                </span>
-                <span className="text-[11px] font-semibold text-charcoal-subtle bg-surface-card px-2 py-0.5 rounded border border-border-hairline">
-                  Titik Turun
-                </span>
-              </div>
-              <p className="text-xs text-charcoal-subtle leading-relaxed">
-                Turun di <strong className="text-on-surface font-semibold">{currentTransitRoute.dropPoint}</strong>.
-              </p>
-              <div className="mt-1 flex items-center gap-1.5 text-xs bg-primary-container/30 text-on-surface px-3 py-2 rounded-lg border border-primary/20">
-                <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">record_voice_over</span>
-                <span className="font-semibold">{currentTransitRoute.dropTips}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="relative">
-            <div className="absolute -left-8 md:-left-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-inverse-surface text-inverse-on-surface flex items-center justify-center font-bold text-xs shadow-xs">
-              <span className="material-symbols-outlined text-[16px] text-primary-container" aria-hidden="true">verified</span>
-            </div>
-            <div className="bg-surface-container-low rounded-xl p-4 border border-border-hairline flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-on-surface">
-                  Langkah 4: Tiba di Tempat Tujuan
-                </span>
-                <span className="text-[11px] font-semibold text-charcoal-subtle bg-surface-card px-2 py-0.5 rounded border border-border-hairline">
-                  {currentTransitRoute.walkToDest}
-                </span>
-              </div>
-              <p className="text-xs text-on-surface leading-relaxed">
-                Jalan santai <strong className="font-semibold">{currentTransitRoute.walkToDest}</strong> menuju <strong className="font-bold text-primary">{currentPlace.name}</strong>.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-surface-container-low rounded-xl p-4 border border-border-hairline flex flex-col sm:flex-row items-start gap-3">
-          <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-700 flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">lightbulb</span>
-          </div>
-          <div className="flex flex-col gap-1 text-xs">
-            <h4 className="font-bold text-on-surface">Tips Naik Angkutan Umum:</h4>
-            <p className="text-charcoal-subtle leading-relaxed">
-              Siapkan uang pas (pecahan Rp 2.000 atau Rp 5.000) atau pastikan saldo QRIS/E-Money aktif sebelum berangkat.
+        {!isUsingGps && onRequestGps && (
+          <div className="rounded-xl p-4 border border-primary/25 bg-primary-container flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs font-semibold text-on-surface leading-relaxed">
+              Saat ini rute yang ditampilkan belum dari lokasi Anda. Izinkan akses lokasi untuk melihat rute dari lokasi Anda.
             </p>
+            <button
+              type="button"
+              onClick={onRequestGps}
+              disabled={isLocatingGps}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span className="material-symbols-outlined text-[16px] text-primary-container" aria-hidden="true">
+                {isLocatingGps ? 'progress_activity' : 'my_location'}
+              </span>
+              <span>{isLocatingGps ? 'Mendeteksi...' : 'Gunakan Lokasi Saya'}</span>
+            </button>
           </div>
+        )}
+
+        <div className="bg-surface-container-low rounded-xl p-4 md:p-5 border border-border-hairline flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex flex-col items-center pt-1 shrink-0" aria-hidden="true">
+              <span className="w-2.5 h-2.5 rounded-full bg-primary" />
+              <span className="w-px h-6 bg-border-hairline my-1" />
+              <span className="material-symbols-outlined text-[18px] text-primary">location_on</span>
+            </div>
+            <div className="flex flex-col gap-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                <span className="text-charcoal-subtle font-medium min-w-[44px]">Dari:</span>
+                <span className="font-bold text-on-surface">{transitInfo?.userOrigin || 'Lokasi Anda'}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                <span className="text-charcoal-subtle font-medium min-w-[44px]">Tujuan:</span>
+                <span className="font-bold text-on-surface">{currentPlace.name}</span>
+              </div>
+            </div>
+          </div>
+
+          {hasTransitRoute && (
+            <div className="flex items-center gap-4 flex-wrap border-t md:border-t-0 pt-3 md:pt-0 border-border-hairline text-xs shrink-0">
+              <div className="flex flex-col items-start md:items-end">
+                <span className="text-[10px] text-charcoal-subtle uppercase tracking-wider font-semibold">Estimasi Waktu</span>
+                <span className="font-bold text-on-surface tabular-nums">
+                  {currentTransitRoute.duration}
+                </span>
+              </div>
+              <div className="h-7 w-px bg-border-hairline hidden md:block" />
+              <div className="flex flex-col items-start md:items-end">
+                <span className="text-[10px] text-charcoal-subtle uppercase tracking-wider font-semibold">Estimasi Tarif</span>
+                <span className="font-bold text-primary tabular-nums">
+                  {currentTransitRoute.fare}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
+
+        {transitInfo?.status === 'walk_only' && (
+          <div className="rounded-xl p-5 border border-border-hairline bg-surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-fixed flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">directions_walk</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <h4 className="text-sm font-bold text-on-surface">
+                  Dapat Ditempuh dengan Jalan Kaki ({transitInfo.walkMeters} m)
+                </h4>
+                <p className="text-xs text-charcoal-subtle leading-relaxed">
+                  {transitInfo.reason}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {(transitInfo?.status === 'no_route' || transitInfo?.status === 'unavailable') && (
+          <div className="rounded-xl p-5 border border-border-hairline bg-surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-surface-container text-charcoal-subtle flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">wrong_location</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <h4 className="text-sm font-bold text-on-surface">
+                  Tidak ada rute transportasi umum yang tersedia dari lokasi Anda
+                </h4>
+                <p className="text-xs text-charcoal-subtle leading-relaxed">
+                  {transitInfo.reason}
+                </p>
+              </div>
+            </div>
+            <a
+              href={directMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-border-hairline bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span>Cek Google Maps</span>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">open_in_new</span>
+            </a>
+          </div>
+        )}
+
+        {hasTransitRoute && (
+          <>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              <button
+                type="button"
+                disabled={!hasAngkotOption}
+                onClick={() => setActiveTransitMode('angkot')}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  !hasAngkotOption
+                    ? 'bg-surface-container-low text-charcoal-subtle/60 border border-border-hairline cursor-not-allowed'
+                    : effectiveMode === 'angkot'
+                    ? 'bg-inverse-surface text-inverse-on-surface font-bold cursor-pointer'
+                    : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline cursor-pointer'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">local_taxi</span>
+                <span>Angkot</span>
+                {!hasAngkotOption && <span className="text-[11px] font-normal">(Tidak tersedia)</span>}
+              </button>
+
+              <button
+                type="button"
+                disabled={!hasBusOption}
+                onClick={() => setActiveTransitMode('bus')}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  !hasBusOption
+                    ? 'bg-surface-container-low text-charcoal-subtle/60 border border-border-hairline cursor-not-allowed'
+                    : effectiveMode === 'bus'
+                    ? 'bg-inverse-surface text-inverse-on-surface font-bold cursor-pointer'
+                    : 'bg-surface-card hover:bg-surface-container text-on-surface border border-border-hairline cursor-pointer'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">directions_bus</span>
+                <span>Bus Kota / Trans</span>
+                {!hasBusOption && <span className="text-[11px] font-normal">(Tidak tersedia)</span>}
+              </button>
+            </div>
+
+            <ol className="relative pl-8 md:pl-10 space-y-3 before:absolute before:left-3.5 md:before:left-4 before:top-4 before:bottom-4 before:w-px before:bg-border-hairline">
+              <li className="relative">
+                <span
+                  className="absolute -left-8 md:-left-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-surface-card border border-border-hairline text-on-surface flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <span className="material-symbols-outlined text-[16px]">directions_walk</span>
+                </span>
+                <div className="bg-surface-card rounded-xl p-4 border border-border-hairline flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-on-surface">
+                      Jalan kaki ke titik naik
+                    </span>
+                    <span className="text-[11px] font-semibold text-charcoal-subtle tabular-nums">
+                      {currentTransitRoute.walkToPickup}
+                    </span>
+                  </div>
+                  <p className="text-xs text-charcoal-subtle">
+                    Menuju <strong className="text-on-surface font-semibold">{currentTransitRoute.pickupPoint}</strong>
+                  </p>
+                </div>
+              </li>
+
+              {(currentTransitRoute.legs || []).map((leg, index) => (
+                <li key={`${leg.code}-${index}`} className="relative">
+                  <span
+                    className={`absolute -left-8 md:-left-10 w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center ${
+                      index === 0
+                        ? 'bg-primary-container text-on-primary-fixed'
+                        : 'bg-surface-card border border-border-hairline text-on-surface'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">
+                      {effectiveMode === 'bus' ? 'directions_bus' : 'local_taxi'}
+                    </span>
+                  </span>
+                  <div className="bg-surface-card rounded-xl p-4 border border-border-hairline flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-on-surface">
+                        {index > 0 ? 'Oper ke ' : 'Naik '}
+                        {leg.code}
+                      </span>
+                      <span className="text-[11px] font-semibold text-primary tabular-nums">
+                        {leg.fare}
+                      </span>
+                    </div>
+                    <p className="text-xs text-charcoal-subtle">
+                      Naik di <strong className="text-on-surface font-semibold">{leg.fromStop}</strong> dan turun di{' '}
+                      <strong className="text-on-surface font-semibold">{leg.toStop}</strong>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-charcoal-subtle pt-1 border-t border-border-hairline">
+                      {leg.color && <span>Ciri: {leg.color}</span>}
+                      <span>Bayar: {leg.paymentMethod}</span>
+                      <span>Layanan: {leg.operatingHours}</span>
+                    </div>
+                  </div>
+                </li>
+              ))}
+
+              <li className="relative">
+                <span
+                  className="absolute -left-8 md:-left-10 w-7 h-7 md:w-8 md:h-8 rounded-full bg-inverse-surface text-inverse-on-surface flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <span className="material-symbols-outlined text-[16px] text-primary-container">flag</span>
+                </span>
+                <div className="bg-surface-card rounded-xl p-4 border border-border-hairline flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-on-surface">
+                      Tiba di {currentPlace.name}
+                    </span>
+                    <span className="text-[11px] font-semibold text-charcoal-subtle tabular-nums">
+                      {currentTransitRoute.walkToDest}
+                    </span>
+                  </div>
+                  <p className="text-xs text-charcoal-subtle">
+                    Jalan kaki dari <strong className="text-on-surface font-semibold">{currentTransitRoute.dropPoint}</strong> menuju pintu masuk tujuan
+                  </p>
+                </div>
+              </li>
+            </ol>
+          </>
+        )}
       </div>
     </div>
   );
