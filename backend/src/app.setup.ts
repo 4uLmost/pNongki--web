@@ -2,7 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import compression from 'compression';
 import { json, urlencoded } from 'express';
-import helmet from 'helmet';
+import * as helmetModule from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { InputSanitizationPipe } from './common/pipes/input-sanitization.pipe.js';
 
@@ -33,6 +33,10 @@ export function configureApp(app: INestApplication): void {
   const bodyLimit = resolveJsonBodyLimit(process.env.JSON_BODY_LIMIT);
   const allowedOrigins = parseAllowedOrigins();
   const isVercel = Boolean(process.env.VERCEL);
+  const helmet =
+    typeof helmetModule.default === 'function'
+      ? helmetModule.default
+      : (helmetModule as unknown as typeof helmetModule.default);
 
   app.use(
     helmet({
