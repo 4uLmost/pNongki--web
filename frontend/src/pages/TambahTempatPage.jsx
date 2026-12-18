@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { api, validateImageFile } from '../lib/api';
 import { parsePickerCoordinates } from '../components/map/mapPins';
@@ -8,6 +8,17 @@ import {
   getDistrictsByCity,
   FACILITY_OPTIONS,
   STEP_TITLES,
+  validateCustomPriceRange,
+  resolvePriceRangeLabel,
+  normalizeCategoryKeyForForm,
+  hydrateOpeningHoursForForm,
+  hydrateFacilitiesForForm,
+  hydrateCityAndDistrictForForm,
+  hydratePriceRangeForForm,
+  hydrateUploadedPhotosForForm,
+  hydrateMenuRecommendationsForForm,
+  hydrateMenuBookPhotosForForm,
+  isValidHttpUrlForForm,
 } from '../components/tambah-tempat/tambahTempatData';
 import TambahTempatStep1 from '../components/tambah-tempat/TambahTempatStep1';
 import TambahTempatStep2 from '../components/tambah-tempat/TambahTempatStep2';
@@ -15,13 +26,45 @@ import TambahTempatStep3 from '../components/tambah-tempat/TambahTempatStep3';
 import TambahTempatStep4 from '../components/tambah-tempat/TambahTempatStep4';
 import TambahTempatSuccessModal from '../components/tambah-tempat/TambahTempatSuccessModal';
 
-export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'normal' }) {
+export default function TambahTempatPage({
+  onNavigate,
+  onAddPlace,
+  mode = 'normal',
+  editingPlace = null,
+  editReturnContext = null,
+  onEditSuccess = null,
+  onCancelEdit = null,
+}) {
   const { user, updateUserData } = useAuth();
   const cleanEmail = (user?.email || '').toLowerCase();
   const isAdmin =
     user?.role === 'admin' ||
     user?.role === 'super_admin' ||
     cleanEmail.includes('@admin.pnongki');
+
+  const isEditMode = mode === 'edit' && Boolean(editingPlace?.id);
+  const isMissingEditTarget = mode === 'edit' && !editingPlace?.id;
+  const isApprovedPartner =
+    isEditMode &&
+    Boolean(editingPlace?.is_partner) &&
+    String(editingPlace?.partnership_status || '').toLowerCase() === 'approved';
+  const existingPartnershipStatus = isEditMode
+    ? String(editingPlace?.partnership_status || 'none').toLowerCase()
+    : 'none';
+  const isOwnerOrAdminEditing = isEditMode && (isAdmin || isApprovedPartner);
+
+  const initialLocation = isEditMode
+    ? hydrateCityAndDistrictForForm(editingPlace)
+    : { city: '', district: '' };
+  const initialPrice = isEditMode
+    ? hydratePriceRangeForForm(editingPlace)
+    : { priceRange: '20-40', customPriceMin: '', customPriceMax: '' };
+  const initialHours = isEditMode
+    ? hydrateOpeningHoursForForm(editingPlace)
+    : null;
+  const initialFacilities = isEditMode
+    ? hydrateFacilitiesForForm(editingPlace)
+    : { facilities: [], customFacilities: [] };
 
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 4;
@@ -30,52 +73,91 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
   const categorySectionRef = useRef(null);
   const citySectionRef = useRef(null);
   const districtSectionRef = useRef(null);
+  const priceSectionRef = useRef(null);
   const addressInputRef = useRef(null);
   const mapSectionRef = useRef(null);
   const objectUrlsRef = useRef(new Set());
 
   const [fieldErrors, setFieldErrors] = useState({});
 
-  const [name, setName] = useState('');
-  const [categories, setCategories] = useState([]);
-  const [priceRange, setPriceRange] = useState('20-40');
-  const [city, setCity] = useState('');
-  const [district, setDistrict] = useState('');
-  const [districtOptions, setDistrictOptions] = useState([]);
-  const [address, setAddress] = useState('');
-  const [description, setDescription] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
-
-  const [is24Hours, setIs24Hours] = useState(false);
-  const [hoursMode, setHoursMode] = useState('everyday');
-  const [weekdayOpen, setWeekdayOpen] = useState('');
-  const [weekdayClose, setWeekdayClose] = useState('');
-  const [weekendOpen, setWeekendOpen] = useState('');
-  const [weekendClose, setWeekendClose] = useState('');
-  const [dailyHours, setDailyHours] = useState(() =>
-    DAYS_OF_WEEK.reduce((acc, day) => {
-      acc[day.id] = { isOpen: true, open: '08:00', close: '22:00' };
-      return acc;
-    }, {}),
+  const [name, setName] = useState(() => (isEditMode ? editingPlace?.name || '' : ''));
+  const [categories, setCategories] = useState(() =>
+    isEditMode ? [normalizeCategoryKeyForForm(editingPlace?.category)] : [],
   );
-  const [facilities, setFacilities] = useState([]);
+  const [priceRange, setPriceRange] = useState(initialPrice.priceRange);
+  const [customPriceMin, setCustomPriceMin] = useState(initialPrice.customPriceMin);
+  const [customPriceMax, setCustomPriceMax] = useState(initialPrice.customPriceMax);
+  const [city, setCity] = useState(initialLocation.city);
+  const [district, setDistrict] = useState(initialLocation.district);
+  const [address, setAddress] = useState(() =>
+    isEditMode ? editingPlace?.address || '' : '',
+  );
+  const [description, setDescription] = useState(() =>
+    isEditMode ? editingPlace?.description || '' : '',
+  );
+  const [latitude, setLatitude] = useState(() =>
+    isEditMode &&
+    editingPlace?.latitude !== undefined &&
+    editingPlace?.latitude !== null &&
+    Number.isFinite(Number(editingPlace.latitude))
+      ? String(editingPlace.latitude)
+      : '',
+  );
+  const [longitude, setLongitude] = useState(() =>
+    isEditMode &&
+    editingPlace?.longitude !== undefined &&
+    editingPlace?.longitude !== null &&
+    Number.isFinite(Number(editingPlace.longitude))
+      ? String(editingPlace.longitude)
+      : '',
+  );
+
+  const [is24Hours, setIs24Hours] = useState(() => initialHours?.is24Hours ?? false);
+  const [hoursMode, setHoursMode] = useState(() => initialHours?.hoursMode ?? 'everyday');
+  const [weekdayOpen, setWeekdayOpen] = useState(() => initialHours?.weekdayOpen ?? '');
+  const [weekdayClose, setWeekdayClose] = useState(() => initialHours?.weekdayClose ?? '');
+  const [weekendOpen, setWeekendOpen] = useState(() => initialHours?.weekendOpen ?? '');
+  const [weekendClose, setWeekendClose] = useState(() => initialHours?.weekendClose ?? '');
+  const [dailyHours, setDailyHours] = useState(
+    () =>
+      initialHours?.dailyHours ||
+      DAYS_OF_WEEK.reduce((acc, day) => {
+        acc[day.id] = { isOpen: true, open: '08:00', close: '22:00' };
+        return acc;
+      }, {}),
+  );
+  const [facilities, setFacilities] = useState(initialFacilities.facilities);
   const [customFacilityInput, setCustomFacilityInput] = useState('');
-  const [customFacilities, setCustomFacilities] = useState([]);
+  const [customFacilities, setCustomFacilities] = useState(
+    initialFacilities.customFacilities,
+  );
 
   const [photoCategory, setPhotoCategory] = useState('indoor');
-  const [uploadedPhotos, setUploadedPhotos] = useState([]);
+  const [uploadedPhotos, setUploadedPhotos] = useState(() =>
+    isEditMode ? hydrateUploadedPhotosForForm(editingPlace) : [],
+  );
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [photoUploadError, setPhotoUploadError] = useState('');
 
-  const [menuRecommendations, setMenuRecommendations] = useState([]);
+  const [menuRecommendations, setMenuRecommendations] = useState(() =>
+    isEditMode ? hydrateMenuRecommendationsForForm(editingPlace) : [],
+  );
   const [uploadingMenuItemId, setUploadingMenuItemId] = useState(null);
-  const [uploadedMenuBookPhotos, setUploadedMenuBookPhotos] = useState([]);
+  const [uploadedMenuBookPhotos, setUploadedMenuBookPhotos] = useState(() =>
+    isEditMode ? hydrateMenuBookPhotosForForm(editingPlace) : [],
+  );
   const [isUploadingMenuBook, setIsUploadingMenuBook] = useState(false);
   const [menuUploadError, setMenuUploadError] = useState('');
 
-  const [contactPhone, setContactPhone] = useState('');
-  const [instagram, setInstagram] = useState('');
+  const [contactPhone, setContactPhone] = useState(() =>
+    isEditMode ? editingPlace?.contact_phone || '' : '',
+  );
+  const [instagram, setInstagram] = useState(() =>
+    isEditMode ? editingPlace?.instagram || '' : '',
+  );
+  const [bookingUrl, setBookingUrl] = useState(() =>
+    isEditMode ? editingPlace?.booking_url || '' : '',
+  );
   const [requestPartnership, setRequestPartnership] = useState(
     () => mode === 'partnership',
   );
@@ -133,14 +215,23 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     setTimeout(() => setToastMessage(''), 3000);
   };
 
-  useEffect(() => {
-    if (!city) {
-      setDistrictOptions([]);
-      return;
-    }
-    const matched = getDistrictsByCity(city);
-    setDistrictOptions(matched);
+  const effectiveCityOptions = useMemo(() => {
+    if (!city) return DEFAULT_CITIES;
+    const exists = DEFAULT_CITIES.some(
+      (c) => c.name.toLowerCase() === city.toLowerCase(),
+    );
+    return exists ? DEFAULT_CITIES : [...DEFAULT_CITIES, { id: 'custom-city', name: city }];
   }, [city]);
+
+  const effectiveDistrictOptions = useMemo(() => {
+    if (!city) return [];
+    const base = getDistrictsByCity(city);
+    if (!district) return base;
+    const exists = base.some(
+      (d) => d.name.toLowerCase() === district.toLowerCase(),
+    );
+    return exists ? base : [...base, { id: 'custom-district', name: district }];
+  }, [city, district]);
 
   const togglePartnershipService = (serviceId) => {
     setPartnershipServices((prev) =>
@@ -438,36 +529,37 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     showToast('Foto buku menu dihapus.');
   };
 
-  const handleNextStep = () => {
-    if (isAnyUploadPending) {
-      showToast('Tunggu proses unggah gambar selesai terlebih dahulu.');
-      return;
+  const validateStep1 = () => {
+    const errors = {};
+    if (!name || name.trim().length < 3) {
+      errors.name = 'Wajib diisi (minimal 3 karakter)';
+    }
+    if (!categories || categories.length === 0) {
+      errors.categories = 'Wajib diisi (pilih minimal 1 kategori)';
+    }
+    if (!city || city.trim() === '') {
+      errors.city = 'Wajib diisi (pilih kota / wilayah)';
+    }
+    if (!district || district.trim() === '') {
+      errors.district = 'Wajib diisi (pilih kawasan / kecamatan)';
+    }
+    if (priceRange === 'custom') {
+      const customPriceError = validateCustomPriceRange(customPriceMin, customPriceMax);
+      if (customPriceError) {
+        errors.priceRange = customPriceError;
+      }
+    }
+    if (!address || address.trim().length < 8) {
+      errors.address = 'Wajib diisi (minimal 8 karakter alamat lengkap)';
+    }
+    if (!parsePickerCoordinates(latitude, longitude)) {
+      errors.coordinates =
+        'Wajib diisi: klik Pilih di Peta atau klik Gunakan Lokasi Saya.';
     }
 
-    if (currentStep === 1) {
-      const errors = {};
-      if (!name || name.trim().length < 3) {
-        errors.name = 'Wajib diisi (minimal 3 karakter)';
-      }
-      if (!categories || categories.length === 0) {
-        errors.categories = 'Wajib diisi (pilih minimal 1 kategori)';
-      }
-      if (!city || city.trim() === '') {
-        errors.city = 'Wajib diisi (pilih kota / wilayah)';
-      }
-      if (!district || district.trim() === '') {
-        errors.district = 'Wajib diisi (pilih kawasan / kecamatan)';
-      }
-      if (!address || address.trim().length < 8) {
-        errors.address = 'Wajib diisi (minimal 8 karakter alamat lengkap)';
-      }
-      if (!parsePickerCoordinates(latitude, longitude)) {
-        errors.coordinates =
-          'Wajib diisi: geser peta ke titik lokasi, cari alamat, atau klik Gunakan Lokasi Saya.';
-      }
-
-      if (Object.keys(errors).length > 0) {
-        setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setTimeout(() => {
         if (errors.name && nameInputRef.current) {
           nameInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
           nameInputRef.current.focus();
@@ -477,54 +569,73 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
           citySectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else if (errors.district && districtSectionRef.current) {
           districtSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (errors.priceRange && priceSectionRef.current) {
+          priceSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else if (errors.address && addressInputRef.current) {
           addressInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
           addressInputRef.current.focus();
         } else if (errors.coordinates && mapSectionRef.current) {
           mapSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
-        showToast('Ada kolom wajib yang belum diisi.');
-        return;
-      }
+      }, 40);
+      showToast('Ada kolom wajib yang belum diisi.');
+      return false;
     }
+    return true;
+  };
 
-    if (currentStep === 2) {
-      const errors = {};
-      if (!is24Hours) {
-        if (hoursMode === 'custom-days') {
-          const hasAnyValidDay = DAYS_OF_WEEK.some((day) => {
-            const entry = dailyHours[day.id];
-            return entry?.isOpen && entry.open && entry.close;
-          });
-          if (!hasAnyValidDay) {
-            errors.hours = 'Wajib diisi: aktifkan dan tentukan minimal satu jadwal hari buka.';
-          }
-        } else if (!weekdayOpen || !weekdayClose) {
-          errors.hours = 'Wajib diisi: tentukan jam buka dan tutup tempat.';
-        } else if (
-          hoursMode === 'weekday-weekend' &&
-          (!weekendOpen || !weekendClose)
-        ) {
-          errors.hours = 'Wajib diisi: tentukan jam buka dan tutup akhir pekan.';
+  const validateStep2 = () => {
+    const errors = {};
+    if (!is24Hours) {
+      if (hoursMode === 'custom-days') {
+        const hasAnyValidDay = DAYS_OF_WEEK.some((day) => {
+          const entry = dailyHours[day.id];
+          return entry?.isOpen && entry.open && entry.close;
+        });
+        if (!hasAnyValidDay) {
+          errors.hours = 'Wajib diisi: aktifkan dan tentukan minimal satu jadwal hari buka.';
         }
+      } else if (!weekdayOpen || !weekdayClose) {
+        errors.hours = 'Wajib diisi: tentukan jam buka dan tutup tempat.';
+      } else if (
+        hoursMode === 'weekday-weekend' &&
+        (!weekendOpen || !weekendClose)
+      ) {
+        errors.hours = 'Wajib diisi: tentukan jam buka dan tutup akhir pekan.';
       }
-      if (!facilities || facilities.length === 0) {
-        errors.facilities = 'Wajib diisi: pilih minimal satu fasilitas tersedia.';
-      }
-      if (Object.keys(errors).length > 0) {
-        setFieldErrors(errors);
-        showToast('Lengkapi jam dan fasilitas terlebih dahulu.');
-        return;
-      }
+    }
+    if (
+      (!facilities || facilities.length === 0) &&
+      (!customFacilities || customFacilities.length === 0)
+    ) {
+      errors.facilities = 'Wajib diisi: pilih minimal satu fasilitas tersedia.';
+    }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      showToast('Lengkapi jam dan fasilitas terlebih dahulu.');
+      return false;
+    }
+    return true;
+  };
+
+  const validateStep3 = () => {
+    if (!uploadedPhotos || uploadedPhotos.length < 1) {
+      setFieldErrors({ photos: 'Wajib diisi: unggah minimal 1 foto tempat.' });
+      showToast('Unggah minimal 1 foto tempat untuk verifikasi.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleNextStep = () => {
+    if (isAnyUploadPending) {
+      showToast('Tunggu proses unggah gambar selesai terlebih dahulu.');
+      return;
     }
 
-    if (currentStep === 3) {
-      if (!uploadedPhotos || uploadedPhotos.length < 1) {
-        setFieldErrors({ photos: 'Wajib diisi: unggah minimal 1 foto tempat.' });
-        showToast('Unggah minimal 1 foto tempat untuk verifikasi.');
-        return;
-      }
-    }
+    if (currentStep === 1 && !validateStep1()) return;
+    if (currentStep === 2 && !validateStep2()) return;
+    if (currentStep === 3 && !validateStep3()) return;
 
     setFieldErrors({});
     if (currentStep < totalSteps) {
@@ -548,6 +659,31 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       return;
     }
 
+    if (isEditMode) {
+      if (!validateStep1()) {
+        setCurrentStep(1);
+        return;
+      }
+      if (!validateStep2()) {
+        setCurrentStep(2);
+        return;
+      }
+      if (!validateStep3()) {
+        setCurrentStep(3);
+        return;
+      }
+    }
+
+    if (priceRange === 'custom') {
+      const customPriceError = validateCustomPriceRange(customPriceMin, customPriceMax);
+      if (customPriceError) {
+        setCurrentStep(1);
+        setFieldErrors({ priceRange: customPriceError });
+        showToast('Lengkapi rentang harga custom terlebih dahulu.');
+        return;
+      }
+    }
+
     const parsedCoords = parsePickerCoordinates(latitude, longitude);
     if (!parsedCoords) {
       setCurrentStep(1);
@@ -558,13 +694,25 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       return;
     }
 
-    if (!agreementChecked) {
-      setFieldErrors({ agreement: 'Wajib dicentang sebelum mengirim pengajuan.' });
-      showToast('Setujui pedoman komunitas terlebih dahulu.');
+    if (isEditMode && isApprovedPartner && bookingUrl.trim() && !isValidHttpUrlForForm(bookingUrl.trim())) {
+      setFieldErrors({
+        bookingUrl: 'Format tautan harus diawali http:// atau https://.',
+      });
+      showToast('Periksa format tautan reservasi Anda.');
       return;
     }
 
-    if (requestPartnership) {
+    if (!agreementChecked) {
+      setFieldErrors({ agreement: 'Wajib dicentang sebelum menyimpan.' });
+      showToast('Setujui pernyataan keakuratan data terlebih dahulu.');
+      return;
+    }
+
+    const canSubmitNewPartnership =
+      !(isEditMode && (isApprovedPartner || existingPartnershipStatus === 'pending')) &&
+      requestPartnership;
+
+    if (canSubmitNewPartnership) {
       const partnerErrs = {};
       if (!picName || !picName.trim()) {
         partnerErrs.picName = 'Nama lengkap penanggung jawab wajib diisi.';
@@ -591,14 +739,11 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     try {
       const coverPhoto = uploadedPhotos.find((p) => p.isCover) || uploadedPhotos[0];
       const primaryCat = categories[0] || 'nongkrong';
-
-      const priceLabelMap = {
-        under20: '< Rp 20.000',
-        '20-40': 'Rp 20.000 - Rp 45.000',
-        '40-75': 'Rp 45.000 - Rp 75.000',
-        above75: '> Rp 75.000',
-        free: 'Gratis Akses',
-      };
+      const resolvedPriceRange = resolvePriceRangeLabel(
+        priceRange,
+        customPriceMin,
+        customPriceMax,
+      );
 
       const facilityLabels = facilities.map((f) => {
         const found = FACILITY_OPTIONS.find((opt) => opt.id === f);
@@ -657,11 +802,14 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
         name: name.trim(),
         category: primaryCat,
         address: address.trim(),
-        city: district && city ? `${district}, ${city}` : city || district || 'Bandung',
+        city:
+          district && city && district.toLowerCase() !== city.toLowerCase()
+            ? `${district}, ${city}`
+            : city || district || 'Bandung',
         latitude: parsedCoords.latitude,
         longitude: parsedCoords.longitude,
         coverImageUrl: coverPhoto?.url || venuePhotos[0] || undefined,
-        priceRange: priceLabelMap[priceRange] || '',
+        priceRange: resolvedPriceRange,
         openStatus: fullHoursStr,
         description: description.trim(),
         facilities: allFacilities,
@@ -692,8 +840,9 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
         venuePhotos,
         contactPhone: contactPhone.trim() || undefined,
         instagram: instagram.trim() || undefined,
-        requestPartnership,
-        ...(requestPartnership
+        ...(isEditMode && isApprovedPartner ? { bookingUrl: bookingUrl.trim() } : {}),
+        requestPartnership: canSubmitNewPartnership,
+        ...(canSubmitNewPartnership
           ? {
               picName: picName.trim(),
               picRole: picRole || undefined,
@@ -705,6 +854,23 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
             }
           : {}),
       };
+
+      if (isEditMode) {
+        const updated = await api.updatePlace(editingPlace.id, {
+          ...placePayload,
+          contactPhone: contactPhone.trim(),
+          instagram: instagram.trim(),
+        });
+        const successToast = isOwnerOrAdminEditing
+          ? `Perubahan profil "${updated?.name || name.trim()}" berhasil disimpan.`
+          : `Perubahan "${updated?.name || name.trim()}" disimpan dan menunggu review ulang Admin.`;
+        onEditSuccess?.({
+          updatedPlace: updated,
+          returnContext: editReturnContext,
+          toastMessage: successToast,
+        });
+        return;
+      }
 
       const created = await api.createPlace(placePayload);
 
@@ -746,6 +912,37 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
     }
   };
 
+  if (isMissingEditTarget) {
+    return (
+      <div className="w-full bg-[#F8F8F6] min-h-screen text-[#242424] antialiased flex flex-col">
+        <div className="max-w-[720px] w-full mx-auto px-4 py-16 text-center flex flex-col items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#d4e684]/40 text-[#181e00] flex items-center justify-center">
+            <span className="material-symbols-outlined text-[28px]" aria-hidden="true">
+              edit_off
+            </span>
+          </div>
+          <h1 className="text-xl font-extrabold text-[#242424]">
+            Data Tempat untuk Diedit Tidak Tersedia
+          </h1>
+          <p className="text-xs text-[#6E6E6B] max-w-md leading-relaxed">
+            Pilih tempat yang ingin Anda perbarui terlebih dahulu dari halaman Tempat Saya atau Portal Owner.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              onCancelEdit
+                ? onCancelEdit(editReturnContext)
+                : onNavigate?.('profile', { tab: 'tempat-saya' })
+            }
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#242424] text-white text-xs font-bold hover:bg-black transition-colors cursor-pointer"
+          >
+            Kembali ke Tempat Saya
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full bg-[#F8F8F6] min-h-screen text-[#242424] antialiased flex flex-col overflow-x-clip selection:bg-[#d4e684] selection:text-[#181e00]">
       {toastMessage && (
@@ -762,64 +959,96 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
       )}
 
       <div className="max-w-[1120px] w-full mx-auto px-4 md:px-8 py-6 md:py-10 flex flex-col gap-6">
-        <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-[#6E6E6B]">
-          <button
-            type="button"
-            onClick={() => onNavigate && onNavigate('beranda')}
-            className="hover:text-[#242424] transition-colors cursor-pointer"
-          >
-            Beranda
-          </button>
-          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-            chevron_right
-          </span>
-          {requestPartnership ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onNavigate && onNavigate('partnership')}
-                className="hover:text-[#242424] transition-colors cursor-pointer"
-              >
-                Kemitraan
-              </button>
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                chevron_right
-              </span>
-              <span className="text-[#242424] font-semibold">Tambah Tempat &amp; Kemitraan</span>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => onNavigate && onNavigate('explore')}
-                className="hover:text-[#242424] transition-colors cursor-pointer"
-              >
-                Katalog
-              </button>
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                chevron_right
-              </span>
-              <span className="text-[#242424] font-semibold">Tambah Tempat</span>
-            </>
-          )}
-        </nav>
+        {!isEditMode && (
+          <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-[#6E6E6B]">
+            <button
+              type="button"
+              onClick={() => onNavigate && onNavigate('beranda')}
+              className="hover:text-[#242424] transition-colors cursor-pointer"
+            >
+              Beranda
+            </button>
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              chevron_right
+            </span>
+            {requestPartnership ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate && onNavigate('partnership')}
+                  className="hover:text-[#242424] transition-colors cursor-pointer"
+                >
+                  Kemitraan
+                </button>
+                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                  chevron_right
+                </span>
+                <span className="text-[#242424] font-semibold">Tambah Tempat &amp; Kemitraan</span>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate && onNavigate('explore')}
+                  className="hover:text-[#242424] transition-colors cursor-pointer"
+                >
+                  Katalog
+                </button>
+                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                  chevron_right
+                </span>
+                <span className="text-[#242424] font-semibold">Tambah Tempat</span>
+              </>
+            )}
+          </nav>
+        )}
 
         <div className="pb-3 border-b border-[#E8E8E4]">
-          {requestPartnership && (
-            <div className="flex items-center gap-2 mb-1.5">
+          {isEditMode ? (
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#181e00] bg-[#d4e684] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
                 <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
-                  verified
+                  {isApprovedPartner ? 'verified' : 'edit_note'}
                 </span>
-                <span>Pendaftaran &amp; Kemitraan Resmi</span>
+                <span>
+                  {isApprovedPartner
+                    ? 'Edit Profil Mitra Resmi'
+                    : isAdmin
+                      ? 'Edit Data Tempat (Admin)'
+                      : 'Edit Data Tempat Kontribusi'}
+                </span>
+              </span>
+            </div>
+          ) : (
+            requestPartnership && (
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#181e00] bg-[#d4e684] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                    verified
+                  </span>
+                  <span>Pendaftaran &amp; Kemitraan Resmi</span>
+                </span>
+              </div>
+            )
+          )}
+          <h1 className="text-2xl md:text-3xl font-extrabold text-[#242424] tracking-tight">
+            {isEditMode
+              ? `Edit Tempat: ${editingPlace?.name || name || 'Tempat'}`
+              : requestPartnership
+                ? 'Tambah Tempat & Pengajuan Kemitraan'
+                : 'Tambah Rekomendasi Tempat'}
+          </h1>
+          {isEditMode && !isOwnerOrAdminEditing && (
+            <div className="mt-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
+              <span className="material-symbols-outlined text-amber-700 text-[18px] shrink-0 mt-0.5" aria-hidden="true">
+                admin_panel_settings
+              </span>
+              <span className="leading-relaxed">
+                <strong>Catatan Moderasi:</strong> Setelah perubahan disimpan, status tempat akan menjadi{' '}
+                <strong>Menunggu Review</strong> dan ditinjau ulang oleh Admin pNongki! sebelum tampil di katalog publik.
               </span>
             </div>
           )}
-          <h1 className="text-2xl md:text-3xl font-extrabold text-[#242424] tracking-tight">
-            {requestPartnership
-              ? 'Tambah Tempat & Pengajuan Kemitraan'
-              : 'Tambah Rekomendasi Tempat'}
-          </h1>
         </div>
 
         <nav aria-label="Tahapan formulir" className="w-full py-1">
@@ -835,6 +1064,12 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
                       type="button"
                       aria-current={isActive ? 'step' : undefined}
                       onClick={() => {
+                        if (isEditMode) {
+                          setFieldErrors({});
+                          setCurrentStep(s.step);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                          return;
+                        }
                         if (s.step < currentStep) {
                           setCurrentStep(s.step);
                         } else if (s.step > currentStep) {
@@ -902,14 +1137,19 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               categorySectionRef={categorySectionRef}
               city={city}
               setCity={setCity}
-              cityOptions={DEFAULT_CITIES}
+              cityOptions={effectiveCityOptions}
               citySectionRef={citySectionRef}
               district={district}
               setDistrict={setDistrict}
-              districtOptions={districtOptions}
+              districtOptions={effectiveDistrictOptions}
               districtSectionRef={districtSectionRef}
               priceRange={priceRange}
               setPriceRange={setPriceRange}
+              customPriceMin={customPriceMin}
+              setCustomPriceMin={setCustomPriceMin}
+              customPriceMax={customPriceMax}
+              setCustomPriceMax={setCustomPriceMax}
+              priceSectionRef={priceSectionRef}
               address={address}
               setAddress={setAddress}
               addressInputRef={addressInputRef}
@@ -1008,6 +1248,12 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
               setAgreementChecked={setAgreementChecked}
               fieldErrors={fieldErrors}
               setFieldErrors={setFieldErrors}
+              isEditMode={isEditMode}
+              isApprovedPartner={isApprovedPartner}
+              existingPartnershipStatus={existingPartnershipStatus}
+              isOwnerOrAdminEditing={isOwnerOrAdminEditing}
+              bookingUrl={bookingUrl}
+              setBookingUrl={setBookingUrl}
             />
           )}
 
@@ -1028,6 +1274,16 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
                 <button
                   type="button"
                   onClick={() => {
+                    if (isEditMode) {
+                      if (onCancelEdit) {
+                        onCancelEdit(editReturnContext);
+                      } else if (onNavigate) {
+                        onNavigate(editReturnContext?.returnPage || 'profile', {
+                          tab: editReturnContext?.returnTab || 'tempat-saya',
+                        });
+                      }
+                      return;
+                    }
                     if (window.confirm('Batalkan pengisian form tambah tempat?')) {
                       if (onNavigate) onNavigate('explore');
                     }
@@ -1064,16 +1320,18 @@ export default function TambahTempatPage({ onNavigate, onAddPlace, mode = 'norma
                         className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"
                         aria-hidden="true"
                       ></span>
-                      <span>Mengirimkan ke Admin...</span>
+                      <span>
+                        {isEditMode ? 'Menyimpan Perubahan...' : 'Mengirimkan ke Admin...'}
+                      </span>
                     </>
                   ) : (
                     <>
-                      <span>Kirim ke Admin untuk Verifikasi</span>
+                      <span>{isEditMode ? 'Simpan Perubahan' : 'Kirim'}</span>
                       <span
                         className="material-symbols-outlined text-[16px] text-[#d4e684]"
                         aria-hidden="true"
                       >
-                        send
+                        {isEditMode ? 'save' : 'send'}
                       </span>
                     </>
                   )}

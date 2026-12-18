@@ -202,3 +202,326 @@ export const STEP_TITLES = [
   { step: 3, title: 'Foto Tempat & Suasana', subtitle: 'Minimal 1 foto sudut ruangan' },
   { step: 4, title: 'Daftar Menu & Konfirmasi', subtitle: 'Estimasi harga, rekomendasi & persetujuan' },
 ];
+
+export const PRICE_RANGE_OPTIONS = [
+  { value: 'under20', label: '< Rp 20.000', formatted: '< Rp 20.000' },
+  { value: '20-40', label: 'Rp 20.000 - Rp 45.000', formatted: 'Rp 20.000 - Rp 45.000' },
+  { value: '40-75', label: 'Rp 45.000 - Rp 75.000', formatted: 'Rp 45.000 - Rp 75.000' },
+  { value: 'above75', label: '> Rp 75.000', formatted: '> Rp 75.000' },
+  { value: 'free', label: 'Gratis (Fasilitas Publik / Ruang Terbuka)', formatted: 'Gratis Akses' },
+  { value: 'custom', label: 'Custom Rentang Harga', formatted: '' },
+];
+
+export function parsePriceDigits(value) {
+  return String(value ?? '').replace(/\D/g, '').slice(0, 9);
+}
+
+export function validateCustomPriceRange(minDigits, maxDigits) {
+  const minClean = parsePriceDigits(minDigits);
+  const maxClean = parsePriceDigits(maxDigits);
+  if (!minClean || !maxClean) {
+    return 'Wajib diisi: masukkan estimasi harga minimal dan maksimal.';
+  }
+  const minVal = Number(minClean);
+  const maxVal = Number(maxClean);
+  if (minVal <= 0 || maxVal <= 0) {
+    return 'Nominal harga harus lebih dari Rp 0.';
+  }
+  if (maxVal < minVal) {
+    return 'Harga maksimal harus lebih besar atau sama dengan harga minimal.';
+  }
+  return null;
+}
+
+export function resolvePriceRangeLabel(priceRange, minDigits, maxDigits) {
+  if (priceRange === 'custom') {
+    if (validateCustomPriceRange(minDigits, maxDigits)) return '';
+    const minVal = Number(parsePriceDigits(minDigits));
+    const maxVal = Number(parsePriceDigits(maxDigits));
+    if (minVal === maxVal) {
+      return `Rp ${minVal.toLocaleString('id-ID')}`;
+    }
+    return `Rp ${minVal.toLocaleString('id-ID')} - Rp ${maxVal.toLocaleString('id-ID')}`;
+  }
+  const matched = PRICE_RANGE_OPTIONS.find((opt) => opt.value === priceRange);
+  return matched ? matched.formatted : '';
+}
+
+export function normalizeCategoryKeyForForm(rawCategory) {
+  const clean = String(rawCategory || 'nongkrong').toLowerCase();
+  if (clean.includes('nugas') || clean.includes('kerja')) return 'nugas';
+  if (clean.includes('olahraga')) return 'olahraga';
+  if (clean.includes('fasilitas') || clean.includes('publik')) return 'fasilitas_publik';
+  return 'nongkrong';
+}
+
+export function parseTimeRangeText(text) {
+  if (!text || typeof text !== 'string') return null;
+  const rangeMatch = text.match(/(\d{1,2})[:.](\d{2})\s*(?:-|–|s\/d)\s*(\d{1,2})[:.](\d{2})/i);
+  if (rangeMatch) {
+    const pad = (v) => String(v).padStart(2, '0');
+    return {
+      open: `${pad(rangeMatch[1])}:${pad(rangeMatch[2])}`,
+      close: `${pad(rangeMatch[3])}:${pad(rangeMatch[4])}`,
+    };
+  }
+  const untilMatch = text.match(/s\/d\s*(\d{1,2})[:.](\d{2})/i);
+  if (untilMatch) {
+    const pad = (v) => String(v).padStart(2, '0');
+    return {
+      open: '08:00',
+      close: `${pad(untilMatch[1])}:${pad(untilMatch[2])}`,
+    };
+  }
+  return null;
+}
+
+export function createDefaultDailyHours(open = '08:00', close = '22:00') {
+  return DAYS_OF_WEEK.reduce((acc, day) => {
+    acc[day.id] = { isOpen: true, open, close };
+    return acc;
+  }, {});
+}
+
+export function hydrateOpeningHoursForForm(place) {
+  const oh =
+    place?.opening_hours && typeof place.opening_hours === 'object'
+      ? place.opening_hours
+      : {};
+  const openStatus = String(place?.openStatus || place?.open_status || '').toLowerCase();
+  const is24 = Boolean(oh.is24Hours) || openStatus.includes('24 jam');
+
+  const fallbackRange = parseTimeRangeText(place?.openStatus) || {
+    open: '08:00',
+    close: '22:00',
+  };
+  const weekdayRange =
+    parseTimeRangeText(oh.weekday || oh.senin_jumat) || fallbackRange;
+  const weekendRange =
+    parseTimeRangeText(oh.weekend || oh.sabtu_minggu) || weekdayRange;
+
+  const dailyHours = createDefaultDailyHours(weekdayRange.open, weekdayRange.close);
+  if (oh.days && typeof oh.days === 'object') {
+    for (const day of DAYS_OF_WEEK) {
+      const rawDay = oh.days[day.id];
+      if (!rawDay) continue;
+      if (String(rawDay).toLowerCase() === 'tutup') {
+        dailyHours[day.id] = { isOpen: false, open: '08:00', close: '22:00' };
+      } else {
+        const parsedDay = parseTimeRangeText(String(rawDay));
+        if (parsedDay) {
+          dailyHours[day.id] = {
+            isOpen: true,
+            open: parsedDay.open,
+            close: parsedDay.close,
+          };
+        }
+      }
+    }
+  }
+
+  let hoursMode = 'everyday';
+  if (is24) {
+    hoursMode = '24-hours';
+  } else if (oh.mode === 'custom-days' || (oh.days && Object.keys(oh.days).length > 0)) {
+    hoursMode = 'custom-days';
+  } else if (
+    oh.mode === 'weekday-weekend' ||
+    weekdayRange.open !== weekendRange.open ||
+    weekdayRange.close !== weekendRange.close
+  ) {
+    hoursMode = 'weekday-weekend';
+  }
+
+  return {
+    is24Hours: is24,
+    hoursMode,
+    weekdayOpen: weekdayRange.open,
+    weekdayClose: weekdayRange.close,
+    weekendOpen: weekendRange.open,
+    weekendClose: weekendRange.close,
+    dailyHours,
+  };
+}
+
+export function hydrateFacilitiesForForm(place) {
+  const existing = Array.isArray(place?.facilities)
+    ? place.facilities.map((f) => String(f || '').trim()).filter(Boolean)
+    : [];
+  const labelMap = new Map(
+    FACILITY_OPTIONS.map((opt) => [opt.label.toLowerCase(), opt.id]),
+  );
+  const idSet = new Set(FACILITY_OPTIONS.map((opt) => opt.id));
+  const selectedIds = [];
+  const custom = [];
+
+  for (const label of existing) {
+    const lower = label.toLowerCase();
+    const matchedId = labelMap.get(lower) || (idSet.has(lower) ? lower : null);
+    if (matchedId) {
+      if (!selectedIds.includes(matchedId)) selectedIds.push(matchedId);
+    } else if (!custom.includes(label)) {
+      custom.push(label);
+    }
+  }
+
+  return { facilities: selectedIds, customFacilities: custom };
+}
+
+export function hydrateCityAndDistrictForForm(place) {
+  const rawCity = String(place?.city || '').trim();
+  if (!rawCity) {
+    return { city: '', district: '' };
+  }
+
+  for (const cityEntry of DEFAULT_CITIES) {
+    const suffix = `, ${cityEntry.name}`;
+    if (rawCity.toLowerCase() === cityEntry.name.toLowerCase()) {
+      return { city: cityEntry.name, district: '' };
+    }
+    if (rawCity.toLowerCase().endsWith(suffix.toLowerCase())) {
+      const prefix = rawCity.slice(0, rawCity.length - suffix.length).trim();
+      const masterDistricts = getDistrictsByCity(cityEntry.name);
+      const matchedDistrict = masterDistricts.find(
+        (d) =>
+          d.name.toLowerCase() === prefix.toLowerCase() ||
+          d.name.toLowerCase().startsWith(prefix.toLowerCase()),
+      );
+      return {
+        city: cityEntry.name,
+        district: matchedDistrict ? matchedDistrict.name : prefix,
+      };
+    }
+  }
+
+  const parts = rawCity.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    const cityPart = parts[parts.length - 1];
+    const districtPart = parts.slice(0, -1).join(', ');
+    const matchedCity = DEFAULT_CITIES.find((c) =>
+      c.name.toLowerCase().includes(cityPart.toLowerCase()),
+    );
+    const resolvedCity = matchedCity ? matchedCity.name : cityPart;
+    const masterDistricts = getDistrictsByCity(resolvedCity);
+    const matchedDistrict = masterDistricts.find((d) =>
+      d.name.toLowerCase().includes(districtPart.toLowerCase()),
+    );
+    return {
+      city: resolvedCity,
+      district: matchedDistrict ? matchedDistrict.name : districtPart,
+    };
+  }
+
+  return {
+    city: rawCity,
+    district: getDistrictsByCity(rawCity).length === 0 ? rawCity : '',
+  };
+}
+
+export function hydratePriceRangeForForm(place) {
+  const raw = String(place?.priceRange || place?.price || '').trim();
+  if (!raw) {
+    return { priceRange: '20-40', customPriceMin: '', customPriceMax: '' };
+  }
+  const normalized = raw.toLowerCase().replace(/\s+/g, ' ');
+  if (normalized.includes('gratis') || normalized === 'free') {
+    return { priceRange: 'free', customPriceMin: '', customPriceMax: '' };
+  }
+  const presetMatch = PRICE_RANGE_OPTIONS.find(
+    (opt) =>
+      opt.value !== 'custom' &&
+      (opt.value === normalized ||
+        opt.formatted.toLowerCase() === normalized ||
+        opt.label.toLowerCase() === normalized),
+  );
+  if (presetMatch) {
+    return { priceRange: presetMatch.value, customPriceMin: '', customPriceMax: '' };
+  }
+
+  const numericGroups = Array.from(raw.matchAll(/\d[\d.]*/g)).map((m) =>
+    m[0].replace(/\./g, ''),
+  ).filter(Boolean);
+
+  if (numericGroups.length >= 2) {
+    const minNum = Number(numericGroups[0]);
+    const maxNum = Number(numericGroups[1]);
+    return {
+      priceRange: 'custom',
+      customPriceMin: String(minNum),
+      customPriceMax: String(Math.max(minNum, maxNum)),
+    };
+  }
+  if (numericGroups.length === 1) {
+    return {
+      priceRange: 'custom',
+      customPriceMin: numericGroups[0],
+      customPriceMax: numericGroups[0],
+    };
+  }
+  return { priceRange: '20-40', customPriceMin: '', customPriceMax: '' };
+}
+
+export function hydrateUploadedPhotosForForm(place) {
+  const coverUrl = String(place?.cover_image_url || place?.imageUrl || '').trim();
+  const rawVenue = Array.isArray(place?.venue_photos) ? place.venue_photos : [];
+  const urls = [];
+
+  if (coverUrl) urls.push(coverUrl);
+  for (const item of rawVenue) {
+    const candidate = typeof item === 'object' ? item?.url || item?.image : item;
+    const clean = String(candidate || '').trim();
+    if (clean && !urls.includes(clean)) {
+      urls.push(clean);
+    }
+  }
+
+  return urls.map((url, idx) => ({
+    id: `existing-photo-${idx}-${url.slice(-8)}`,
+    name: idx === 0 ? 'Foto Sampul Utama' : `Foto Area #${idx + 1}`,
+    category: 'indoor',
+    badge: idx === 0 ? 'Sampul Utama' : 'Foto Tersimpan',
+    isCover: coverUrl ? url === coverUrl : idx === 0,
+    url,
+    previewUrl: '',
+  }));
+}
+
+export function hydrateMenuRecommendationsForForm(place) {
+  const rawMenus = Array.isArray(place?.menus) ? place.menus : [];
+  return rawMenus.map((item, idx) => {
+    const priceStr = String(item?.price || '').trim();
+    const digits = parsePriceDigits(priceStr);
+    return {
+      id: String(item?.id || `existing-menu-${idx}`),
+      name: String(item?.name || '').trim(),
+      price: priceStr,
+      priceRaw: digits,
+      category: item?.category || 'kopi',
+      image: String(item?.image || '').trim(),
+      previewUrl: '',
+    };
+  });
+}
+
+export function hydrateMenuBookPhotosForForm(place) {
+  const rawBooks = Array.isArray(place?.menu_images) ? place.menu_images : [];
+  return rawBooks
+    .map((entry) => (typeof entry === 'object' ? entry?.url || entry?.image : entry))
+    .map((u) => String(u || '').trim())
+    .filter(Boolean)
+    .map((url, idx) => ({
+      id: `existing-menubook-${idx}-${url.slice(-8)}`,
+      name: `Buku Menu #${idx + 1}`,
+      url,
+      previewUrl: '',
+    }));
+}
+
+export function isValidHttpUrlForForm(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}

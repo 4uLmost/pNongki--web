@@ -1,5 +1,10 @@
 import React from 'react';
-import { CATEGORY_OPTIONS } from './tambahTempatData';
+import {
+  CATEGORY_OPTIONS,
+  PRICE_RANGE_OPTIONS,
+  parsePriceDigits,
+  resolvePriceRangeLabel,
+} from './tambahTempatData';
 import SearchableSelect from './SearchableSelect';
 import InteractiveMapPicker from '../map/InteractiveMapPicker';
 
@@ -20,6 +25,11 @@ export default function TambahTempatStep1({
   districtSectionRef,
   priceRange,
   setPriceRange,
+  customPriceMin,
+  setCustomPriceMin,
+  customPriceMax,
+  setCustomPriceMax,
+  priceSectionRef,
   address,
   setAddress,
   addressInputRef,
@@ -177,7 +187,7 @@ export default function TambahTempatStep1({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5" ref={priceSectionRef}>
         <label className="text-xs font-bold text-[#242424]" htmlFor="place-price">
           Estimasi Pengeluaran per Menu / Orang <span className="text-red-500">*</span>
         </label>
@@ -185,19 +195,105 @@ export default function TambahTempatStep1({
           <select
             id="place-price"
             value={priceRange}
-            onChange={(e) => setPriceRange(e.target.value)}
-            className="w-full appearance-none bg-white text-[#242424] rounded-xl px-4 py-3 text-xs font-medium border border-[#E8E8E4] focus:outline-none focus:border-[#242424] pr-8 cursor-pointer"
+            onChange={(e) => {
+              const nextValue = e.target.value;
+              setPriceRange(nextValue);
+              if (nextValue !== 'custom' && fieldErrors.priceRange) {
+                setFieldErrors((prev) => ({ ...prev, priceRange: null }));
+              }
+            }}
+            className="w-full min-h-[44px] appearance-none bg-white text-[#242424] rounded-xl px-4 py-3 text-xs font-medium border border-[#E8E8E4] focus:outline-none focus:border-[#242424] pr-8 cursor-pointer"
           >
-            <option value="under20">&lt; Rp 20.000 (Sangat Murah / Ramah Kantong)</option>
-            <option value="20-40">Rp 20.000 - Rp 45.000 (Standar Mahasiswa)</option>
-            <option value="40-75">Rp 45.000 - Rp 75.000 (Menengah)</option>
-            <option value="above75">&gt; Rp 75.000 (Spesialti / Premium)</option>
-            <option value="free">Gratis (Fasilitas Publik / Ruang Terbuka)</option>
+            {PRICE_RANGE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
           <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#6E6E6B] text-[18px]">
             expand_more
           </span>
         </div>
+
+        {priceRange === 'custom' && (
+          <div className="mt-1.5 p-3.5 rounded-2xl bg-[#F8F8F6] border border-[#E8E8E4] flex flex-col gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-bold text-[#242424]" htmlFor="place-price-min">
+                  Harga Minimal <span className="text-red-500">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3.5 text-xs font-bold text-[#6E6E6B] pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    id="place-price-min"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="15000"
+                    value={customPriceMin}
+                    onChange={(e) => {
+                      setCustomPriceMin(parsePriceDigits(e.target.value));
+                      if (fieldErrors.priceRange) {
+                        setFieldErrors((prev) => ({ ...prev, priceRange: null }));
+                      }
+                    }}
+                    className={`w-full min-h-[44px] rounded-xl pl-9 pr-3 py-2.5 text-xs font-medium transition-all focus:outline-none ${
+                      fieldErrors.priceRange
+                        ? 'border-2 border-red-500 bg-red-50/60 text-[#242424] ring-2 ring-red-400/20'
+                        : 'border border-[#E8E8E4] bg-white text-[#242424] focus:border-[#242424] focus:ring-1 focus:ring-[#242424]'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-bold text-[#242424]" htmlFor="place-price-max">
+                  Harga Maksimal <span className="text-red-500">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3.5 text-xs font-bold text-[#6E6E6B] pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    id="place-price-max"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="35000"
+                    value={customPriceMax}
+                    onChange={(e) => {
+                      setCustomPriceMax(parsePriceDigits(e.target.value));
+                      if (fieldErrors.priceRange) {
+                        setFieldErrors((prev) => ({ ...prev, priceRange: null }));
+                      }
+                    }}
+                    className={`w-full min-h-[44px] rounded-xl pl-9 pr-3 py-2.5 text-xs font-medium transition-all focus:outline-none ${
+                      fieldErrors.priceRange
+                        ? 'border-2 border-red-500 bg-red-50/60 text-[#242424] ring-2 ring-red-400/20'
+                        : 'border border-[#E8E8E4] bg-white text-[#242424] focus:border-[#242424] focus:ring-1 focus:ring-[#242424]'
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {resolvePriceRangeLabel('custom', customPriceMin, customPriceMax) && (
+              <p className="text-[11px] text-[#6E6E6B] font-medium">
+                Tampilan rentang harga:{' '}
+                <span className="font-bold text-[#242424]">
+                  {resolvePriceRangeLabel('custom', customPriceMin, customPriceMax)}
+                </span>
+              </p>
+            )}
+
+            {fieldErrors.priceRange && (
+              <p className="text-xs text-red-600 font-semibold flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px]">error</span>
+                {fieldErrors.priceRange}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5" ref={addressInputRef}>
@@ -245,6 +341,7 @@ export default function TambahTempatStep1({
 
       <div ref={mapSectionRef}>
         <InteractiveMapPicker
+          variant="preview-modal"
           latitude={latitude}
           longitude={longitude}
           categoryKey={categories[0] || 'nongkrong'}

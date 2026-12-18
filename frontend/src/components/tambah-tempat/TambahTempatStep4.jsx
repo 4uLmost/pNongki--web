@@ -39,6 +39,12 @@ export default function TambahTempatStep4({
   setAgreementChecked,
   fieldErrors,
   setFieldErrors,
+  isEditMode = false,
+  isApprovedPartner = false,
+  existingPartnershipStatus = 'none',
+  isOwnerOrAdminEditing = false,
+  bookingUrl = '',
+  setBookingUrl,
 }) {
   const menuBookInputId = useId();
   const [failedMenuIds, setFailedMenuIds] = useState(() => new Set());
@@ -67,7 +73,11 @@ export default function TambahTempatStep4({
       <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E4]">
         <div>
           <h2 className="text-lg font-bold text-[#242424]">Menu Rekomendasi &amp; Konfirmasi Akhir</h2>
-          <p className="text-xs text-[#6E6E6B]">Tinjau rekomendasi menu sebelum data diajukan ke antrean admin</p>
+          <p className="text-xs text-[#6E6E6B]">
+            {isEditMode
+              ? 'Tinjau rekomendasi menu dan informasi kontak sebelum menyimpan perubahan'
+              : 'Tinjau rekomendasi menu sebelum data diajukan ke antrean admin'}
+          </p>
         </div>
         <span className="text-[11px] font-semibold text-[#6E6E6B] uppercase tracking-wider shrink-0">
           Langkah 4 dari 4
@@ -243,21 +253,16 @@ export default function TambahTempatStep4({
       </div>
 
       <div className="flex flex-col gap-3 pt-3 border-t border-[#E8E8E4]">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-xs font-bold text-[#242424] flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[18px] text-[#242424]" aria-hidden="true">
-                menu_book
-              </span>
-              <span>Foto Lembar Buku Menu Fisik (Opsional)</span>
+        <div>
+          <span className="text-xs font-bold text-[#242424] flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[18px] text-[#242424]" aria-hidden="true">
+              menu_book
             </span>
-            <p className="text-[11px] text-[#6E6E6B] mt-0.5">
-              Unggah foto lembar daftar menu lengkap atau papan menu ke Cloudflare R2
-            </p>
-          </div>
-          <span className="text-[11px] font-semibold bg-[#d4e684] text-[#181e00] px-2.5 py-0.5 rounded-full">
-            {uploadedMenuBookPhotos.length} Foto
+            <span>Foto Lembar Buku Menu Fisik (Opsional)</span>
           </span>
+          <p className="text-[11px] text-[#6E6E6B] mt-0.5">
+            Unggah foto lembar daftar menu lengkap atau papan menu ke Cloudflare R2
+          </p>
         </div>
 
         <label
@@ -388,6 +393,75 @@ export default function TambahTempatStep4({
         </div>
       </div>
 
+      {isEditMode && isApprovedPartner && (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-bold text-[#242424]" htmlFor="place-booking-url">
+            Tautan Reservasi / WhatsApp Booking Mitra (Opsional)
+          </label>
+          <div className="relative">
+            <span
+              className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6E6B] text-[18px]"
+              aria-hidden="true"
+            >
+              link
+            </span>
+            <input
+              id="place-booking-url"
+              type="url"
+              value={bookingUrl}
+              onChange={(e) => {
+                setBookingUrl?.(e.target.value);
+                if (fieldErrors.bookingUrl) {
+                  setFieldErrors((prev) => ({ ...prev, bookingUrl: null }));
+                }
+              }}
+              placeholder="https://wa.me/6281234567890?text=Halo,%20ingin%20reservasi..."
+              className={`w-full rounded-xl pl-10 pr-4 py-2.5 text-xs bg-white text-[#242424] border focus:outline-none focus:border-[#242424] ${
+                fieldErrors.bookingUrl ? 'border-red-500 ring-2 ring-red-400/20' : 'border-[#E8E8E4]'
+              }`}
+            />
+          </div>
+          {fieldErrors.bookingUrl && (
+            <p className="text-xs text-red-600 font-semibold flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                error
+              </span>
+              {fieldErrors.bookingUrl}
+            </p>
+          )}
+        </div>
+      )}
+
+      {isEditMode && (isApprovedPartner || existingPartnershipStatus === 'pending') ? (
+        <div
+          className={`p-4 rounded-2xl border flex items-start gap-3 ${
+            isApprovedPartner
+              ? 'bg-[#d4e684]/20 border-[#d4e684]'
+              : 'bg-amber-50 border-amber-200'
+          }`}
+        >
+          <span
+            className={`material-symbols-outlined text-[18px] mt-0.5 shrink-0 ${
+              isApprovedPartner ? 'text-[#181e00]' : 'text-amber-700'
+            }`}
+            aria-hidden="true"
+          >
+            {isApprovedPartner ? 'verified' : 'schedule'}
+          </span>
+          <div className="text-xs leading-relaxed">
+            <span className="font-bold text-[#242424] block">
+              {isApprovedPartner
+                ? 'Status Kemitraan: Mitra Resmi Aktif'
+                : 'Status Kemitraan: Menunggu Peninjauan Admin'}
+            </span>
+            <span className="text-[#6E6E6B] text-[11px]">
+              {isApprovedPartner
+                ? 'Tempat ini sudah terverifikasi sebagai Mitra Resmi dengan fitur reservasi aktif.'
+                : 'Berkas pengajuan kemitraan untuk tempat ini sedang ditinjau oleh Admin pNongki!.'}
+            </span>
+          </div>
+        </div>
+      ) : (
       <div className="p-4 rounded-2xl bg-[#d4e684]/15 border border-[#d4e684] flex items-start gap-3">
         <input
           id="partnership-checkbox"
@@ -419,10 +493,12 @@ export default function TambahTempatStep4({
           </span>
         </label>
       </div>
+      )}
 
-      {requestPartnership && (
+      {!(isEditMode && (isApprovedPartner || existingPartnershipStatus === 'pending')) &&
+        requestPartnership && (
         <div className="p-5 md:p-6 rounded-3xl bg-[#F8F8F6] border border-[#E8E8E4] flex flex-col gap-5 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E4]">
+          <div className="pb-3 border-b border-[#E8E8E4]">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#d4e684] text-[#181e00] flex items-center justify-center font-bold">
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -434,9 +510,6 @@ export default function TambahTempatStep4({
                 <p className="text-[11px] text-[#6E6E6B]">Lengkapi informasi PIC dan berkas pendukung untuk kurasi admin</p>
               </div>
             </div>
-            <span className="text-[10px] font-bold text-[#181e00] bg-[#d4e684] px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-              Wajib Mitra
-            </span>
           </div>
 
           <div className="flex flex-col gap-2">
@@ -451,7 +524,7 @@ export default function TambahTempatStep4({
                 {fieldErrors.services}
               </p>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="flex flex-col divide-y divide-[#E8E8E4] rounded-2xl border border-[#E8E8E4] bg-white overflow-hidden">
               {PARTNERSHIP_PERKS_OPTIONS.map((perk) => {
                 const isChecked = partnershipServices.includes(perk.id);
                 return (
@@ -460,33 +533,28 @@ export default function TambahTempatStep4({
                     type="button"
                     aria-pressed={isChecked}
                     onClick={() => togglePartnershipService(perk.id)}
-                    className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all flex flex-col justify-between gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    className={`w-full min-h-[44px] px-3.5 py-3 text-left cursor-pointer transition-colors flex items-start gap-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
                       isChecked
-                        ? 'border-[#242424] bg-[#d4e684]/20 shadow-2xs ring-1 ring-[#242424]'
-                        : 'border-[#E8E8E4] bg-white hover:border-[#242424]'
+                        ? 'bg-[#d4e684]/20'
+                        : 'bg-white hover:bg-[#F8F8F6]'
                     }`}
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="material-symbols-outlined text-[#242424] text-[20px]" aria-hidden="true">
-                        {perk.icon}
-                      </span>
-                      <span
-                        className={`w-4 h-4 rounded flex items-center justify-center border text-[12px] ${
-                          isChecked
-                            ? 'bg-[#242424] border-[#242424] text-white'
-                            : 'border-[#D4D4CE] bg-white'
-                        }`}
-                      >
-                        {isChecked && (
-                          <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
-                            check
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-[#242424]">{perk.title}</h4>
-                      <p className="text-[11px] text-[#6E6E6B] mt-0.5 leading-snug">{perk.desc}</p>
+                    <span
+                      className={`w-4 h-4 mt-0.5 rounded flex items-center justify-center border shrink-0 text-[12px] ${
+                        isChecked
+                          ? 'bg-[#242424] border-[#242424] text-white'
+                          : 'border-[#D4D4CE] bg-white'
+                      }`}
+                    >
+                      {isChecked && (
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                          check
+                        </span>
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-xs font-bold text-[#242424]">{perk.title}</span>
+                      <span className="block text-[11px] text-[#6E6E6B] mt-0.5 leading-snug">{perk.desc}</span>
                     </div>
                   </button>
                 );
@@ -643,7 +711,19 @@ export default function TambahTempatStep4({
           required
         />
         <label htmlFor="agreement-checkbox" className="text-xs text-[#242424] cursor-pointer select-none leading-relaxed">
-          Saya menyatakan bahwa data tempat yang dimasukkan adalah akurat, bebas dari unsur promosi palsu/spam, dan sesuai dengan situasi fisik saat ini. Data ini akan dikirim ke <strong>Admin pNongki!</strong> untuk proses verifikasi.
+          {isEditMode && isOwnerOrAdminEditing ? (
+            <>
+              Saya menyatakan bahwa perubahan data tempat ini akurat, bebas dari unsur promosi palsu/spam, dan sesuai dengan kondisi fisik saat ini. Perubahan akan langsung memperbarui profil tempat di <strong>pNongki!</strong>.
+            </>
+          ) : isEditMode ? (
+            <>
+              Saya menyatakan bahwa perubahan data tempat ini akurat, bebas dari unsur promosi palsu/spam, dan sesuai dengan kondisi fisik saat ini. Perubahan akan dikirim ke <strong>Admin pNongki!</strong> untuk proses peninjauan ulang.
+            </>
+          ) : (
+            <>
+              Saya menyatakan bahwa data tempat yang dimasukkan adalah akurat, bebas dari unsur promosi palsu/spam, dan sesuai dengan situasi fisik saat ini. Data ini akan dikirim ke <strong>Admin pNongki!</strong> untuk proses verifikasi.
+            </>
+          )}
         </label>
       </div>
       {fieldErrors.agreement && (
