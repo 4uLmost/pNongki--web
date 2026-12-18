@@ -85,6 +85,8 @@ export default function LandingPopularGrid({
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     alt={place.name || 'Foto Tempat'}
                     src={place.imageUrl || place.image || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80'}
+                    loading="lazy"
+                    decoding="async"
                   />
                   <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-surface-card/95 text-on-surface text-[11px] font-bold shadow-2xs">
                     {place.category || 'NONGKRONG'}

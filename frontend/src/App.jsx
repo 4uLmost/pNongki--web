@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import FavoritesDrawer from './components/FavoritesDrawer';
@@ -11,16 +11,17 @@ import PartnershipPromptModal from './components/PartnershipPromptModal';
 import ExploreSearchModal from './components/explore/ExploreSearchModal';
 import ExploreAiModal from './components/explore/ExploreAiModal';
 import LandingPage from './pages/LandingPage';
-import ExplorePage from './pages/ExplorePage';
-import DetailPage from './pages/DetailPage';
-import WriteReviewPage from './pages/WriteReviewPage';
-import TambahTempatPage from './pages/TambahTempatPage';
-import FeedPage from './pages/FeedPage';
-import ProfilePage from './pages/ProfilePage';
-import AuthPage from './pages/AuthPage';
-import AdminDashboardPage from './pages/AdminDashboardPage';
-import PartnershipPage from './pages/PartnershipPage';
-import OwnerDashboardPage from './pages/OwnerDashboardPage';
+const ExplorePage = lazy(() => import('./pages/ExplorePage'));
+const DetailPage = lazy(() => import('./pages/DetailPage'));
+const WriteReviewPage = lazy(() => import('./pages/WriteReviewPage'));
+const TambahTempatPage = lazy(() => import('./pages/TambahTempatPage'));
+const FeedPage = lazy(() => import('./pages/FeedPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
+const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'));
+const PartnershipPage = lazy(() => import('./pages/PartnershipPage'));
+const OwnerDashboardPage = lazy(() => import('./pages/OwnerDashboardPage'));
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
 import { LocationProvider } from './context/LocationProvider';
@@ -28,7 +29,7 @@ import { useLocation } from './context/useLocation';
 import { api } from './lib/api';
 import { recordRecentPlace } from './components/explore/exploreData';
 
-const VALID_PAGES = ['beranda', 'explore', 'detail', 'tulis-ulasan', 'tambah-tempat', 'feeds', 'profile', 'admin', 'login', 'register', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
+const VALID_PAGES = ['beranda', 'explore', 'detail', 'tulis-ulasan', 'tambah-tempat', 'edit-tempat', 'feeds', 'profile', 'admin', 'admin-audit', 'login', 'register', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
 
 function getInitialPage() {
   try {
@@ -63,6 +64,26 @@ function getInitialSelectedPlace(defaultPlaces) {
   return defaultPlaces[0];
 }
 
+function PageSuspenseFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex-1 min-h-[60vh] w-full flex flex-col items-center justify-center gap-3 px-4 py-16 text-center"
+    >
+      <span
+        className="material-symbols-outlined text-[32px] text-primary animate-spin motion-reduce:animate-none"
+        aria-hidden="true"
+      >
+        progress_activity
+      </span>
+      <p className="text-sm font-semibold text-charcoal-subtle">
+        Memuat halaman...
+      </p>
+    </div>
+  );
+}
+
 function AppContent() {
   const { user, logout } = useAuth();
   const { location: userLocation, setLocation: setUserLocation } = useLocation();
@@ -91,9 +112,31 @@ function AppContent() {
   const [authAlertOpen, setAuthAlertOpen] = useState(false);
   const [partnershipModalOpen, setPartnershipModalOpen] = useState(false);
   const [tambahTempatMode, setTambahTempatMode] = useState('normal');
+  const [editPlaceContext, setEditPlaceContext] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('pnongki_edit_place_context');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return null;
+  });
+  const [profileReturnToast, setProfileReturnToast] = useState('');
+  const [ownerReturnState, setOwnerReturnState] = useState({ tab: null, toast: '' });
   const [exploreParams, setExploreParams] = useState(getInitialExploreParams);
+  const [openExploreMap, setOpenExploreMap] = useState(false);
   const [profileParams, setProfileParams] = useState({ tab: null, modal: null });
   const [profileSubHeader, setProfileSubHeader] = useState(null);
+  const [ownerDesktopSidebarOpen, setOwnerDesktopSidebarOpen] = useState(true);
+  const [ownerMobileDrawerOpen, setOwnerMobileDrawerOpen] = useState(false);
+  const [adminDesktopSidebarOpen, setAdminDesktopSidebarOpen] = useState(true);
+  const [adminMobileDrawerOpen, setAdminMobileDrawerOpen] = useState(false);
+  const [adminAuditContext, setAdminAuditContext] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('pnongki_admin_audit_context');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return null;
+  });
+  const [adminReturnState, setAdminReturnState] = useState({ tab: null, toast: '' });
   const [authNotice, setAuthNotice] = useState('');
   const [backendStatus, setBackendStatus] = useState({
     connected: false,
@@ -203,7 +246,7 @@ function AppContent() {
       const hash = window.location.hash.replace('#', '').trim();
       if (hash && VALID_PAGES.includes(hash)) {
         const activeUser = getActiveAuthUser();
-        if ((hash === 'tambah-tempat' || hash === 'feeds' || hash === 'partnership' || hash === 'ajukan-bisnis') && !activeUser) {
+        if ((hash === 'tambah-tempat' || hash === 'edit-tempat' || hash === 'feeds' || hash === 'partnership' || hash === 'ajukan-bisnis') && !activeUser) {
           setAuthAlertOpen(true);
           return;
         }
@@ -212,7 +255,7 @@ function AppContent() {
           setCurrentPage('login');
           return;
         }
-        if (hash === 'admin') {
+        if (hash === 'admin' || hash === 'admin-audit') {
           const cleanEmail = (activeUser?.email || '').toLowerCase().trim();
           const isSuperAdmin = activeUser?.role === 'super_admin' || cleanEmail === 'superadmin@admin.pnongki';
           const isAdmin = isSuperAdmin || activeUser?.role === 'admin' || cleanEmail.includes('@admin.pnongki');
@@ -236,7 +279,7 @@ function AppContent() {
   // Auth guard jika user refresh langsung di rute terproteksi tanpa login
   useEffect(() => {
     const activeUser = getActiveAuthUser();
-    if ((currentPage === 'tambah-tempat' || currentPage === 'feeds' || currentPage === 'partnership' || currentPage === 'ajukan-bisnis') && !activeUser) {
+    if ((currentPage === 'tambah-tempat' || currentPage === 'edit-tempat' || currentPage === 'feeds' || currentPage === 'partnership' || currentPage === 'ajukan-bisnis') && !activeUser) {
       setAuthAlertOpen(true);
     }
     if (currentPage === 'tulis-ulasan' && !activeUser) {
@@ -245,6 +288,9 @@ function AppContent() {
     }
     if (currentPage !== 'profile' && currentPage !== 'profil') {
       setProfileSubHeader(null);
+    }
+    if (currentPage !== 'owner-dashboard' && currentPage !== 'owner') {
+      setOwnerMobileDrawerOpen(false);
     }
   }, [currentPage, user]);
 
@@ -339,8 +385,8 @@ function AppContent() {
 
     const activeUser = getActiveAuthUser(params.user);
 
-    // PROTECTED ROUTES: Tambah Tempat, Feeds, dan Partnership WAJIB LOGIN
-    if ((page === 'tambah-tempat' || page === 'feeds' || page === 'feed' || page === 'partnership' || page === 'ajukan-bisnis') && !activeUser) {
+    // PROTECTED ROUTES: Tambah Tempat, Edit Tempat, Feeds, dan Partnership WAJIB LOGIN
+    if ((page === 'tambah-tempat' || page === 'edit-tempat' || page === 'feeds' || page === 'feed' || page === 'partnership' || page === 'ajukan-bisnis') && !activeUser) {
       setAuthAlertOpen(true);
       return;
     }
@@ -355,7 +401,30 @@ function AppContent() {
       setTambahTempatMode(params.mode || 'normal');
     }
 
-    if (page === 'admin') {
+    if (page === 'edit-tempat') {
+      const nextEditContext = {
+        place: params.place || null,
+        returnPage: params.returnPage || 'profile',
+        returnTab:
+          params.returnTab ||
+          (params.returnPage === 'owner-dashboard' ? 'profil' : 'tempat-saya'),
+      };
+      setEditPlaceContext(nextEditContext);
+      try {
+        sessionStorage.setItem('pnongki_edit_place_context', JSON.stringify(nextEditContext));
+      } catch {}
+    }
+
+    if (page === 'owner-dashboard' || page === 'owner') {
+      if (params.tab || params.toast) {
+        setOwnerReturnState({
+          tab: params.tab || null,
+          toast: params.toast || '',
+        });
+      }
+    }
+
+    if (page === 'admin' || page === 'admin-audit') {
       const cleanEmail = (activeUser?.email || '').toLowerCase().trim();
       const isSuperAdmin = activeUser?.role === 'super_admin' || cleanEmail === 'superadmin@admin.pnongki';
       const isAdmin = isSuperAdmin || activeUser?.role === 'admin' || cleanEmail.includes('@admin.pnongki');
@@ -366,6 +435,27 @@ function AppContent() {
         return;
       }
       setAuthNotice('');
+    }
+
+    if (page === 'admin-audit') {
+      const nextContext = {
+        place: params.place || null,
+        mode: params.mode === 'partnership' ? 'partnership' : 'place',
+        returnTab:
+          params.returnTab ||
+          (params.mode === 'partnership' ? 'approval-partner' : 'approval-tempat'),
+      };
+      setAdminAuditContext(nextContext);
+      try {
+        sessionStorage.setItem('pnongki_admin_audit_context', JSON.stringify(nextContext));
+      } catch {}
+    }
+
+    if (page === 'admin' && (params.tab || params.toast)) {
+      setAdminReturnState({
+        tab: params.tab || null,
+        toast: params.toast || '',
+      });
     }
 
     if (page === 'owner-dashboard' || page === 'owner') {
@@ -389,6 +479,9 @@ function AppContent() {
           localStorage.setItem('pnongki_explore_params', JSON.stringify(nextParams));
         } catch {}
       }
+      setOpenExploreMap(Boolean(params.openMap));
+    } else {
+      setOpenExploreMap(false);
     }
     if (params.place) {
       setSelectedPlace(params.place);
@@ -404,16 +497,25 @@ function AppContent() {
         modal: params.modal || null,
         scrollToRewards: Boolean(params.scrollToRewards),
       });
+      if (params.toast) {
+        setProfileReturnToast(params.toast);
+      }
     } else {
       setProfileParams({ tab: null, modal: null, scrollToRewards: false });
     }
+    setOwnerMobileDrawerOpen(false);
+    setAdminMobileDrawerOpen(false);
     setCurrentPage((prev) => {
       if (page === 'detail' && prev !== 'detail') {
         setPreviousPage(prev);
       }
       return page;
     });
-    const isReturningToExplore = page === 'explore' && params.category === undefined && params.query === undefined;
+    const isReturningToExplore =
+      page === 'explore' &&
+      params.category === undefined &&
+      params.query === undefined &&
+      !params.openMap;
     if (!params.scrollToRewards && !isReturningToExplore) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -601,15 +703,105 @@ function AppContent() {
     }
   };
 
+  const handleConsumeAdminReturnState = useCallback(() => {
+    setAdminReturnState({ tab: null, toast: '' });
+  }, []);
+
+  const handleConsumeProfileReturnToast = useCallback(() => {
+    setProfileReturnToast('');
+  }, []);
+
+  const handleConsumeOwnerReturnState = useCallback(() => {
+    setOwnerReturnState({ tab: null, toast: '' });
+  }, []);
+
+  const clearEditPlaceContext = useCallback(() => {
+    setEditPlaceContext(null);
+    try {
+      sessionStorage.removeItem('pnongki_edit_place_context');
+    } catch {}
+  }, []);
+
   const isAuthPage = currentPage === 'login' || currentPage === 'register';
+  const isOwnerDashboardPage = currentPage === 'owner-dashboard' || currentPage === 'owner';
+  const isAdminDashboardPage = currentPage === 'admin';
+  const isAdminAuditPage = currentPage === 'admin-audit';
+  const isEditPlacePage = currentPage === 'edit-tempat';
+
+  const handleReturnFromEditPlace = (returnCtx = editPlaceContext) => {
+    clearEditPlaceContext();
+    handleNavigate(returnCtx?.returnPage || 'profile', {
+      tab:
+        returnCtx?.returnTab ||
+        (returnCtx?.returnPage === 'owner-dashboard' ? 'profil' : 'tempat-saya'),
+    });
+  };
+
+  const cleanUserEmail = (user?.email || '').toLowerCase().trim();
+  const isSuperAdminUser = user?.role === 'super_admin' || cleanUserEmail === 'superadmin@admin.pnongki';
 
   const activeProfileSubHeader =
     currentPage === 'profile' || currentPage === 'profil' ? profileSubHeader : null;
 
+  const isOwnerSidebarOpen = isDesktop ? ownerDesktopSidebarOpen : ownerMobileDrawerOpen;
+  const isAdminSidebarOpen = isDesktop ? adminDesktopSidebarOpen : adminMobileDrawerOpen;
+
+  const activeSubPageHeader =
+    activeProfileSubHeader ||
+    (isOwnerDashboardPage
+      ? {
+          title: 'Portal Owner',
+          onBack: () => handleNavigate('profile', { tab: 'kemitraan' }),
+          onToggleSidebar: () => {
+            if (isDesktop) {
+              setOwnerDesktopSidebarOpen((prev) => !prev);
+            } else {
+              setOwnerMobileDrawerOpen((prev) => !prev);
+            }
+          },
+          isSidebarOpen: isOwnerSidebarOpen,
+          sidebarToggleLabel: isOwnerSidebarOpen
+            ? 'Tutup sidebar Portal Owner'
+            : 'Buka sidebar Portal Owner',
+        }
+      : isAdminDashboardPage
+      ? {
+          title: isSuperAdminUser ? 'Panel Super Admin' : 'Panel Admin',
+          onBack: () => handleNavigate('beranda'),
+          onToggleSidebar: () => {
+            if (isDesktop) {
+              setAdminDesktopSidebarOpen((prev) => !prev);
+            } else {
+              setAdminMobileDrawerOpen((prev) => !prev);
+            }
+          },
+          isSidebarOpen: isAdminSidebarOpen,
+          sidebarToggleLabel: isAdminSidebarOpen
+            ? 'Tutup sidebar Dashboard Admin'
+            : 'Buka sidebar Dashboard Admin',
+        }
+      : isAdminAuditPage
+      ? {
+          title:
+            adminAuditContext?.mode === 'partnership'
+              ? 'Audit Kemitraan Bisnis'
+              : 'Audit Pengajuan Tempat',
+          onBack: () =>
+            handleNavigate('admin', {
+              tab: adminAuditContext?.returnTab || 'approval-tempat',
+            }),
+        }
+      : isEditPlacePage
+      ? {
+          title: 'Edit Tempat',
+          onBack: () => handleReturnFromEditPlace(editPlaceContext),
+        }
+      : null);
+
   return (
     <div
       className={`bg-surface font-sans text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-fixed ${
-        isAuthPage || currentPage === 'detail' || currentPage === 'tulis-ulasan' || activeProfileSubHeader
+        isAuthPage || currentPage === 'detail' || currentPage === 'tulis-ulasan' || activeSubPageHeader
           ? ''
           : 'pb-16 lg:pb-0'
       }`}
@@ -620,7 +812,7 @@ function AppContent() {
           currentPage={currentPage}
           onNavigate={handleNavigate}
           onBack={currentPage === 'tulis-ulasan' ? handleWriteReviewCancel : handleDetailBack}
-          subPageHeader={activeProfileSubHeader}
+          subPageHeader={activeSubPageHeader}
           onOpenDetailSearch={() => setDetailSearchOpen(true)}
           onOpenDetailAi={() => setDetailAiOpen(true)}
           favoritesCount={favorites.length}
@@ -635,6 +827,7 @@ function AppContent() {
 
       {/* 2. PAGE CONTENT ROUTER */}
       <main className={`w-full flex-1 flex flex-col ${isAuthPage ? '' : 'pt-16 lg:pt-20'}`}>
+        <Suspense fallback={<PageSuspenseFallback />}>
         {currentPage === 'beranda' ? (
           <LandingPage
             places={places}
@@ -662,6 +855,7 @@ function AppContent() {
             onOpenLocationModal={() => setLocationModalOpen(true)}
             initialCategory={exploreParams.category}
             initialQuery={exploreParams.query}
+            initialOpenMap={openExploreMap}
           />
         ) : currentPage === 'detail' ? (
           <DetailPage
@@ -718,6 +912,7 @@ function AppContent() {
         ) : currentPage === 'tambah-tempat' ? (
           user ? (
             <TambahTempatPage
+              key={`create-${tambahTempatMode}`}
               onNavigate={handleNavigate}
               onAddPlace={handleAddPlace}
               mode={tambahTempatMode}
@@ -751,6 +946,62 @@ function AppContent() {
                   <span>Daftar</span>
                 </button>
               </div>
+            </div>
+          )
+        ) : currentPage === 'edit-tempat' ? (
+          user ? (
+            <TambahTempatPage
+              key={
+                editPlaceContext?.place?.id
+                  ? `edit-${editPlaceContext.place.id}`
+                  : 'edit-empty'
+              }
+              mode="edit"
+              editingPlace={editPlaceContext?.place || null}
+              editReturnContext={editPlaceContext}
+              onNavigate={handleNavigate}
+              onCancelEdit={(returnCtx) => handleReturnFromEditPlace(returnCtx)}
+              onEditSuccess={({ updatedPlace, returnContext, toastMessage }) => {
+                if (updatedPlace?.id) {
+                  if (String(updatedPlace.status || '').toLowerCase() === 'approved') {
+                    handlePlaceUpdated(updatedPlace);
+                  } else {
+                    setPlaces((prev) =>
+                      prev.filter((p) => String(p?.id) !== String(updatedPlace.id)),
+                    );
+                  }
+                  loadPlaces();
+                }
+                clearEditPlaceContext();
+                handleNavigate(returnContext?.returnPage || 'profile', {
+                  tab:
+                    returnContext?.returnTab ||
+                    (returnContext?.returnPage === 'owner-dashboard'
+                      ? 'profil'
+                      : 'tempat-saya'),
+                  toast: toastMessage || 'Perubahan data tempat berhasil disimpan.',
+                });
+              }}
+            />
+          ) : (
+            <div className="flex-1 max-w-[1280px] mx-auto px-4 py-20 flex flex-col items-center justify-center text-center">
+              <div className="w-16 h-16 rounded-2xl bg-primary-container/40 text-on-primary-container flex items-center justify-center mb-4">
+                <span className="material-symbols-outlined text-[32px]">lock</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-bold text-on-surface mb-2">
+                Akses Terbatas
+              </h2>
+              <p className="text-sm text-charcoal-subtle max-w-md mb-6 font-medium">
+                Untuk mengubah data tempat Anda harus login terlebih dahulu
+              </p>
+              <button
+                type="button"
+                onClick={() => handleNavigate('login')}
+                className="py-2.5 px-6 rounded-xl bg-inverse-surface hover:bg-black text-inverse-on-surface text-sm font-bold shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[18px]">login</span>
+                <span>Masuk</span>
+              </button>
             </div>
           )
         ) : currentPage === 'feeds' || currentPage === 'feed' ? (
@@ -804,6 +1055,8 @@ function AppContent() {
             places={places}
             initialTab={profileParams.tab}
             initialModal={profileParams.modal}
+            returnToast={profileReturnToast}
+            onConsumeReturnToast={handleConsumeProfileReturnToast}
             scrollToRewards={profileParams.scrollToRewards}
             currentUser={user}
             isDesktop={isDesktop}
@@ -819,16 +1072,54 @@ function AppContent() {
             places={places}
             onNavigate={handleNavigate}
             onSelectPlace={handleSelectPlace}
+            onPlaceUpdated={handlePlaceUpdated}
             currentUser={user}
             selectedPlace={selectedPlace}
+            initialTab={ownerReturnState.tab}
+            returnToast={ownerReturnState.toast}
+            onConsumeReturnState={handleConsumeOwnerReturnState}
             isLoadingPlaces={isPlacesLoading}
             loadPlacesError={placesError}
             onRetryPlaces={loadPlaces}
+            isDesktopSidebarOpen={ownerDesktopSidebarOpen}
+            onCloseDesktopSidebar={() => setOwnerDesktopSidebarOpen(false)}
+            isMobileMenuOpen={ownerMobileDrawerOpen}
+            onCloseMobileMenu={() => setOwnerMobileDrawerOpen(false)}
           />
         ) : currentPage === 'admin' ? (
           <AdminDashboardPage
             onNavigate={handleNavigate}
+            onOpenAudit={(place, mode, returnTab) =>
+              handleNavigate('admin-audit', { place, mode, returnTab })
+            }
+            initialTab={adminReturnState.tab}
+            returnToast={adminReturnState.toast}
+            onConsumeReturnState={handleConsumeAdminReturnState}
+            isDesktopSidebarOpen={adminDesktopSidebarOpen}
+            onCloseDesktopSidebar={() => setAdminDesktopSidebarOpen(false)}
+            isMobileMenuOpen={adminMobileDrawerOpen}
+            onCloseMobileMenu={() => setAdminMobileDrawerOpen(false)}
+          />
+        ) : currentPage === 'admin-audit' ? (
+          <AdminAuditPage
+            key={adminAuditContext?.place?.id || 'empty'}
+            auditContext={adminAuditContext}
+            onBack={(returnTab) =>
+              handleNavigate('admin', {
+                tab: returnTab || adminAuditContext?.returnTab || 'approval-tempat',
+              })
+            }
             onSelectPlace={handleSelectPlace}
+            onModerationComplete={({ updatedPlace, returnTab, toastMessage }) => {
+              if (updatedPlace?.id) {
+                handlePlaceUpdated(updatedPlace);
+              }
+              loadPlaces();
+              handleNavigate('admin', {
+                tab: returnTab || 'approval-tempat',
+                toast: toastMessage || 'Keputusan moderasi berhasil disimpan.',
+              });
+            }}
           />
         ) : currentPage === 'partnership' || currentPage === 'ajukan-bisnis' ? (
           <PartnershipPage
@@ -846,10 +1137,15 @@ function AppContent() {
             requiredNotice={authNotice}
           />
         ) : null}
+        </Suspense>
       </main>
 
-      {/* 3. REUSABLE FOOTER (Disembunyikan pada Halaman Login & Register) */}
-      {!isAuthPage && (
+      {/* 3. REUSABLE FOOTER (Disembunyikan pada Halaman Login, Register, Portal Owner, Dashboard Admin, Audit & Edit Tempat) */}
+      {!isAuthPage &&
+        !isOwnerDashboardPage &&
+        !isAdminDashboardPage &&
+        !isAdminAuditPage &&
+        !isEditPlacePage && (
         <Footer
           onNavigate={handleNavigate}
           onOpenPartnershipModal={() => setPartnershipModalOpen(true)}

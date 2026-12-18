@@ -10,12 +10,14 @@ export default function Footer({ onNavigate, onOpenPartnershipModal }) {
             <button
               type="button"
               onClick={() => onNavigate && onNavigate('beranda')}
-              className="flex items-center shrink-0 cursor-pointer text-left focus:outline-none self-start group"
+              className="flex items-center shrink-0 cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary self-start"
             >
               <img
                 src="/pNongki-Logo.png"
                 alt="pNongki!"
-                className="h-8 md:h-9 w-auto object-contain transition-transform group-hover:scale-105"
+                loading="lazy"
+                decoding="async"
+                className="h-8 md:h-9 w-auto object-contain"
               />
             </button>
             <p className="text-xs md:text-sm text-[#6E6E6B] max-w-sm leading-relaxed">

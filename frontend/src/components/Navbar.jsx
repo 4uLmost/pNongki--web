@@ -124,17 +124,17 @@ export default function Navbar({
       active: currentPage === 'explore' || currentPage === 'detail',
     },
     {
+      id: 'feeds',
+      label: 'Feeds',
+      icon: 'dynamic_feed',
+      active: currentPage === 'feeds' || currentPage === 'feed',
+    },
+    {
       id: 'tambah-tempat',
       label: 'Tambah',
       ariaLabel: 'Tambah Tempat',
       icon: 'add_circle',
       active: currentPage === 'tambah-tempat',
-    },
-    {
-      id: 'feeds',
-      label: 'Feeds',
-      icon: 'dynamic_feed',
-      active: currentPage === 'feeds' || currentPage === 'feed',
     },
   ];
 
@@ -149,23 +149,55 @@ export default function Navbar({
           }`}
         >
         {simplifiedHeader ? (
-          <>
-            <button
-              type="button"
-              onClick={simplifiedHeader.onBack}
-              aria-label={`Kembali dari ${simplifiedHeader.title}`}
-              className="min-w-11 min-h-11 px-2 sm:px-3.5 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center gap-1.5 text-sm font-bold shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                arrow_back
+          simplifiedHeader.onToggleSidebar ? (
+            <>
+              <button
+                type="button"
+                onClick={simplifiedHeader.onToggleSidebar}
+                aria-expanded={Boolean(simplifiedHeader.isSidebarOpen)}
+                aria-label={simplifiedHeader.sidebarToggleLabel || 'Buka atau tutup sidebar'}
+                title={simplifiedHeader.sidebarToggleLabel || 'Buka atau tutup sidebar'}
+                className="min-w-11 min-h-11 px-2.5 sm:px-3 rounded-xl border border-border-hairline bg-surface hover:bg-surface-container text-on-surface text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                  {simplifiedHeader.isSidebarOpen ? 'left_panel_close' : 'left_panel_open'}
+                </span>
+                <span className="hidden md:inline">Panel</span>
+              </button>
+              <span className="text-sm sm:text-base font-extrabold text-on-surface truncate">
+                {simplifiedHeader.title}
               </span>
-              <span>Kembali</span>
-            </button>
-            <span className="text-sm sm:text-base font-extrabold text-on-surface truncate">
-              {simplifiedHeader.title}
-            </span>
-            {subPageHeader && <div className="w-11 shrink-0" aria-hidden="true" />}
-          </>
+              <button
+                type="button"
+                onClick={simplifiedHeader.onBack}
+                aria-label={`Kembali dari ${simplifiedHeader.title}`}
+                className="min-w-11 min-h-11 px-2.5 sm:px-3.5 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center gap-1.5 text-sm font-bold shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  arrow_back
+                </span>
+                <span>Kembali</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={simplifiedHeader.onBack}
+                aria-label={`Kembali dari ${simplifiedHeader.title}`}
+                className="min-w-11 min-h-11 px-2 sm:px-3.5 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center gap-1.5 text-sm font-bold shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  arrow_back
+                </span>
+                <span>Kembali</span>
+              </button>
+              <span className="text-sm sm:text-base font-extrabold text-on-surface truncate">
+                {simplifiedHeader.title}
+              </span>
+              {subPageHeader && <div className="w-11 shrink-0" aria-hidden="true" />}
+            </>
+          )
         ) : isDetailPage ? (
           <>
             <button
@@ -221,12 +253,12 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => onNavigate('beranda')}
-              className="flex items-center group shrink-0 cursor-pointer text-left focus:outline-none"
+              className="flex items-center shrink-0 cursor-pointer text-left rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <img
                 src="/pNongki-Logo.png"
                 alt="pNongki!"
-                className="h-9 md:h-10 w-auto object-contain transition-transform group-hover:scale-105"
+                className="h-6 sm:h-7 lg:h-8 w-auto object-contain"
               />
             </button>
 
@@ -258,18 +290,6 @@ export default function Navbar({
               </button>
               <button
                 type="button"
-                aria-current={currentPage === 'tambah-tempat' ? 'page' : undefined}
-                onClick={() => onNavigate('tambah-tempat')}
-                className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  currentPage === 'tambah-tempat'
-                    ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
-                }`}
-              >
-                Tambah Tempat
-              </button>
-              <button
-                type="button"
                 aria-current={currentPage === 'feeds' || currentPage === 'feed' ? 'page' : undefined}
                 onClick={() => onNavigate('feeds')}
                 className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
@@ -280,6 +300,18 @@ export default function Navbar({
               >
                 Feeds
               </button>
+              <button
+                type="button"
+                aria-current={currentPage === 'tambah-tempat' ? 'page' : undefined}
+                onClick={() => onNavigate('tambah-tempat')}
+                className={`px-3 lg:px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  currentPage === 'tambah-tempat'
+                    ? 'bg-primary-container text-on-primary-fixed font-bold shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                Tambah Tempat
+              </button>
 
               {/* Admin Dashboard Quick Link (Khusus Admin & Super Admin) */}
               {isAdminUser && (
@@ -287,13 +319,13 @@ export default function Navbar({
                   type="button"
                   aria-current={currentPage === 'admin' ? 'page' : undefined}
                   onClick={() => onNavigate('admin')}
-                  className={`ml-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`ml-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 ${
                     currentPage === 'admin'
                       ? isSuperAdminUser
-                        ? 'bg-purple-700 text-white shadow-xs font-extrabold ring-2 ring-purple-600/30'
-                        : 'bg-primary text-white shadow-xs font-extrabold ring-2 ring-primary/20'
+                        ? 'bg-inverse-surface text-primary-container shadow-xs font-extrabold'
+                        : 'bg-primary text-white shadow-xs font-extrabold'
                       : isSuperAdminUser
-                      ? 'bg-purple-700/10 text-purple-700 dark:text-purple-300 hover:bg-purple-700/20 border border-purple-700/30'
+                      ? 'bg-surface-container text-on-surface hover:bg-surface-container-high border border-border-hairline'
                       : 'bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20'
                   }`}
                 >
@@ -442,7 +474,7 @@ export default function Navbar({
                         setIsMobileMenuOpen(false);
                         onNavigate('owner-dashboard');
                       }}
-                      className="w-full min-h-11 px-4 text-left text-xs font-bold text-purple-700 hover:bg-purple-50 flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                      className="w-full min-h-11 px-4 text-left text-xs font-bold text-primary hover:bg-primary/10 flex items-center gap-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                     >
                       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         storefront
@@ -639,7 +671,7 @@ export default function Navbar({
                       <span
                         className={`inline-block mt-1 text-[9px] font-extrabold px-1.5 py-0.2 rounded uppercase tracking-wider ${
                           isSuperAdminUser
-                            ? 'bg-purple-700/20 text-purple-700 dark:text-purple-300 border border-purple-700/30'
+                            ? 'bg-inverse-surface text-primary-container'
                             : 'bg-surface-container text-primary'
                         }`}
                       >
@@ -673,7 +705,7 @@ export default function Navbar({
                         setIsDropdownOpen(false);
                         onNavigate('owner-dashboard');
                       }}
-                      className="w-full px-4 py-2 text-left text-xs font-bold text-purple-700 hover:bg-purple-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2 text-left text-xs font-bold text-primary hover:bg-primary/10 flex items-center gap-2.5 transition-colors"
                     >
                       <span className="material-symbols-outlined text-[18px]">storefront</span>
                       <span>Dashboard Owner</span>

@@ -1,10 +1,14 @@
 /**
  * pNongki! Centralized API Client
  * Mengarahkan seluruh permintaan data frontend ke backend NestJS API via fetch.
- * Arsitektur Single Point of Entry: Client -> Backend NestJS -> Supabase Database.
+ * Arsitektur Single Point of Entry: Client -> Backend NestJS -> Database PostgreSQL (Prisma ORM).
  */
 
-const API_BASE_URL = import.meta.env?.VITE_BACKEND_API_URL || 'http://localhost:3000/api';
+const API_BASE_URL = (
+  import.meta.env?.VITE_BACKEND_API_URL || 'http://localhost:3000/api'
+)
+  .trim()
+  .replace(/\/+$/, '');
 
 export const MAX_IMAGE_UPLOAD_BYTES = 2 * 1024 * 1024;
 export const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -285,6 +289,7 @@ async function request(endpoint, options = {}) {
         extractErrorMessage(errorData, `HTTP ${response.status} saat menghubungi ${endpoint}`),
       );
       error.status = response.status;
+      error.data = errorData;
       throw error;
     }
 
@@ -429,6 +434,11 @@ function mapDbPlaceToUi(item) {
     partnership_status: partnershipStatus,
     added_by: item.addedById || item.added_by || item.ownerId || item.owner_id || null,
     owner_id: item.ownerId || item.owner_id || item.addedById || item.added_by || null,
+    addedByName: item.addedByName || null,
+    addedByEmail: item.addedByEmail || null,
+    ownerName: item.ownerName || null,
+    ownerEmail: item.ownerEmail || null,
+    latestClaim: item.latestClaim || null,
     description: details?.description || item.description || '',
     opening_hours: openingHours,
     menus: Array.isArray(details?.menus) ? details.menus : Array.isArray(item.menus) ? item.menus : [],
@@ -438,6 +448,110 @@ function mapDbPlaceToUi(item) {
     instagram: details?.instagram || item.instagram || null,
     status,
     created_at: item.createdAt || item.created_at || null,
+  };
+}
+
+function normalizePlaceCategoryPayload(rawCat) {
+  const clean = String(rawCat || 'nongkrong')
+    .toUpperCase()
+    .trim()
+    .replace(/-/g, '_');
+  if (clean.includes('FASILITAS') || clean.includes('PUBLIK') || clean.includes('TAMAN')) {
+    return 'FASILITAS_PUBLIK';
+  }
+  if (clean.includes('NUGAS') || clean.includes('KERJA') || clean.includes('COWORKING')) {
+    return 'NUGAS';
+  }
+  if (clean.includes('OLAHRAGA') || clean.includes('SPORT') || clean.includes('FITNESS')) {
+    return 'OLAHRAGA';
+  }
+  return 'NONGKRONG';
+}
+
+function toStringUrlArray(list) {
+  return Array.isArray(list)
+    ? list
+        .map((entry) =>
+          typeof entry === 'string'
+            ? entry.trim()
+            : entry?.url || entry?.image || '',
+        )
+        .filter(Boolean)
+    : [];
+}
+
+function sanitizeMenuItemsForApi(menus) {
+  return Array.isArray(menus)
+    ? menus
+        .filter((item) => item && String(item.name || '').trim() !== '')
+        .map((item, idx) => {
+          const isRecommended = Boolean(
+            item.isRecommended || item.tag === 'Rekomendasi',
+          );
+          const itemPayload = {
+            id: String(item.id || `menu-${Date.now()}-${idx + 1}`).trim(),
+            name: String(item.name || '').trim(),
+            price: String(item.price || 'Rp 0').trim() || 'Rp 0',
+            category: String(item.category || 'kopi').trim() || 'kopi',
+            image: String(item.image || '').trim(),
+            desc: String(item.desc || '').trim(),
+            isRecommended,
+          };
+          if (isRecommended) {
+            itemPayload.tag = String(item.tag || 'Rekomendasi').trim() || 'Rekomendasi';
+            itemPayload.tagType = item.tagType || 'primary';
+          }
+          return itemPayload;
+        })
+    : [];
+}
+
+function mapReservationToUi(row) {
+  if (!row) return null;
+  const statusUpper = String(row.status || 'CONFIRMED').toUpperCase();
+  const reservationDate = row.reservationDate || row.date || '';
+  const reservationTime = row.reservationTime || row.time || '';
+  return {
+    id: String(row.id),
+    bookingCode: row.bookingCode || `PNK-${String(row.id).replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+    placeId: row.placeId || null,
+    userId: row.userId || null,
+    guestName: row.guestName || 'Tamu',
+    campus: row.campus || 'Mahasiswa',
+    phone: row.phone || '',
+    reservationDate,
+    date: reservationDate,
+    reservationTime,
+    time: reservationTime,
+    guestsCount: Number(row.guestsCount) || 1,
+    needs: row.needs || '',
+    status: statusUpper,
+    createdAt: row.createdAt || null,
+    updatedAt: row.updatedAt || null,
+  };
+}
+
+function mapPromotionToUi(row) {
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    placeId: row.placeId || null,
+    ownerId: row.ownerId || null,
+    placeName: row.placeName || '',
+    placeSlug: row.placeSlug || null,
+    placeCity: row.placeCity || null,
+    ownerName: row.ownerName || null,
+    ownerEmail: row.ownerEmail || null,
+    title: row.title || '',
+    subtitle: row.subtitle || '',
+    bannerUrl: row.bannerUrl || '',
+    targetUrl: row.targetUrl || '',
+    startDate: row.startDate || null,
+    endDate: row.endDate || null,
+    status: String(row.status || 'PENDING').toUpperCase(),
+    adminNotes: row.adminNotes || '',
+    createdAt: row.createdAt || null,
+    updatedAt: row.updatedAt || null,
   };
 }
 
@@ -661,29 +775,7 @@ export const api = {
   },
 
   async createPlace(placeData) {
-    const rawCat = String(placeData.category || 'nongkrong')
-      .toUpperCase()
-      .trim()
-      .replace(/-/g, '_');
-    let cleanCategory = 'NONGKRONG';
-    if (rawCat.includes('FASILITAS') || rawCat.includes('PUBLIK') || rawCat.includes('TAMAN')) {
-      cleanCategory = 'FASILITAS_PUBLIK';
-    } else if (rawCat.includes('NUGAS') || rawCat.includes('KERJA') || rawCat.includes('COWORKING')) {
-      cleanCategory = 'NUGAS';
-    } else if (rawCat.includes('OLAHRAGA') || rawCat.includes('SPORT') || rawCat.includes('FITNESS')) {
-      cleanCategory = 'OLAHRAGA';
-    }
-
-    const toStringArray = (list) =>
-      Array.isArray(list)
-        ? list
-            .map((entry) =>
-              typeof entry === 'string'
-                ? entry.trim()
-                : entry?.url || entry?.image || '',
-            )
-            .filter(Boolean)
-        : [];
+    const cleanCategory = normalizePlaceCategoryPayload(placeData.category);
 
     const payload = {
       name: String(placeData.name || '').trim(),
@@ -702,8 +794,8 @@ export const api = {
       recommendedMenu:
         placeData.recommendedMenu ?? placeData.recommended_menu ?? '',
       menus: Array.isArray(placeData.menus) ? placeData.menus : [],
-      menuImages: toStringArray(placeData.menuImages ?? placeData.menu_images),
-      venuePhotos: toStringArray(placeData.venuePhotos ?? placeData.venue_photos),
+      menuImages: toStringUrlArray(placeData.menuImages ?? placeData.menu_images),
+      venuePhotos: toStringUrlArray(placeData.venuePhotos ?? placeData.venue_photos),
       bookingUrl: placeData.bookingUrl ?? placeData.booking_url ?? undefined,
       contactPhone:
         placeData.contactPhone ?? placeData.contact_phone ?? undefined,
@@ -741,6 +833,128 @@ export const api = {
     };
   },
 
+  async updatePlace(placeId, placeData = {}) {
+    if (!placeId) {
+      throw new Error('ID tempat wajib tersedia untuk memperbarui data.');
+    }
+
+    const payload = {};
+    if (placeData.name !== undefined) payload.name = String(placeData.name || '').trim();
+    if (placeData.category !== undefined) {
+      payload.category = normalizePlaceCategoryPayload(placeData.category);
+    }
+    if (placeData.address !== undefined) {
+      payload.address = String(placeData.address || '').trim();
+    }
+    if (placeData.city !== undefined) payload.city = String(placeData.city || '').trim();
+    if (placeData.latitude !== undefined && placeData.longitude !== undefined) {
+      payload.latitude = Number(placeData.latitude);
+      payload.longitude = Number(placeData.longitude);
+    }
+
+    const coverUrl = placeData.coverImageUrl ?? placeData.cover_image_url;
+    if (coverUrl !== undefined) {
+      payload.coverImageUrl = coverUrl ? String(coverUrl).trim() : null;
+    }
+
+    const priceRange = placeData.priceRange ?? placeData.price_range;
+    if (priceRange !== undefined) {
+      payload.priceRange = priceRange ? String(priceRange).trim() : null;
+    }
+
+    const openStatus = placeData.openStatus ?? placeData.open_status;
+    if (openStatus !== undefined) {
+      payload.openStatus = openStatus ? String(openStatus).trim() : null;
+    }
+
+    if (placeData.description !== undefined) {
+      payload.description = String(placeData.description ?? '').trim();
+    }
+
+    const openingHours = placeData.openingHours ?? placeData.opening_hours;
+    if (openingHours !== undefined) {
+      payload.openingHours = openingHours;
+    }
+
+    if (placeData.facilities !== undefined) {
+      payload.facilities = Array.isArray(placeData.facilities)
+        ? placeData.facilities.map((f) => String(f).trim()).filter(Boolean)
+        : [];
+    }
+
+    const recommendedMenu =
+      placeData.recommendedMenu ?? placeData.recommended_menu;
+    if (recommendedMenu !== undefined) {
+      payload.recommendedMenu = recommendedMenu
+        ? String(recommendedMenu).trim()
+        : null;
+    }
+
+    if (placeData.menus !== undefined) {
+      payload.menus = sanitizeMenuItemsForApi(placeData.menus);
+    }
+
+    const menuImages = placeData.menuImages ?? placeData.menu_images;
+    if (menuImages !== undefined) {
+      payload.menuImages = toStringUrlArray(menuImages);
+    }
+
+    const venuePhotos = placeData.venuePhotos ?? placeData.venue_photos;
+    if (venuePhotos !== undefined) {
+      payload.venuePhotos = toStringUrlArray(venuePhotos);
+    }
+
+    const bookingUrl = placeData.bookingUrl ?? placeData.booking_url;
+    if (bookingUrl !== undefined) {
+      payload.bookingUrl = bookingUrl ? String(bookingUrl).trim() : null;
+    }
+
+    const contactPhone = placeData.contactPhone ?? placeData.contact_phone;
+    if (contactPhone !== undefined) {
+      payload.contactPhone = contactPhone ? String(contactPhone).trim() : null;
+    }
+
+    if (placeData.instagram !== undefined) {
+      payload.instagram = placeData.instagram
+        ? String(placeData.instagram).trim()
+        : null;
+    }
+
+    if (placeData.requestPartnership) {
+      payload.requestPartnership = true;
+      if (placeData.picName ?? placeData.pic_name) {
+        payload.picName = placeData.picName ?? placeData.pic_name;
+      }
+      if (placeData.picRole ?? placeData.pic_role) {
+        payload.picRole = placeData.picRole ?? placeData.pic_role;
+      }
+      if (placeData.picEmail ?? placeData.pic_email) {
+        payload.picEmail = placeData.picEmail ?? placeData.pic_email;
+      }
+      if (placeData.legalDoc ?? placeData.legal_doc) {
+        payload.legalDoc = placeData.legalDoc ?? placeData.legal_doc;
+      }
+      if (placeData.proofUrl ?? placeData.proof_url) {
+        payload.proofUrl = placeData.proofUrl ?? placeData.proof_url;
+      }
+      if (placeData.partnershipServices ?? placeData.partnership_services) {
+        payload.partnershipServices =
+          placeData.partnershipServices ?? placeData.partnership_services;
+      }
+      if (placeData.partnershipNotes ?? placeData.partnership_notes) {
+        payload.partnershipNotes =
+          placeData.partnershipNotes ?? placeData.partnership_notes;
+      }
+    }
+
+    const result = await request(`/places/${placeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+
+    return mapDbPlaceToUi(result);
+  },
+
   async applyPartnershipForExistingPlace(placeId, partnershipData) {
     const result = await request(`/places/${placeId}/partnership`, {
       method: 'POST',
@@ -762,23 +976,69 @@ export const api = {
     return [];
   },
 
-  async updatePlaceStatus(placeId, newStatus) {
+  async updatePlaceStatus(placeId, newStatus, notes = '') {
+    const payload = {
+      status: String(newStatus || '').trim().toUpperCase(),
+    };
+    if (notes && String(notes).trim()) {
+      payload.notes = String(notes).trim();
+    }
     const result = await request(`/places/${placeId}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status: newStatus }),
+      body: JSON.stringify(payload),
     });
     return mapDbPlaceToUi(result);
   },
 
-  async updatePartnershipStatus(placeId, newPartnershipStatus, isPartner = false) {
+  async updatePartnershipStatus(placeId, newPartnershipStatus, isPartner = false, notes = '') {
+    const payload = {
+      partnershipStatus: String(newPartnershipStatus || 'NONE').trim().toUpperCase(),
+      isPartner: Boolean(isPartner),
+    };
+    if (notes && String(notes).trim()) {
+      payload.notes = String(notes).trim();
+    }
     const result = await request(`/places/${placeId}/partnership-status`, {
       method: 'PUT',
-      body: JSON.stringify({
-        partnershipStatus: newPartnershipStatus,
-        isPartner: Boolean(isPartner),
-      }),
+      body: JSON.stringify(payload),
     });
     return mapDbPlaceToUi(result) || result;
+  },
+
+  async getManagedUsers({ search = '', role = 'ALL', status = 'all' } = {}) {
+    const params = new URLSearchParams();
+    if (search && String(search).trim()) params.set('search', String(search).trim());
+    if (role && role !== 'ALL') params.set('role', String(role).trim().toUpperCase());
+    if (status && status !== 'all') params.set('status', String(status).trim().toLowerCase());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await request(`/users/admin/users${qs}`);
+    return {
+      users: Array.isArray(data?.users) ? data.users : [],
+      summary: data?.summary || {
+        total: 0,
+        activeCount: 0,
+        suspendedCount: 0,
+        roleCounts: { MAHASISWA: 0, OWNER: 0, ADMIN: 0, SUPER_ADMIN: 0 },
+      },
+    };
+  },
+
+  async updateManagedUserRole(userId, role) {
+    return await request(`/users/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role: String(role || '').trim().toUpperCase() }),
+    });
+  },
+
+  async updateManagedUserStatus(userId, isActive, reason = '') {
+    const payload = { isActive: Boolean(isActive) };
+    if (reason && String(reason).trim()) {
+      payload.reason = String(reason).trim();
+    }
+    return await request(`/users/admin/users/${userId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
   },
 
   async getAdminUsers() {
@@ -801,8 +1061,8 @@ export const api = {
   },
 
   async getMyPlaces(userId) {
-    if (!userId) return [];
-    const data = await request(`/places/my?userId=${userId}`);
+    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const data = await request(`/places/my${qs}`);
     if (Array.isArray(data)) {
       return data.map(mapDbPlaceToUi).filter(Boolean);
     }
@@ -1075,23 +1335,326 @@ export const api = {
     });
   },
 
-  async getPlaceReservations(placeId) {
+  async getPlaceReservations(placeId, { status, date, signal } = {}) {
     if (!placeId) return [];
-    const res = await request(`/places/${placeId}/reservations`);
-    return Array.isArray(res) ? res : [];
+    const params = new URLSearchParams();
+    if (status && String(status).toUpperCase() !== 'ALL') {
+      params.set('status', String(status).trim().toUpperCase());
+    }
+    if (date && String(date).trim()) {
+      params.set('date', String(date).trim());
+    }
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await request(`/places/${placeId}/reservations${qs}`, {
+      ...(signal ? { signal } : {}),
+    });
+    return Array.isArray(res) ? res.map(mapReservationToUi).filter(Boolean) : [];
   },
 
-  async createReservation(placeId, reservationData) {
-    return await request(`/places/${placeId}/reservations`, {
+  async createReservation(placeId, reservationData = {}) {
+    const payload = {
+      reservationDate: String(
+        reservationData.reservationDate || reservationData.date || '',
+      ).trim(),
+      reservationTime: String(
+        reservationData.reservationTime || reservationData.time || '',
+      ).trim(),
+      guestsCount: Number(reservationData.guestsCount) || 1,
+      ...(reservationData.guestName ? { guestName: String(reservationData.guestName).trim() } : {}),
+      ...(reservationData.campus ? { campus: String(reservationData.campus).trim() } : {}),
+      ...(reservationData.phone ? { phone: String(reservationData.phone).trim() } : {}),
+      ...(reservationData.needs ? { needs: String(reservationData.needs).trim() } : {}),
+      ...(reservationData.seatingArea
+        ? { seatingArea: String(reservationData.seatingArea).trim() }
+        : {}),
+      ...(reservationData.specialRequests
+        ? { specialRequests: String(reservationData.specialRequests).trim() }
+        : {}),
+    };
+    const res = await request(`/places/${placeId}/reservations`, {
       method: 'POST',
-      body: JSON.stringify(reservationData),
+      body: JSON.stringify(payload),
     });
+    return mapReservationToUi(res);
+  },
+
+  async updateReservationStatus(placeId, reservationId, status) {
+    if (!placeId || !reservationId) {
+      throw new Error('ID tempat dan ID reservasi wajib tersedia.');
+    }
+    const res = await request(
+      `/places/${placeId}/reservations/${reservationId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: String(status || '').trim().toUpperCase(),
+        }),
+      },
+    );
+    return mapReservationToUi(res);
   },
 
   async verifyAndSyncOwnerRole() {
     return await request('/users/revert-owner-if-no-partners', {
       method: 'POST',
       body: JSON.stringify({}),
+    });
+  },
+
+  async replyToReview(placeId, reviewId, ownerReply) {
+    if (!placeId || !reviewId) {
+      throw new Error('ID tempat dan ID ulasan wajib tersedia.');
+    }
+    return await request(`/places/${placeId}/reviews/${reviewId}/reply`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        ownerReply: String(ownerReply || '').trim(),
+      }),
+    });
+  },
+
+  async getPlacePromotions(placeId, { signal } = {}) {
+    if (!placeId) return [];
+    const data = await request(`/places/${placeId}/promotions`, {
+      ...(signal ? { signal } : {}),
+    });
+    return Array.isArray(data) ? data.map(mapPromotionToUi).filter(Boolean) : [];
+  },
+
+  async createPlacePromotion(placeId, promotionData = {}) {
+    if (!placeId) {
+      throw new Error('ID tempat wajib tersedia untuk mengajukan promosi.');
+    }
+    const payload = {
+      title: String(promotionData.title || '').trim(),
+      bannerUrl: String(promotionData.bannerUrl || '').trim(),
+      startDate: String(promotionData.startDate || '').trim(),
+      endDate: String(promotionData.endDate || '').trim(),
+      ...(promotionData.subtitle !== undefined
+        ? { subtitle: promotionData.subtitle ? String(promotionData.subtitle).trim() : null }
+        : {}),
+      ...(promotionData.targetUrl !== undefined
+        ? { targetUrl: promotionData.targetUrl ? String(promotionData.targetUrl).trim() : null }
+        : {}),
+    };
+    const res = await request(`/places/${placeId}/promotions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return mapPromotionToUi(res);
+  },
+
+  async getPlaceReviewInsight(placeId, { forceRefresh = false, signal } = {}) {
+    if (!placeId) {
+      throw new Error('ID tempat wajib tersedia.');
+    }
+    return await request(`/places/${placeId}/ai-insight`, {
+      method: 'POST',
+      body: JSON.stringify({ forceRefresh: Boolean(forceRefresh) }),
+      timeout: 20000,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  async getActivePromotions({ signal } = {}) {
+    const data = await request('/places/promotions/active', {
+      skipAuth: true,
+      ...(signal ? { signal } : {}),
+    });
+    return Array.isArray(data) ? data.map(mapPromotionToUi).filter(Boolean) : [];
+  },
+
+  async getAdminPromotions({ status = 'ALL', search = '' } = {}) {
+    const params = new URLSearchParams();
+    if (status && status !== 'ALL') params.set('status', String(status).trim().toUpperCase());
+    if (search && String(search).trim()) params.set('search', String(search).trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await request(`/places/admin/promotions${qs}`);
+    return Array.isArray(data) ? data.map(mapPromotionToUi).filter(Boolean) : [];
+  },
+
+  async createAdminPromotion(promotionData = {}) {
+    const payload = {
+      placeId: String(promotionData.placeId || '').trim(),
+      title: String(promotionData.title || '').trim(),
+      bannerUrl: String(promotionData.bannerUrl || '').trim(),
+      startDate: String(promotionData.startDate || '').trim(),
+      endDate: String(promotionData.endDate || '').trim(),
+      ...(promotionData.subtitle !== undefined
+        ? { subtitle: promotionData.subtitle ? String(promotionData.subtitle).trim() : null }
+        : {}),
+      ...(promotionData.targetUrl !== undefined
+        ? { targetUrl: promotionData.targetUrl ? String(promotionData.targetUrl).trim() : null }
+        : {}),
+      ...(promotionData.status ? { status: String(promotionData.status).trim().toUpperCase() } : {}),
+    };
+    const res = await request('/places/admin/promotions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return mapPromotionToUi(res);
+  },
+
+  async updateAdminPromotion(promoId, promotionData = {}) {
+    const payload = {};
+    if (promotionData.status !== undefined) payload.status = String(promotionData.status).trim().toUpperCase();
+    if (promotionData.adminNotes !== undefined) {
+      payload.adminNotes = promotionData.adminNotes ? String(promotionData.adminNotes).trim() : null;
+    }
+    if (promotionData.title !== undefined) payload.title = String(promotionData.title || '').trim();
+    if (promotionData.subtitle !== undefined) {
+      payload.subtitle = promotionData.subtitle ? String(promotionData.subtitle).trim() : null;
+    }
+    if (promotionData.bannerUrl !== undefined) payload.bannerUrl = String(promotionData.bannerUrl || '').trim();
+    if (promotionData.targetUrl !== undefined) {
+      payload.targetUrl = promotionData.targetUrl ? String(promotionData.targetUrl).trim() : null;
+    }
+    if (promotionData.startDate !== undefined) payload.startDate = String(promotionData.startDate).trim();
+    if (promotionData.endDate !== undefined) payload.endDate = String(promotionData.endDate).trim();
+
+    const res = await request(`/places/admin/promotions/${promoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return mapPromotionToUi(res);
+  },
+
+  async deleteAdminPromotion(promoId) {
+    return await request(`/places/admin/promotions/${promoId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getAdminReviews({ search = '' } = {}) {
+    const params = new URLSearchParams();
+    if (search && String(search).trim()) params.set('search', String(search).trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await request(`/places/admin/reviews${qs}`);
+    return Array.isArray(data) ? data : [];
+  },
+
+  async deleteAdminReview(reviewId) {
+    return await request(`/places/admin/reviews/${reviewId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getAdminRewards() {
+    const data = await request('/rewards/admin');
+    return Array.isArray(data) ? data : [];
+  },
+
+  async createAdminReward(rewardData = {}) {
+    const payload = {
+      title: String(rewardData.title || '').trim(),
+      rewardType: String(rewardData.rewardType || 'VOUCHER').trim().toUpperCase(),
+      pointCost: Number(rewardData.pointCost) || 100,
+      stock: Number(rewardData.stock) ?? 0,
+      merchant: String(rewardData.merchant || '').trim(),
+      imageUrl: String(rewardData.imageUrl || '').trim(),
+      voucherCode: rewardData.voucherCode ? String(rewardData.voucherCode).trim() : null,
+      description: rewardData.description ? String(rewardData.description).trim() : null,
+      isActive: rewardData.isActive !== undefined ? Boolean(rewardData.isActive) : true,
+    };
+    return await request('/rewards/admin', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateAdminReward(rewardId, rewardData = {}) {
+    const payload = {};
+    if (rewardData.title !== undefined) payload.title = String(rewardData.title || '').trim();
+    if (rewardData.rewardType !== undefined) payload.rewardType = String(rewardData.rewardType).trim().toUpperCase();
+    if (rewardData.pointCost !== undefined) payload.pointCost = Number(rewardData.pointCost);
+    if (rewardData.stock !== undefined) payload.stock = Number(rewardData.stock);
+    if (rewardData.merchant !== undefined) payload.merchant = String(rewardData.merchant || '').trim();
+    if (rewardData.imageUrl !== undefined) payload.imageUrl = String(rewardData.imageUrl || '').trim();
+    if (rewardData.voucherCode !== undefined) {
+      payload.voucherCode = rewardData.voucherCode ? String(rewardData.voucherCode).trim() : null;
+    }
+    if (rewardData.description !== undefined) {
+      payload.description = rewardData.description ? String(rewardData.description).trim() : null;
+    }
+    if (rewardData.isActive !== undefined) payload.isActive = Boolean(rewardData.isActive);
+    return await request(`/rewards/admin/${rewardId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteAdminReward(rewardId) {
+    return await request(`/rewards/admin/${rewardId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getAdminRewardClaims({ status = 'ALL', search = '' } = {}) {
+    const params = new URLSearchParams();
+    if (status && status !== 'ALL') params.set('status', String(status).trim().toUpperCase());
+    if (search && String(search).trim()) params.set('search', String(search).trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await request(`/rewards/admin/claims${qs}`);
+    return Array.isArray(data) ? data : [];
+  },
+
+  async completeAdminRewardClaim(claimId, { claimCode, status = 'COMPLETED' } = {}) {
+    const payload = {
+      status: String(status || 'COMPLETED').trim().toUpperCase(),
+      ...(claimCode && String(claimCode).trim()
+        ? { claimCode: String(claimCode).trim().toUpperCase() }
+        : {}),
+    };
+    return await request(`/rewards/admin/claims/${claimId}/complete`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async createAdminBadge(badgeData = {}) {
+    const payload = {
+      name: String(badgeData.name || '').trim(),
+      tierName: String(badgeData.tierName || '').trim(),
+      minXp: Number(badgeData.minXp) || 0,
+      maxXp: Number(badgeData.maxXp) || 999999,
+      icon: String(badgeData.icon || 'military_tech').trim(),
+      badgeColor: String(badgeData.badgeColor || '#56650F').trim(),
+      description: badgeData.description ? String(badgeData.description).trim() : null,
+      perks: Array.isArray(badgeData.perks)
+        ? badgeData.perks.map((p) => String(p).trim()).filter(Boolean)
+        : [],
+    };
+    return await request('/rewards/admin/badges', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateAdminBadge(badgeId, badgeData = {}) {
+    const payload = {};
+    if (badgeData.name !== undefined) payload.name = String(badgeData.name || '').trim();
+    if (badgeData.tierName !== undefined) payload.tierName = String(badgeData.tierName || '').trim();
+    if (badgeData.minXp !== undefined) payload.minXp = Number(badgeData.minXp);
+    if (badgeData.maxXp !== undefined) payload.maxXp = Number(badgeData.maxXp);
+    if (badgeData.icon !== undefined) payload.icon = String(badgeData.icon || '').trim();
+    if (badgeData.badgeColor !== undefined) payload.badgeColor = String(badgeData.badgeColor || '').trim();
+    if (badgeData.description !== undefined) {
+      payload.description = badgeData.description ? String(badgeData.description).trim() : null;
+    }
+    if (badgeData.perks !== undefined) {
+      payload.perks = Array.isArray(badgeData.perks)
+        ? badgeData.perks.map((p) => String(p).trim()).filter(Boolean)
+        : [];
+    }
+    return await request(`/rewards/admin/badges/${badgeId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteAdminBadge(badgeId) {
+    return await request(`/rewards/admin/badges/${badgeId}`, {
+      method: 'DELETE',
     });
   },
 };

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
-import AuthHeader from '../components/auth/AuthHeader';
 import AuthBanner from '../components/auth/AuthBanner';
 import AuthAlerts from '../components/auth/AuthAlerts';
 import AuthLoginForm from '../components/auth/AuthLoginForm';
@@ -124,16 +123,15 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
   };
 
   return (
-    <div className="w-full min-h-dvh bg-surface flex flex-col items-center justify-center py-6 sm:py-10 px-4 sm:px-6">
-      <div className="max-w-[1040px] w-full flex flex-col gap-5">
-        <AuthHeader onNavigate={onNavigate} />
+    <div className="w-full min-h-dvh flex flex-col md:flex-row bg-surface-container-low">
+      <AuthBanner onNavigate={onNavigate} />
 
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch">
-          <div className="lg:col-span-7 order-1 lg:order-2 flex flex-col justify-center">
-            <div className="bg-surface-card rounded-3xl p-6 sm:p-8 shadow-xl border border-border-hairline">
-              <h1 id="auth-form-heading" className="text-xl sm:text-2xl font-bold text-on-surface mb-4">
-                {mode === 'login' ? 'Masuk ke Akun pNongki!' : 'Daftar Akun Mahasiswa'}
-              </h1>
+      <div className="w-full md:w-3/5 flex-1 flex flex-col justify-center p-5 sm:p-8 lg:p-10">
+        <div className="w-full max-w-[460px] mx-auto my-auto">
+          <div className="bg-surface-card rounded-3xl p-7 sm:p-9 shadow-xl border border-border-hairline">
+            <h1 id="auth-form-heading" className="text-xl sm:text-2xl font-bold text-on-surface mb-4">
+              {mode === 'login' ? 'Masuk ke Akun pNongki!' : 'Daftar Akun Mahasiswa'}
+            </h1>
 
               <AuthAlerts
                 requiredNotice={requiredNotice}
@@ -239,10 +237,7 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
               </div>
             </div>
           </div>
-
-          <AuthBanner />
         </div>
       </div>
-    </div>
   );
 }

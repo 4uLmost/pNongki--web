@@ -1,11 +1,12 @@
-import React, { useState, useMemo } from 'react';
-import { CATEGORY_TABS } from '../components/landing/landingData';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useLocation } from '../context/useLocation';
 import LandingHero from '../components/landing/LandingHero';
+import LandingPromoBanner from '../components/landing/LandingPromoBanner';
 import LandingPopularGrid from '../components/landing/LandingPopularGrid';
 import LandingExploreMapBanner from '../components/landing/LandingExploreMapBanner';
 import LandingPartnershipBanner from '../components/landing/LandingPartnershipBanner';
-
-export { CATEGORY_TABS };
+import ExploreSearchModal from '../components/explore/ExploreSearchModal';
+import ExploreAiModal from '../components/explore/ExploreAiModal';
 
 export default function LandingPage({
   places = [],
@@ -16,13 +17,22 @@ export default function LandingPage({
   onToggleFavorite,
   onSelectPlace,
   onNavigate,
-  currentCity,
-  onOpenLocationModal,
-  backendStatus,
 }) {
-  const [activeCategory, setActiveCategory] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRadius, setSelectedRadius] = useState('5');
+  const { location: userLocation } = useLocation();
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
+  const [aiResult, setAiResult] = useState(null);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleViewportChange = (event) => setIsDesktop(event.matches);
+    mq.addEventListener('change', handleViewportChange);
+    return () => mq.removeEventListener('change', handleViewportChange);
+  }, []);
 
   const popularPlaces = useMemo(() => {
     try {
@@ -47,12 +57,7 @@ export default function LandingPage({
       return manualFeatured.slice(0, 4);
     }
 
-    const pool =
-      activeCategory === 'all'
-        ? places
-        : places.filter((p) => p && p.categoryKey === activeCategory);
-
-    return [...pool]
+    return [...places]
       .filter(Boolean)
       .sort((a, b) => {
         const ratingDiff = (Number(b.rating) || 0) - (Number(a.rating) || 0);
@@ -60,19 +65,18 @@ export default function LandingPage({
         return (Number(b.reviewCount || b.review_count) || 0) - (Number(a.reviewCount || a.review_count) || 0);
       })
       .slice(0, 4);
-  }, [places, activeCategory]);
+  }, [places]);
 
   return (
     <div className="flex flex-col w-full">
       <LandingHero
-        currentCity={currentCity}
-        onOpenLocationModal={onOpenLocationModal}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        selectedRadius={selectedRadius}
-        setSelectedRadius={setSelectedRadius}
-        activeCategory={activeCategory}
-        setActiveCategory={setActiveCategory}
+        onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenAi={() => setIsAiOpen(true)}
+      />
+
+      <LandingPromoBanner
+        places={places}
+        onSelectPlace={onSelectPlace}
         onNavigate={onNavigate}
       />
 
@@ -89,11 +93,34 @@ export default function LandingPage({
       />
 
       <LandingExploreMapBanner
+        places={places}
         placesCount={places.length}
+        userLocation={userLocation}
         onNavigate={onNavigate}
       />
 
       <LandingPartnershipBanner onNavigate={onNavigate} />
+
+      <ExploreSearchModal
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        isDesktop={isDesktop}
+        userLocation={userLocation}
+        suggestedPlaces={places}
+        onSubmitQuery={(nextQuery) => onNavigate('explore', { query: nextQuery })}
+        onSelectPlace={onSelectPlace}
+      />
+
+      <ExploreAiModal
+        isOpen={isAiOpen}
+        onClose={() => setIsAiOpen(false)}
+        isDesktop={isDesktop}
+        userLocation={userLocation}
+        initialResult={aiResult}
+        onResultReady={setAiResult}
+        onSelectPlace={onSelectPlace}
+        onShowOnMap={() => onNavigate('explore')}
+      />
     </div>
   );
 }
