@@ -111,7 +111,7 @@ function createStatefulAdminCmsPrisma(defaultPasswordHash: string) {
       passwordHash: defaultPasswordHash,
       refreshTokenHash: null,
       fullName: 'Sinta Mahasiswa',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       isActive: true,
       avatarUrl: null,
       phoneNumber: '081300000003',

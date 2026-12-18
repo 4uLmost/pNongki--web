@@ -143,9 +143,9 @@ export default function AdminBannerTab({
     try {
       const uploaded = await api.uploadImage(file, 'promotions');
       setFormState((prev) => ({ ...prev, bannerUrl: uploaded.url }));
-      showToast?.('Banner promosi berhasil diunggah ke Cloudflare R2.');
+      showToast?.('Banner promosi berhasil diunggah.');
     } catch (err) {
-      setFormError(err.message || 'Gagal mengunggah gambar banner ke Cloudflare R2.');
+      setFormError(err.message || 'Gagal mengunggah gambar banner. Silakan coba lagi.');
     } finally {
       setIsUploading(false);
       e.target.value = '';
@@ -163,7 +163,7 @@ export default function AdminBannerTab({
       return;
     }
     if (!/^https?:\/\//i.test(formState.bannerUrl.trim())) {
-      setFormError('Unggah gambar banner ke Cloudflare R2 atau masukkan URL HTTPS valid.');
+      setFormError('Unggah gambar banner terlebih dahulu atau masukkan tautan gambar yang valid.');
       return;
     }
     if (!formState.startDate || !formState.endDate || formState.endDate < formState.startDate) {
@@ -622,7 +622,7 @@ export default function AdminBannerTab({
 
             <div className="sm:col-span-2 space-y-2">
               <span className="block text-xs font-bold text-on-surface">
-                Gambar Banner Hero (Cloudflare R2)
+                Gambar Banner Hero
               </span>
               {formState.bannerUrl && (
                 <img
@@ -649,7 +649,7 @@ export default function AdminBannerTab({
                 <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                   cloud_upload
                 </span>
-                <span>{isUploading ? 'Mengunggah ke R2...' : 'Unggah Banner ke Cloudflare R2'}</span>
+                <span>{isUploading ? 'Mengunggah...' : 'Unggah Gambar Banner'}</span>
               </button>
               <input
                 type="url"

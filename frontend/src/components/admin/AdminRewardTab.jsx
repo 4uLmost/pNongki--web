@@ -134,9 +134,9 @@ export default function AdminRewardTab({
     try {
       const uploaded = await api.uploadImage(file, 'rewards');
       setFormState((prev) => ({ ...prev, imageUrl: uploaded.url }));
-      showToast?.('Foto reward berhasil diunggah ke Cloudflare R2.');
+      showToast?.('Foto reward berhasil diunggah.');
     } catch (err) {
-      setFormError(err.message || 'Gagal mengunggah gambar reward ke Cloudflare R2.');
+      setFormError(err.message || 'Gagal mengunggah gambar reward. Silakan coba lagi.');
     } finally {
       setIsUploadingImg(false);
       e.target.value = '';
@@ -160,7 +160,7 @@ export default function AdminRewardTab({
       return;
     }
     if (!/^https?:\/\//i.test(cleanImage)) {
-      setFormError('Unggah gambar reward ke Cloudflare R2 terlebih dahulu.');
+      setFormError('Unggah gambar reward terlebih dahulu.');
       return;
     }
     if (!Number.isInteger(costNum) || costNum < 1) {
@@ -727,7 +727,7 @@ export default function AdminRewardTab({
 
             <div className="sm:col-span-2 space-y-2">
               <span className="block text-xs font-bold text-on-surface">
-                Gambar Reward (Cloudflare R2)
+                Gambar Reward
               </span>
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
                 {formState.imageUrl && (
@@ -756,7 +756,7 @@ export default function AdminRewardTab({
                     <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                       cloud_upload
                     </span>
-                    <span>{isUploadingImg ? 'Mengunggah ke R2...' : 'Unggah Foto ke Cloudflare R2'}</span>
+                    <span>{isUploadingImg ? 'Mengunggah...' : 'Unggah Foto Reward'}</span>
                   </button>
                   <input
                     type="url"

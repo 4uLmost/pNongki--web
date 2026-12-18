@@ -45,7 +45,7 @@ export default function Navbar({
         .toUpperCase()
     : 'AU';
   const userName = currentUser?.name || currentUser?.full_name || 'Anak Ulama';
-  const userEmail = currentUser?.email || 'user@pnongki.id';
+  const userEmail = currentUser?.email || 'user@gmail.com';
   const cleanEmail = (currentUser?.email || '').toLowerCase().trim();
   const isSuperAdminUser = currentUser?.role === 'super_admin' || cleanEmail === 'superadmin@admin.pnongki';
   const isAdminUser = isSuperAdminUser || currentUser?.role === 'admin' || cleanEmail.includes('@admin.pnongki');

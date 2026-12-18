@@ -9,7 +9,7 @@ import {
 } from 'class-validator';
 
 export class RegisterDto {
-  @ApiProperty({ example: 'mahasiswa@kampus.ac.id' })
+  @ApiProperty({ example: 'pengguna@gmail.com' })
   @IsEmail({}, { message: 'Format email tidak valid.' })
   email!: string;
 
@@ -19,7 +19,7 @@ export class RegisterDto {
   @MaxLength(128)
   password!: string;
 
-  @ApiProperty({ maxLength: 120, example: 'Nama Lengkap Mahasiswa' })
+  @ApiProperty({ maxLength: 120, example: 'Nama Lengkap' })
   @IsString()
   @IsNotEmpty({ message: 'Nama lengkap wajib diisi.' })
   @MaxLength(120)

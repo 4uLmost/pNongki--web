@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import 'leaflet/dist/leaflet.css';
 import {
   MapContainer,
   TileLayer,

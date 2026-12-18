@@ -73,8 +73,7 @@ export class CreateRewardDto {
   @Transform(({ value }) => trimString(value))
   @IsString({ message: 'URL gambar reward harus berupa string.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message:
-      'Gambar reward harus berupa URL HTTP/HTTPS valid dari R2 (bukan Base64).',
+    message: 'Tautan gambar reward tidak valid. Silakan unggah ulang gambar.',
   })
   @MaxLength(1000, { message: 'URL gambar reward maksimal 1000 karakter.' })
   imageUrl!: string;
@@ -150,8 +149,7 @@ export class UpdateRewardDto {
   @Transform(({ value }) => trimString(value))
   @IsString({ message: 'URL gambar reward harus berupa string.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message:
-      'Gambar reward harus berupa URL HTTP/HTTPS valid dari R2 (bukan Base64).',
+    message: 'Tautan gambar reward tidak valid. Silakan unggah ulang gambar.',
   })
   @MaxLength(1000, { message: 'URL gambar reward maksimal 1000 karakter.' })
   imageUrl?: string;

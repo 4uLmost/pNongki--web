@@ -1,5 +1,6 @@
-import React from 'react';
-import InteractiveSpotsMap from '../map/InteractiveSpotsMap';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+
+const InteractiveSpotsMap = lazy(() => import('../map/InteractiveSpotsMap'));
 
 export default function LandingExploreMapBanner({
   places = [],
@@ -7,6 +8,29 @@ export default function LandingExploreMapBanner({
   userLocation,
   onNavigate,
 }) {
+  const mapContainerRef = useRef(null);
+  const [shouldMountMap, setShouldMountMap] = useState(false);
+
+  useEffect(() => {
+    const el = mapContainerRef.current;
+    if (!el || shouldMountMap) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setShouldMountMap(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldMountMap(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '250px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shouldMountMap]);
+
   const handleOpenExploreMap = () => {
     onNavigate?.('explore', { openMap: true });
   };
@@ -37,17 +61,28 @@ export default function LandingExploreMapBanner({
         </div>
 
         <button
+          ref={mapContainerRef}
           type="button"
           onClick={handleOpenExploreMap}
           aria-label={`Buka peta interaktif Explore (${placesCount > 0 ? `${placesCount} spot terdaftar` : 'spot terverifikasi'})`}
           className="relative isolate z-0 md:w-1/2 w-full h-64 md:h-80 rounded-2xl overflow-hidden shadow-inner border border-border-hairline hover:border-primary/60 transition-colors cursor-pointer group text-left block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          <div className="w-full h-full pointer-events-none select-none" aria-hidden="true">
-            <InteractiveSpotsMap
-              places={places}
-              userLocation={userLocation}
-              interactive={false}
-            />
+          <div className="w-full h-full pointer-events-none select-none bg-surface-container-low" aria-hidden="true">
+            {shouldMountMap ? (
+              <Suspense
+                fallback={
+                  <div className="w-full h-full bg-surface-container animate-pulse" />
+                }
+              >
+                <InteractiveSpotsMap
+                  places={places}
+                  userLocation={userLocation}
+                  interactive={false}
+                />
+              </Suspense>
+            ) : (
+              <div className="w-full h-full bg-surface-container/60" />
+            )}
           </div>
 
           <span className="pointer-events-none absolute top-3 left-3 z-10 bg-inverse-surface/95 text-inverse-on-surface px-3 py-1.5 rounded-xl shadow-md inline-flex items-center gap-1.5 border border-white/10 text-xs font-semibold">

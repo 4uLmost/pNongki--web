@@ -431,7 +431,7 @@ export default function OwnerEditProfileTab({
       const res = await api.uploadImage(file, { folder: 'places' });
       const uploadedUrl = res?.url;
       if (!uploadedUrl) {
-        throw new Error('URL foto dari Cloudflare R2 tidak tersedia.');
+        throw new Error('Gagal mengunggah foto. Silakan coba lagi.');
       }
       const previewUrl = URL.createObjectURL(file);
       objectUrlsRef.current.add(previewUrl);
@@ -445,9 +445,9 @@ export default function OwnerEditProfileTab({
           isCover: prev.length === 0,
         },
       ]);
-      showToast('Foto area berhasil diunggah ke Cloudflare R2.');
+      showToast('Foto area berhasil diunggah.');
     } catch (err) {
-      const msg = err?.message || 'Gagal mengunggah foto ke Cloudflare R2.';
+      const msg = err?.message || 'Gagal mengunggah foto. Silakan coba lagi.';
       setPhotoUploadError(msg);
       showToast(msg);
     } finally {
@@ -1294,12 +1294,12 @@ export default function OwnerEditProfileTab({
           </fieldset>
 
           <fieldset className="bg-surface-card rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-border-hairline flex flex-col gap-4">
-            <legend className="sr-only">Galeri Foto Area Cloudflare R2</legend>
+            <legend className="sr-only">Galeri Foto Area</legend>
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-hairline">
               <div>
                 <h2 className="text-base font-bold text-on-surface">Galeri Foto Area</h2>
                 <p className="text-xs text-charcoal-subtle mt-0.5">
-                  Unggah foto ke Cloudflare R2 (JPG, PNG, WEBP maks. 2 MB).
+                  Unggah foto area tempat (JPG, PNG, WEBP maks. 2 MB).
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-primary-container text-on-primary-fixed text-xs font-bold tabular-nums shrink-0">
@@ -1327,7 +1327,7 @@ export default function OwnerEditProfileTab({
                 {isUploadingPhoto ? 'progress_activity' : 'cloud_upload'}
               </span>
               <span className="text-xs font-bold text-on-surface">
-                {isUploadingPhoto ? 'Mengunggah ke Cloudflare R2...' : 'Pilih Foto Area Baru'}
+                {isUploadingPhoto ? 'Mengunggah foto...' : 'Pilih Foto Area Baru'}
               </span>
             </label>
 

@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 
 const ROLE_LABELS = {
   ALL: 'Semua Peran',
-  MAHASISWA: 'Mahasiswa',
+  USER: 'User',
   OWNER: 'Owner Mitra',
   ADMIN: 'Admin',
   SUPER_ADMIN: 'Super Admin',
@@ -12,7 +12,7 @@ const ROLE_BADGE_STYLES = {
   SUPER_ADMIN: 'bg-inverse-surface text-inverse-on-surface border border-inverse-surface',
   ADMIN: 'bg-primary text-white border border-primary',
   OWNER: 'bg-primary-container text-on-primary-fixed border border-primary/20',
-  MAHASISWA: 'bg-surface-container text-on-surface border border-border-hairline',
+  USER: 'bg-surface-container text-on-surface border border-border-hairline',
 };
 
 export default function AdminUsersTab({
@@ -40,7 +40,7 @@ export default function AdminUsersTab({
 
   const roleTabs = [
     { key: 'ALL', label: 'Semua', count: summary.total ?? users.length },
-    { key: 'MAHASISWA', label: 'Mahasiswa', count: summary.roleCounts?.MAHASISWA ?? 0 },
+    { key: 'USER', label: 'User', count: summary.roleCounts?.USER ?? 0 },
     { key: 'OWNER', label: 'Owner', count: summary.roleCounts?.OWNER ?? 0 },
     { key: 'ADMIN', label: 'Admin', count: summary.roleCounts?.ADMIN ?? 0 },
     { key: 'SUPER_ADMIN', label: 'Super Admin', count: summary.roleCounts?.SUPER_ADMIN ?? 0 },
@@ -127,7 +127,7 @@ export default function AdminUsersTab({
             progress_activity
           </span>
           <p className="text-xs font-semibold text-charcoal-subtle mt-2">
-            Memuat daftar pengguna dari database pNongki!...
+            Memuat daftar pengguna...
           </p>
         </div>
       ) : error ? (
@@ -191,7 +191,7 @@ export default function AdminUsersTab({
             </thead>
             <tbody className="divide-y divide-border-hairline">
               {users.map((u) => {
-                const roleCode = String(u.roleCode || u.role || 'MAHASISWA').toUpperCase();
+                const roleCode = String(u.roleCode || u.role || 'USER').toUpperCase();
                 const isSelf = String(u.id) === String(currentUserId);
                 const isTargetSuper = roleCode === 'SUPER_ADMIN';
                 const isTargetAdmin = roleCode === 'ADMIN';
@@ -199,8 +199,8 @@ export default function AdminUsersTab({
                 const selectedDraftRole = draftRoles[u.id] ?? roleCode;
                 const isBusy = actionLoadingId === u.id;
                 const assignableRoles = isSuperAdmin
-                  ? ['MAHASISWA', 'OWNER', 'ADMIN']
-                  : ['MAHASISWA', 'OWNER'];
+                  ? ['USER', 'OWNER', 'ADMIN']
+                  : ['USER', 'OWNER'];
 
                 return (
                   <tr key={u.id} className="hover:bg-surface-container-low/60 transition-colors">
@@ -223,7 +223,7 @@ export default function AdminUsersTab({
                     <td data-label="Peran" className="px-4 py-3.5 align-middle">
                       <span
                         className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wide ${
-                          ROLE_BADGE_STYLES[roleCode] || ROLE_BADGE_STYLES.MAHASISWA
+                          ROLE_BADGE_STYLES[roleCode] || ROLE_BADGE_STYLES.USER
                         }`}
                       >
                         {ROLE_LABELS[roleCode] || roleCode}

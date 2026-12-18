@@ -9,7 +9,7 @@ export class UpdateUserRoleDto {
     typeof value === 'string' ? value.trim().toUpperCase() : value,
   )
   @IsEnum(UserRole, {
-    message: 'role harus berupa MAHASISWA, OWNER, ADMIN, atau SUPER_ADMIN.',
+    message: 'Peran harus berupa USER, OWNER, ADMIN, atau SUPER_ADMIN.',
   })
   role!: UserRole;
 }

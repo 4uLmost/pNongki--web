@@ -123,7 +123,7 @@ function createStatefulFeedsPrisma() {
       email: 'author@pnongki.id',
       fullName: 'Reza Penulis',
       avatarUrl: null,
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       campus: 'Institut Teknologi Bandung',
       xpPoints: 95,
       pointsBalance: 30,
@@ -134,7 +134,7 @@ function createStatefulFeedsPrisma() {
       email: 'friend@pnongki.id',
       fullName: 'Siti Komunitas',
       avatarUrl: null,
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       campus: 'Universitas Padjadjaran',
       xpPoints: 20,
       pointsBalance: 20,
@@ -494,7 +494,8 @@ describe('Feeds Komunitas HTTP E2E', () => {
           imageUrl: 'data:image/png;base64,iVBORw0KGgo=',
         })
         .expect(400);
-      expect(JSON.stringify(base64Res.body.message)).toContain('URL HTTP/HTTPS');
+      expect(JSON.stringify(base64Res.body.message)).toContain('Tautan gambar tidak valid');
+      expect(JSON.stringify(base64Res.body.message)).not.toContain('Base64');
 
       await request(app.getHttpServer())
         .post('/api/posts')

@@ -261,7 +261,7 @@ export default function TambahTempatStep4({
             <span>Foto Lembar Buku Menu Fisik (Opsional)</span>
           </span>
           <p className="text-[11px] text-[#6E6E6B] mt-0.5">
-            Unggah foto lembar daftar menu lengkap atau papan menu ke Cloudflare R2
+            Unggah foto lembar daftar menu lengkap atau papan menu
           </p>
         </div>
 
@@ -295,7 +295,7 @@ export default function TambahTempatStep4({
           </div>
           <p className="text-xs font-bold text-[#242424]">
             {isUploadingMenuBook
-              ? 'Mengunggah foto buku menu ke Cloudflare R2...'
+              ? 'Mengunggah foto buku menu...'
               : 'Klik area ini untuk mengunggah lembar buku menu'}
           </p>
           <p className="text-[10px] text-[#6E6E6B]">Mendukung JPG, JPEG, PNG, WEBP (Maksimal 2 MB per file)</p>

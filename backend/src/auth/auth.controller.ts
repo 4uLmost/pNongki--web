@@ -29,7 +29,7 @@ export class AuthController {
 
   @Post('register')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  @ApiOperation({ summary: 'Registrasi akun mahasiswa baru' })
+  @ApiOperation({ summary: 'Registrasi akun pengguna baru' })
   @ApiResponse({
     status: 201,
     description: 'Registrasi berhasil dan pasangan token JWT dikembalikan.',

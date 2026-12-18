@@ -1,16 +1,16 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import FavoritesDrawer from './components/FavoritesDrawer';
-import NotificationDrawer from './components/NotificationDrawer';
-import PlaceDetailModal from './components/PlaceDetailModal';
-import InviteModal from './components/InviteModal';
-import LocationModal from './components/LocationModal';
-import AuthAlertModal from './components/AuthAlertModal';
-import PartnershipPromptModal from './components/PartnershipPromptModal';
-import ExploreSearchModal from './components/explore/ExploreSearchModal';
-import ExploreAiModal from './components/explore/ExploreAiModal';
 import LandingPage from './pages/LandingPage';
+const FavoritesDrawer = lazy(() => import('./components/FavoritesDrawer'));
+const NotificationDrawer = lazy(() => import('./components/NotificationDrawer'));
+const PlaceDetailModal = lazy(() => import('./components/PlaceDetailModal'));
+const InviteModal = lazy(() => import('./components/InviteModal'));
+const LocationModal = lazy(() => import('./components/LocationModal'));
+const AuthAlertModal = lazy(() => import('./components/AuthAlertModal'));
+const PartnershipPromptModal = lazy(() => import('./components/PartnershipPromptModal'));
+const ExploreSearchModal = lazy(() => import('./components/explore/ExploreSearchModal'));
+const ExploreAiModal = lazy(() => import('./components/explore/ExploreAiModal'));
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const DetailPage = lazy(() => import('./pages/DetailPage'));
 const WriteReviewPage = lazy(() => import('./pages/WriteReviewPage'));
@@ -140,7 +140,7 @@ function AppContent() {
   const [authNotice, setAuthNotice] = useState('');
   const [backendStatus, setBackendStatus] = useState({
     connected: false,
-    message: 'Menghubungkan NestJS API...',
+    message: 'Memeriksa koneksi...',
   });
 
   // Fungsi pengambil data tempat dari Database / API (mendukung Retry / Coba Lagi)
@@ -171,7 +171,7 @@ function AppContent() {
       console.warn('Gagal memuat tempat:', err);
       setPlaces([]);
       setPlacesError(
-        err.message || 'Gagal memuat direktori tempat dari server backend API pNongki. Pastikan server backend sedang aktif.'
+        err.message || 'Gagal memuat daftar tempat. Periksa koneksi internet Anda lalu coba lagi.'
       );
     } finally {
       setIsPlacesLoading(false);
@@ -186,14 +186,14 @@ function AppContent() {
       .then((data) => {
         if (!isMounted) return;
         if (data.status === 'ok') {
-          setBackendStatus({ connected: true, message: `NestJS Online (${data.service})` });
+          setBackendStatus({ connected: true, message: 'Layanan aktif' });
         } else {
-          setBackendStatus({ connected: false, message: 'Backend NestJS Offline (Mode Supabase Cloud)' });
+          setBackendStatus({ connected: false, message: 'Layanan sedang tidak tersedia' });
         }
       })
       .catch(() => {
         if (!isMounted) return;
-        setBackendStatus({ connected: false, message: 'Backend NestJS Offline (Mode Supabase Cloud)' });
+        setBackendStatus({ connected: false, message: 'Layanan sedang tidak tersedia' });
       });
 
     return () => {
@@ -588,7 +588,7 @@ function AppContent() {
       }
     } catch (err) {
       console.error('Gagal menambahkan tempat:', err);
-      alert('Gagal menyimpan tempat ke database. Periksa koneksi internet Anda!');
+      alert('Gagal menyimpan tempat. Periksa koneksi internet Anda lalu coba lagi.');
     }
   };
 
@@ -1152,70 +1152,77 @@ function AppContent() {
         />
       )}
 
-      {/* 4. FAVORITES DRAWER */}
-      <FavoritesDrawer
-        isOpen={favoritesDrawerOpen}
-        onClose={() => setFavoritesDrawerOpen(false)}
-        favorites={favorites}
-        places={places}
-        onRemoveFavorite={handleRemoveFavorite}
-        onClearFavorites={handleClearFavorites}
-        onSelectPlace={(place) => {
-          handleSelectPlace(place);
-          setFavoritesDrawerOpen(false);
-        }}
-      />
+      <Suspense fallback={null}>
+        {favoritesDrawerOpen && (
+          <FavoritesDrawer
+            isOpen={favoritesDrawerOpen}
+            onClose={() => setFavoritesDrawerOpen(false)}
+            favorites={favorites}
+            places={places}
+            onRemoveFavorite={handleRemoveFavorite}
+            onClearFavorites={handleClearFavorites}
+            onSelectPlace={(place) => {
+              handleSelectPlace(place);
+              setFavoritesDrawerOpen(false);
+            }}
+          />
+        )}
 
-      {/* 5. NOTIFICATION DRAWER */}
-      <NotificationDrawer
-        isOpen={notificationDrawerOpen}
-        onClose={() => setNotificationDrawerOpen(false)}
-        notifications={notifications}
-        onMarkAllAsRead={handleMarkAllNotificationsRead}
-        onMarkAsRead={handleMarkNotificationAsRead}
-        onDeleteNotification={handleDeleteNotification}
-        onClearAllNotifications={handleClearAllNotifications}
-        onClearNotifications={handleMarkAllNotificationsRead}
-        onNavigate={handleNavigate}
-      />
+        {notificationDrawerOpen && (
+          <NotificationDrawer
+            isOpen={notificationDrawerOpen}
+            onClose={() => setNotificationDrawerOpen(false)}
+            notifications={notifications}
+            onMarkAllAsRead={handleMarkAllNotificationsRead}
+            onMarkAsRead={handleMarkNotificationAsRead}
+            onDeleteNotification={handleDeleteNotification}
+            onClearAllNotifications={handleClearAllNotifications}
+            onClearNotifications={handleMarkAllNotificationsRead}
+            onNavigate={handleNavigate}
+          />
+        )}
 
-      {/* 6. PLACE DETAIL MODAL */}
-      <PlaceDetailModal
-        place={selectedPlaceForModal}
-        onClose={() => setSelectedPlaceForModal(null)}
-        onInviteClick={(place) => setInviteModalPlace(place)}
-      />
+        {selectedPlaceForModal && (
+          <PlaceDetailModal
+            place={selectedPlaceForModal}
+            onClose={() => setSelectedPlaceForModal(null)}
+            onInviteClick={(place) => setInviteModalPlace(place)}
+          />
+        )}
 
-      {/* 7. AJAK NONGKRONG MODAL */}
-      <InviteModal
-        place={inviteModalPlace}
-        onClose={() => setInviteModalPlace(null)}
-      />
+        {inviteModalPlace && (
+          <InviteModal
+            place={inviteModalPlace}
+            onClose={() => setInviteModalPlace(null)}
+          />
+        )}
 
-      {/* 8. LOCATION SELECTOR MODAL */}
-      <LocationModal
-        isOpen={locationModalOpen}
-        onClose={() => setLocationModalOpen(false)}
-        userLocation={userLocation}
-        onSelectLocation={setUserLocation}
-      />
+        {locationModalOpen && (
+          <LocationModal
+            isOpen={locationModalOpen}
+            onClose={() => setLocationModalOpen(false)}
+            userLocation={userLocation}
+            onSelectLocation={setUserLocation}
+          />
+        )}
 
-      {/* 9. AUTH REQUIRED ALERT MODAL */}
-      <AuthAlertModal
-        isOpen={authAlertOpen}
-        onClose={() => setAuthAlertOpen(false)}
-        onNavigate={handleNavigate}
-      />
+        {authAlertOpen && (
+          <AuthAlertModal
+            isOpen={authAlertOpen}
+            onClose={() => setAuthAlertOpen(false)}
+            onNavigate={handleNavigate}
+          />
+        )}
 
-      {/* 10. PARTNERSHIP PROMPT MODAL */}
-      <PartnershipPromptModal
-        isOpen={partnershipModalOpen}
-        onClose={() => setPartnershipModalOpen(false)}
-        onSelectChoice={handlePartnershipModalChoice}
-      />
+        {partnershipModalOpen && (
+          <PartnershipPromptModal
+            isOpen={partnershipModalOpen}
+            onClose={() => setPartnershipModalOpen(false)}
+            onSelectChoice={handlePartnershipModalChoice}
+          />
+        )}
 
-      {currentPage === 'detail' && (
-        <>
+        {currentPage === 'detail' && detailSearchOpen && (
           <ExploreSearchModal
             isOpen={detailSearchOpen}
             onClose={() => setDetailSearchOpen(false)}
@@ -1232,7 +1239,9 @@ function AppContent() {
               handleSelectPlace(chosenPlace);
             }}
           />
+        )}
 
+        {currentPage === 'detail' && detailAiOpen && (
           <ExploreAiModal
             isOpen={detailAiOpen}
             onClose={() => setDetailAiOpen(false)}
@@ -1249,8 +1258,8 @@ function AppContent() {
               handleNavigate('explore');
             }}
           />
-        </>
-      )}
+        )}
+      </Suspense>
     </div>
   );
 }

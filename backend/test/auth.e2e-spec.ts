@@ -30,7 +30,7 @@ interface StoredUser {
   isActive: boolean;
   avatarUrl: string | null;
   phoneNumber: string | null;
-  campus: string;
+  campus: string | null;
   xpPoints: number;
   pointsBalance: number;
   badgeId: string | null;
@@ -121,11 +121,11 @@ function createInMemoryPrisma(initialUsers: StoredUser[]) {
             passwordHash: data.passwordHash,
             refreshTokenHash: null,
             fullName: data.fullName,
-            role: data.role ?? UserRole.MAHASISWA,
+            role: data.role ?? UserRole.USER,
             isActive: data.isActive ?? true,
             avatarUrl: null,
             phoneNumber: data.phoneNumber ?? null,
-            campus: data.campus ?? 'Institut Teknologi Bandung',
+            campus: data.campus ?? null,
             xpPoints: 0,
             pointsBalance: 0,
             badgeId: data.badgeId ?? null,
@@ -213,11 +213,11 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
       },
       {
         id: '30000000-0000-0000-0000-000000000099',
-        email: 'suspended@pnongki.id',
+        email: 'suspended@gmail.com',
         passwordHash,
         refreshTokenHash: null,
         fullName: 'Akun Nonaktif',
-        role: UserRole.MAHASISWA,
+        role: UserRole.USER,
         isActive: false,
         avatarUrl: null,
         phoneNumber: null,
@@ -248,25 +248,24 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
     }
   });
 
-  it('registers a MAHASISWA user with bcrypt hash, rejects duplicate email (409) and invalid inputs (400)', async () => {
+  it('registers a USER with @gmail.com and bcrypt hash, rejects non-gmail/duplicate/invalid inputs', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/auth/register')
       .send({
-        email: 'Baru.Mahasiswa@Kampus.ac.id',
+        email: 'Baru.User@Gmail.com',
         password: 'Password123!',
         fullName: '<b>Budi</b> Santoso',
-        campus: 'ITB',
-        phoneNumber: '081234567890',
       })
       .expect(201);
 
     expect(res.body.accessToken).toBeTypeOf('string');
     expect(res.body.refreshToken).toBeTypeOf('string');
     expect(res.body.user).toMatchObject({
-      email: 'baru.mahasiswa@kampus.ac.id',
+      email: 'baru.user@gmail.com',
       fullName: 'Budi Santoso',
-      role: 'MAHASISWA',
-      campus: 'ITB',
+      role: 'USER',
+      campus: null,
+      phoneNumber: null,
       isActive: true,
     });
     expect(res.body.user.passwordHash).toBeUndefined();
@@ -281,11 +280,20 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/auth/register')
       .send({
-        email: 'baru.mahasiswa@kampus.ac.id',
+        email: 'baru.user@gmail.com',
         password: 'Password123!',
         fullName: 'Duplikat',
       })
       .expect(409);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({
+        email: 'non.gmail@kampus.ac.id',
+        password: 'Password123!',
+        fullName: 'Non Gmail',
+      })
+      .expect(400);
 
     await request(app.getHttpServer())
       .post('/api/auth/register')
@@ -310,7 +318,7 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/auth/login')
       .send({
-        email: 'baru.mahasiswa@kampus.ac.id',
+        email: 'baru.user@gmail.com',
         password: 'WrongPassword!',
       })
       .expect(401);
@@ -318,7 +326,7 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/auth/login')
       .send({
-        email: 'suspended@pnongki.id',
+        email: 'suspended@gmail.com',
         password: 'Password123!',
       })
       .expect(403);
@@ -326,7 +334,7 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
     const loginRes = await request(app.getHttpServer())
       .post('/api/auth/login')
       .send({
-        email: 'baru.mahasiswa@kampus.ac.id',
+        email: 'baru.user@gmail.com',
         password: 'Password123!',
       })
       .expect(200);
@@ -341,8 +349,8 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
       .expect(200);
     expect(meRes.body).toMatchObject({
       id: user.id,
-      email: 'baru.mahasiswa@kampus.ac.id',
-      role: 'MAHASISWA',
+      email: 'baru.user@gmail.com',
+      role: 'USER',
     });
 
     // Reject missing/malformed token and reject refresh token presented as access token
@@ -387,7 +395,7 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
       .expect(401);
   });
 
-  it('enforces 401/403 RBAC across MAHASISWA, OWNER, ADMIN, and SUPER_ADMIN roles', async () => {
+  it('enforces 401/403 RBAC across USER, OWNER, ADMIN, and SUPER_ADMIN roles', async () => {
     await request(app.getHttpServer())
       .get('/api/test-rbac/protected')
       .expect(401);
@@ -400,9 +408,9 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
       return res.body.accessToken as string;
     };
 
-    const [mahasiswaToken, ownerToken, adminToken, superAdminToken] =
+    const [userToken, ownerToken, adminToken, superAdminToken] =
       await Promise.all([
-        loginAs('baru.mahasiswa@kampus.ac.id'),
+        loginAs('baru.user@gmail.com'),
         loginAs('owner@pnongki.id'),
         loginAs('admin@admin.pnongki'),
         loginAs('superadmin@admin.pnongki'),
@@ -410,21 +418,21 @@ describe('Auth & RBAC HTTP Boundary (e2e)', () => {
 
     const protectedRes = await request(app.getHttpServer())
       .get('/api/test-rbac/protected')
-      .set('Authorization', `Bearer ${mahasiswaToken}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .expect(200);
     expect(protectedRes.body.user).toMatchObject({
-      email: 'baru.mahasiswa@kampus.ac.id',
-      role: 'MAHASISWA',
+      email: 'baru.user@gmail.com',
+      role: 'USER',
     });
 
-    // MAHASISWA denied from owner, admin, super_admin
+    // USER denied from owner, admin, super_admin
     await request(app.getHttpServer())
       .get('/api/test-rbac/owner-only')
-      .set('Authorization', `Bearer ${mahasiswaToken}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .expect(403);
     await request(app.getHttpServer())
       .get('/api/test-rbac/admin-area')
-      .set('Authorization', `Bearer ${mahasiswaToken}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .expect(403);
 
     // OWNER allowed on owner-only, denied on admin-area

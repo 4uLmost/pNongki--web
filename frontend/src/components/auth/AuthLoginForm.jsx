@@ -36,7 +36,7 @@ export default function AuthLoginForm({
             required
             value={loginEmail}
             onChange={(e) => setLoginEmail(e.target.value)}
-            placeholder="email@kampus.ac.id"
+            placeholder="nama@gmail.com"
             className="w-full min-h-12 pl-10 pr-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
           />
         </div>

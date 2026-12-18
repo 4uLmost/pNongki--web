@@ -119,7 +119,7 @@ function createStatefulPlaceCrudPrisma() {
       id: '30000000-0000-0000-0000-000000000021',
       email: 'creator@pnongki.id',
       fullName: 'Dewo Pengaju',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       xpPoints: 60,
       pointsBalance: 20,
       badgeId: BADGE_STARTER.id,
@@ -128,7 +128,7 @@ function createStatefulPlaceCrudPrisma() {
       id: '30000000-0000-0000-0000-000000000022',
       email: 'other@pnongki.id',
       fullName: 'Rina Lainnya',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       xpPoints: 10,
       pointsBalance: 10,
       badgeId: BADGE_STARTER.id,
@@ -474,12 +474,12 @@ describe('Places Create (+50 XP) & Delete Authorization HTTP Boundary (e2e)', ()
     creatorToken = await signUserToken(
       creatorId,
       'creator@pnongki.id',
-      UserRole.MAHASISWA,
+      UserRole.USER,
     );
     otherToken = await signUserToken(
       otherId,
       'other@pnongki.id',
-      UserRole.MAHASISWA,
+      UserRole.USER,
     );
     adminToken = await signUserToken(
       adminId,

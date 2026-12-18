@@ -5,10 +5,6 @@ export default function AuthRegisterForm({
   setFullName,
   regEmail,
   setRegEmail,
-  campus,
-  setCampus,
-  phoneNumber,
-  setPhoneNumber,
   regPassword,
   setRegPassword,
   confirmPassword,
@@ -57,46 +53,12 @@ export default function AuthRegisterForm({
           required
           value={regEmail}
           onChange={(e) => setRegEmail(e.target.value)}
-          placeholder="email@kampus.ac.id"
+          placeholder="nama@gmail.com"
           className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
         />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="register-campus" className="block text-xs font-bold text-on-surface mb-1">
-            Kampus / Instansi
-          </label>
-          <input
-            id="register-campus"
-            name="campus"
-            type="text"
-            autoComplete="organization"
-            enterKeyHint="next"
-            value={campus}
-            onChange={(e) => setCampus(e.target.value)}
-            placeholder="Nama kampus Anda"
-            className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="register-phone" className="block text-xs font-bold text-on-surface mb-1">
-            Nomor Telepon
-          </label>
-          <input
-            id="register-phone"
-            name="phoneNumber"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            enterKeyHint="next"
-            value={phoneNumber}
-            onChange={(e) => setPhoneNumber(e.target.value)}
-            placeholder="08xx-xxxx-xxxx"
-            className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline/60 text-base sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface transition-colors"
-          />
-        </div>
+        <p className="text-[11px] text-charcoal-subtle mt-1">
+          Gunakan alamat email aktif berakhiran @gmail.com.
+        </p>
       </div>
 
       <div>
@@ -197,7 +159,7 @@ export default function AuthRegisterForm({
         disabled={isLoading}
         className="w-full min-h-12 py-3 px-6 rounded-xl bg-inverse-surface text-inverse-on-surface hover:bg-black font-bold text-sm shadow-sm transition-colors flex items-center justify-center active:scale-[0.99] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-surface mt-2"
       >
-        {isLoading ? 'Mendaftarkan akun...' : 'Buat Akun Mahasiswa'}
+        {isLoading ? 'Mendaftarkan akun...' : 'Buat Akun'}
       </button>
     </form>
   );

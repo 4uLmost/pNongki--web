@@ -116,7 +116,7 @@ function createStatefulOwnerPortalPrisma() {
       fullName: 'Raka Mahasiswa',
       campus: 'Institut Teknologi Bandung',
       phoneNumber: '081355556666',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
     },
     {
       id: adminId,
@@ -449,7 +449,7 @@ describe('Portal Owner HTTP Boundary (e2e)', () => {
     mahasiswaToken = await signUserToken(
       state.ids.mahasiswaId,
       'mahasiswa@pnongki.id',
-      UserRole.MAHASISWA,
+      UserRole.USER,
     );
     adminToken = await signUserToken(
       state.ids.adminId,

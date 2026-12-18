@@ -21,8 +21,6 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
 
   const [fullName, setFullName] = useState('');
   const [regEmail, setRegEmail] = useState('');
-  const [campus, setCampus] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [agreeTerms, setAgreeTerms] = useState(true);
@@ -45,7 +43,7 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
 
     try {
       const { user: authUser } = await login(loginEmail, loginPassword, { rememberMe });
-      const role = authUser?.role || 'mahasiswa';
+      const role = authUser?.role || 'user';
       const isAdmin = role === 'super_admin' || role === 'admin';
       const isOwner = role === 'owner';
 
@@ -79,7 +77,12 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!cleanRegEmail || !emailRegex.test(cleanRegEmail) || cleanRegEmail.includes('@admin.pnongki')) {
-      setErrorMessage('Gunakan alamat email aktif yang valid (contoh: email@kampus.ac.id).');
+      setErrorMessage('Gunakan alamat email aktif yang valid (contoh: nama@gmail.com).');
+      return;
+    }
+
+    if (!cleanRegEmail.endsWith('@gmail.com')) {
+      setErrorMessage('Gunakan alamat email @gmail.com untuk mendaftar.');
       return;
     }
 
@@ -105,8 +108,6 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
         email: cleanRegEmail,
         password: regPassword,
         fullName: fullName.trim(),
-        campus: campus.trim(),
-        phoneNumber: phoneNumber.trim(),
       });
 
       setSuccessMessage('Pendaftaran berhasil. Mengalihkan ke beranda...');
@@ -130,7 +131,7 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
         <div className="w-full max-w-[460px] mx-auto my-auto">
           <div className="bg-surface-card rounded-3xl p-7 sm:p-9 shadow-xl border border-border-hairline">
             <h1 id="auth-form-heading" className="text-xl sm:text-2xl font-bold text-on-surface mb-4">
-              {mode === 'login' ? 'Masuk ke Akun pNongki!' : 'Daftar Akun Mahasiswa'}
+              {mode === 'login' ? 'Masuk ke Akun pNongki!' : 'Daftar Akun Baru'}
             </h1>
 
               <AuthAlerts
@@ -191,10 +192,6 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
                   setFullName={setFullName}
                   regEmail={regEmail}
                   setRegEmail={setRegEmail}
-                  campus={campus}
-                  setCampus={setCampus}
-                  phoneNumber={phoneNumber}
-                  setPhoneNumber={setPhoneNumber}
                   regPassword={regPassword}
                   setRegPassword={setRegPassword}
                   confirmPassword={confirmPassword}

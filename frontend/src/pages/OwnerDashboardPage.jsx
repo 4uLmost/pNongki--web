@@ -106,7 +106,7 @@ export default function OwnerDashboardPage({
       })
       .catch((err) => {
         setUserPlacesError(
-          err?.message || 'Gagal memuat daftar tempat kelolaan dari server.',
+          err?.message || 'Gagal memuat daftar tempat kelolaan. Silakan coba lagi.',
         );
         setUserPlaces([]);
       })
@@ -126,7 +126,7 @@ export default function OwnerDashboardPage({
       .catch((err) => {
         if (!active) return;
         setUserPlacesError(
-          err?.message || 'Gagal memuat daftar tempat kelolaan dari server.',
+          err?.message || 'Gagal memuat daftar tempat kelolaan. Silakan coba lagi.',
         );
         setUserPlaces([]);
       })
@@ -166,9 +166,9 @@ export default function OwnerDashboardPage({
         .verifyAndSyncOwnerRole()
         .then((res) => {
           if (res?.reverted) {
-            updateUserData({ role: 'MAHASISWA' });
+            updateUserData({ role: 'USER' });
             setRoleNotice(
-              'Role akun Anda disesuaikan kembali menjadi Mahasiswa karena belum ada tempat mitra aktif.',
+              'Peran akun Anda disesuaikan kembali menjadi User karena belum ada tempat mitra aktif.',
             );
           }
         })
@@ -222,7 +222,7 @@ export default function OwnerDashboardPage({
         .catch((err) => {
           if (err?.name === 'AbortError') return;
           setReservationsError(
-            err?.message || 'Gagal mengambil data reservasi dari server.',
+            err?.message || 'Gagal memuat data reservasi. Silakan coba lagi.',
           );
         })
         .finally(() => {
@@ -261,7 +261,7 @@ export default function OwnerDashboardPage({
       .catch((err) => {
         if (err?.name === 'AbortError') return;
         setReservationsError(
-          err?.message || 'Gagal mengambil data reservasi dari server.',
+          err?.message || 'Gagal memuat data reservasi. Silakan coba lagi.',
         );
       })
       .finally(() => {
@@ -466,9 +466,9 @@ export default function OwnerDashboardPage({
       });
       showToast(
         normalizedNext === 'COMPLETED'
-          ? 'Reservasi ditandai selesai di database.'
+          ? 'Reservasi ditandai selesai.'
           : normalizedNext === 'CANCELLED'
-            ? 'Reservasi telah dibatalkan di database.'
+            ? 'Reservasi telah dibatalkan.'
             : 'Status reservasi dipulihkan menjadi Menunggu Hadir.',
       );
     } catch (err) {

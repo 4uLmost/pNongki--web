@@ -295,7 +295,7 @@ export function buildFallbackRecommendations(
   const top = scored.slice(0, limit);
   const topNames = top.map((item) => item.place.name).join(', ');
   return {
-    summary: `Menampilkan ${top.length} spot terbaik dari katalog database (${topNames}) berdasarkan kecocokan kata kunci, fasilitas, rating, dan jarak dari lokasi Anda.`,
+    summary: `Menampilkan ${top.length} spot terbaik (${topNames}) berdasarkan kecocokan kata kunci, fasilitas, rating, dan jarak dari lokasi Anda.`,
     recommendations: top,
   };
 }

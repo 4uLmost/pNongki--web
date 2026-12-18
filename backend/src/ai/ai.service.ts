@@ -313,7 +313,7 @@ export class AiService {
             longitude: originLng,
             isDefault: isDefaultOrigin,
           },
-          fallbackReason: 'Tidak ada kandidat tempat berstatus APPROVED.',
+          fallbackReason: 'Belum ada tempat yang tersedia untuk direkomendasikan.',
         },
       };
     }
@@ -362,15 +362,16 @@ export class AiService {
               ? payload.summary.trim()
               : `Ditemukan ${validated.length} spot terbaik yang sesuai dengan kebutuhan Anda.`;
         } else {
-          fallbackReason = 'Hasil Gemini tidak berisi placeId yang valid di database.';
+          fallbackReason = 'Menampilkan rekomendasi cepat karena hasil asisten AI belum sesuai.';
         }
       } catch (error) {
-        fallbackReason =
-          error instanceof Error ? error.message : 'Layanan Gemini sedang tidak tersedia.';
-        this.logger.warn(`Mengaktifkan fallback pencarian AI: ${fallbackReason}`);
+        const rawErr =
+          error instanceof Error ? error.message : 'Layanan asisten AI sedang sibuk.';
+        this.logger.warn(`Mengaktifkan fallback pencarian AI: ${rawErr}`);
+        fallbackReason = 'Menampilkan rekomendasi cepat karena asisten AI sedang sibuk.';
       }
     } else {
-      fallbackReason = 'Kunci API Gemini belum dikonfigurasi pada server.';
+      fallbackReason = 'Menampilkan rekomendasi cepat karena asisten AI sedang tidak aktif.';
     }
 
     if (source === 'fallback') {
@@ -523,7 +524,7 @@ export class AiService {
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
           error: 'Too Many Requests',
-          message: `Mohon tunggu ${cooldownRemainingSec} detik sebelum melakukan analisis ulang Gemini AI.`,
+          message: `Mohon tunggu ${cooldownRemainingSec} detik sebelum melakukan analisis ulang.`,
           cooldownRemainingSec,
         },
         HttpStatus.TOO_MANY_REQUESTS,
@@ -570,17 +571,18 @@ export class AiService {
           source = 'gemini';
           parsedInsight = normalized;
         } else {
-          fallbackReason = 'Format respons Gemini AI tidak lengkap.';
+          fallbackReason = 'Menampilkan ringkasan cepat karena hasil analisis AI belum lengkap.';
         }
       } catch (error) {
-        fallbackReason =
-          error instanceof Error ? error.message : 'Layanan Gemini sedang tidak tersedia.';
+        const rawErr =
+          error instanceof Error ? error.message : 'Layanan asisten AI sedang sibuk.';
         this.logger.warn(
-          `Mengaktifkan fallback AI Review Insight (${place.id}): ${fallbackReason}`,
+          `Mengaktifkan fallback AI Review Insight (${place.id}): ${rawErr}`,
         );
+        fallbackReason = 'Menampilkan ringkasan cepat karena asisten AI sedang sibuk.';
       }
     } else {
-      fallbackReason = 'Kunci API Gemini belum dikonfigurasi pada server.';
+      fallbackReason = 'Menampilkan ringkasan cepat karena asisten AI sedang tidak aktif.';
     }
 
     const modelName = this.geminiAdapter.getModelName();

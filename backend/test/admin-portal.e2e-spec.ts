@@ -92,7 +92,7 @@ function createStatefulAdminPortalPrisma(defaultPasswordHash: string) {
       passwordHash: defaultPasswordHash,
       refreshTokenHash: 'active-refresh-hash',
       fullName: 'Sinta Mahasiswa',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       isActive: true,
       avatarUrl: null,
       phoneNumber: '081300000004',
@@ -110,7 +110,7 @@ function createStatefulAdminPortalPrisma(defaultPasswordHash: string) {
       passwordHash: defaultPasswordHash,
       refreshTokenHash: null,
       fullName: 'Budi Pemilik Kedai',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       isActive: true,
       avatarUrl: null,
       phoneNumber: '081300000005',
@@ -578,7 +578,7 @@ describe('Admin & Super Admin Portal (HTTP e2e)', () => {
     mahasiswaToken = await signAccess(
       store.ids.mahasiswaId,
       'mahasiswa@pnongki.id',
-      UserRole.MAHASISWA,
+      UserRole.USER,
     );
   });
 

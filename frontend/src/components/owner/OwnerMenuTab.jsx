@@ -150,10 +150,10 @@ export default function OwnerMenuTab({ currentPlace, onPlaceSaved, showToast }) 
     try {
       const res = await api.uploadImage(file, { folder: 'menus' });
       if (!res?.url) {
-        throw new Error('URL foto menu dari Cloudflare R2 tidak tersedia.');
+        throw new Error('Gagal mengunggah foto menu. Silakan coba lagi.');
       }
       setFormState((prev) => ({ ...prev, image: res.url }));
-      showToast('Foto menu diunggah ke Cloudflare R2.');
+      showToast('Foto menu berhasil diunggah.');
     } catch (err) {
       const msg = err?.message || 'Gagal mengunggah foto menu.';
       setActionError(msg);
@@ -196,7 +196,7 @@ export default function OwnerMenuTab({ currentPlace, onPlaceSaved, showToast }) 
       nextItems,
       nextBooks: menuBooks,
       successMessage: editingId
-        ? 'Perubahan item menu tersimpan ke database.'
+        ? 'Perubahan item menu berhasil disimpan.'
         : 'Item menu baru ditambahkan ke daftar menu.',
       onSuccess: resetForm,
     });
@@ -254,7 +254,7 @@ export default function OwnerMenuTab({ currentPlace, onPlaceSaved, showToast }) 
     try {
       const res = await api.uploadImage(file, { folder: 'menus' });
       if (!res?.url) {
-        throw new Error('URL foto buku menu dari Cloudflare R2 tidak tersedia.');
+        throw new Error('Gagal mengunggah foto buku menu. Silakan coba lagi.');
       }
       const nextBooks = [
         ...menuBooks,
@@ -316,7 +316,7 @@ export default function OwnerMenuTab({ currentPlace, onPlaceSaved, showToast }) 
                 {editingId ? 'Ubah Item Menu' : 'Tambah Menu Baru'}
               </h2>
               <p className="text-xs text-charcoal-subtle mt-0.5">
-                Unggah foto menu via Cloudflare R2 dan tandai menu andalan Anda.
+                Unggah foto menu dan tandai menu andalan Anda.
               </p>
             </div>
             {editingId && (
@@ -650,7 +650,7 @@ export default function OwnerMenuTab({ currentPlace, onPlaceSaved, showToast }) 
           <section className="bg-surface-card rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-border-hairline flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-hairline">
               <div>
-                <h2 className="text-base font-bold text-on-surface">Foto Lembar Buku Menu (R2)</h2>
+                <h2 className="text-base font-bold text-on-surface">Foto Lembar Buku Menu</h2>
                 <p className="text-xs text-charcoal-subtle mt-0.5">
                   Unggah foto buku menu fisik agar pengunjung dapat memperbesar daftar lengkap.
                 </p>
@@ -681,7 +681,7 @@ export default function OwnerMenuTab({ currentPlace, onPlaceSaved, showToast }) 
               </span>
               <span className="text-xs font-bold text-on-surface">
                 {isUploadingBookImg
-                  ? 'Mengunggah buku menu ke Cloudflare R2...'
+                  ? 'Mengunggah foto buku menu...'
                   : 'Unggah Foto Lembar Buku Menu'}
               </span>
             </label>

@@ -228,7 +228,7 @@ function AiModalBody({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="px-2 py-0.5 rounded-md bg-inverse-surface text-primary-container text-[10px] font-extrabold uppercase tracking-wider">
                   {result.meta?.source === 'gemini'
-                    ? 'Gemini AI'
+                    ? 'Asisten AI'
                     : 'Pencarian Cerdas'}
                 </span>
                 {result.recommendations?.length > 0 && onShowOnMap && (

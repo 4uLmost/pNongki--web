@@ -33,7 +33,7 @@ export interface AuthUserResponse {
   isActive: boolean;
   avatarUrl: string | null;
   phoneNumber: string | null;
-  campus: string;
+  campus: string | null;
   xpPoints: number;
   pointsBalance: number;
   badgeId: string | null;

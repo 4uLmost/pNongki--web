@@ -48,7 +48,7 @@ export default function ProfilePage({
     campus: currentUser?.campus || '',
     phone: currentUser?.phone || currentUser?.phoneNumber || '',
     avatarUrl: currentUser?.avatarUrl || currentUser?.avatar_url || null,
-    role: currentUser?.role || 'mahasiswa',
+    role: currentUser?.role || 'user',
     xpPoints: currentUser?.xpPoints ?? 0,
     pointsBalance: currentUser?.pointsBalance ?? 0,
     pointsExpiry: '31 Desember 2026',
@@ -226,8 +226,6 @@ export default function ProfilePage({
   };
 
   const [editName, setEditName] = useState(userProfile.name);
-  const [editCampus, setEditCampus] = useState(userProfile.campus || '');
-  const [editPhone, setEditPhone] = useState(userProfile.phone || '');
   const [editAvatarUrl, setEditAvatarUrl] = useState(userProfile.avatarUrl || null);
   const [pendingAvatarPreview, setPendingAvatarPreview] = useState(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -330,7 +328,7 @@ export default function ProfilePage({
       }
     } catch (err) {
       console.error('Error saat sinkronisasi data profil:', err);
-      setProfileLoadError('Gagal menyinkronkan data profil dari database. Pastikan koneksi internet aktif.');
+      setProfileLoadError('Gagal memuat data profil. Periksa koneksi internet Anda lalu coba lagi.');
     } finally {
       setIsLoadingProfileData(false);
       setIsClaimsLoading(false);
@@ -457,15 +455,11 @@ export default function ProfilePage({
     try {
       const saved = await api.updateUserProfile({
         name: updatedName,
-        campus: editCampus.trim() || undefined,
-        phone: editPhone.trim() || null,
         avatarUrl: editAvatarUrl || null,
       });
 
       const resolvedProfile = {
         name: saved?.name || updatedName,
-        campus: saved?.campus ?? editCampus.trim(),
-        phone: saved?.phone ?? editPhone.trim(),
         avatarUrl: saved?.avatarUrl ?? (editAvatarUrl || null),
       };
 
@@ -483,9 +477,6 @@ export default function ProfilePage({
           name: resolvedProfile.name,
           fullName: resolvedProfile.name,
           full_name: resolvedProfile.name,
-          campus: resolvedProfile.campus,
-          phone: resolvedProfile.phone,
-          phoneNumber: resolvedProfile.phone,
           avatarUrl: resolvedProfile.avatarUrl,
           avatar_url: resolvedProfile.avatarUrl,
         });
@@ -527,11 +518,11 @@ export default function ProfilePage({
       }
 
       if (roleReverted) {
-        setUserProfile((prev) => ({ ...prev, role: 'mahasiswa' }));
+        setUserProfile((prev) => ({ ...prev, role: 'user' }));
         if (typeof updateUserData === 'function') {
-          updateUserData({ role: 'MAHASISWA' });
+          updateUserData({ role: 'USER' });
         }
-        showToast(`Kemitraan "${placeName}" dihapus. Status Anda kembali menjadi Mahasiswa.`);
+        showToast(`Kemitraan "${placeName}" dihapus. Status Anda kembali menjadi User.`);
       } else {
         showToast(`Kemitraan "${placeName}" berhasil dihapus.`);
       }
@@ -560,11 +551,11 @@ export default function ProfilePage({
       }
 
       if (roleReverted) {
-        setUserProfile((prev) => ({ ...prev, role: 'mahasiswa' }));
+        setUserProfile((prev) => ({ ...prev, role: 'user' }));
         if (typeof updateUserData === 'function') {
-          updateUserData({ role: 'MAHASISWA' });
+          updateUserData({ role: 'USER' });
         }
-        showToast(`Tempat "${deletingPlace.name}" berhasil dihapus. Status Anda kembali menjadi Mahasiswa.`);
+        showToast(`Tempat "${deletingPlace.name}" berhasil dihapus. Status Anda kembali menjadi User.`);
       } else {
         showToast(`Tempat "${deletingPlace.name}" berhasil dihapus.`);
       }
@@ -682,10 +673,6 @@ export default function ProfilePage({
             email={userProfile.email}
             name={editName}
             setName={setEditName}
-            campus={editCampus}
-            setCampus={setEditCampus}
-            phone={editPhone}
-            setPhone={setEditPhone}
             avatarUrl={editAvatarUrl}
             onAvatarChange={(nextUrl, localPreview) => {
               setEditAvatarUrl(nextUrl);
@@ -724,8 +711,6 @@ export default function ProfilePage({
               avatarPreviewUrl={avatarPreviewUrl}
               onOpenEditProfile={() => {
                 setEditName(userProfile.name);
-                setEditCampus(userProfile.campus || '');
-                setEditPhone(userProfile.phone || '');
                 setEditAvatarUrl(userProfile.avatarUrl || null);
                 setPendingAvatarPreview(null);
                 setIsSettingsOpen(true);

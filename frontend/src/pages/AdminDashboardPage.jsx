@@ -60,7 +60,7 @@ export default function AdminDashboardPage({
     total: 0,
     activeCount: 0,
     suspendedCount: 0,
-    roleCounts: { MAHASISWA: 0, OWNER: 0, ADMIN: 0, SUPER_ADMIN: 0 },
+    roleCounts: { USER: 0, OWNER: 0, ADMIN: 0, SUPER_ADMIN: 0 },
   });
   const [isUsersLoading, setIsUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState(null);
@@ -152,7 +152,7 @@ export default function AdminDashboardPage({
       const data = await api.getAdminPlaces();
       setPlaces(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err.message || 'Gagal mengambil data tempat dari server.');
+      setError(err.message || 'Gagal memuat daftar tempat. Silakan coba lagi.');
     } finally {
       setIsLoading(false);
     }
@@ -185,7 +185,7 @@ export default function AdminDashboardPage({
       const data = await api.getAdminUsers();
       setAdminUsers(Array.isArray(data) ? data : []);
     } catch (err) {
-      setAdminUsersError(err.message || 'Gagal memuat akun admin dari server.');
+      setAdminUsersError(err.message || 'Gagal memuat daftar akun admin. Silakan coba lagi.');
     } finally {
       setIsAdminUsersLoading(false);
     }
@@ -451,7 +451,7 @@ export default function AdminDashboardPage({
       placeId: place.id,
       title: `Hapus Kemitraan "${place.name}"?`,
       description:
-        'Riwayat klaim bisnis tempat ini akan dihapus, ownerId dilepas, dan peran pemilik disinkronkan ulang ke Mahasiswa jika tidak memiliki mitra aktif lain.',
+        'Riwayat klaim bisnis tempat ini akan dihapus dan peran pemilik disinkronkan ulang ke User jika tidak memiliki tempat mitra aktif lainnya.',
       showNoteInput: false,
       confirmLabel: 'Hapus Kemitraan',
       tone: 'danger',

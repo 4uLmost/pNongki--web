@@ -1,12 +1,12 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useMemo, useEffect } from 'react';
 import { useLocation } from '../context/useLocation';
 import LandingHero from '../components/landing/LandingHero';
 import LandingPromoBanner from '../components/landing/LandingPromoBanner';
 import LandingPopularGrid from '../components/landing/LandingPopularGrid';
 import LandingExploreMapBanner from '../components/landing/LandingExploreMapBanner';
 import LandingPartnershipBanner from '../components/landing/LandingPartnershipBanner';
-import ExploreSearchModal from '../components/explore/ExploreSearchModal';
-import ExploreAiModal from '../components/explore/ExploreAiModal';
+const ExploreSearchModal = lazy(() => import('../components/explore/ExploreSearchModal'));
+const ExploreAiModal = lazy(() => import('../components/explore/ExploreAiModal'));
 
 export default function LandingPage({
   places = [],
@@ -101,26 +101,34 @@ export default function LandingPage({
 
       <LandingPartnershipBanner onNavigate={onNavigate} />
 
-      <ExploreSearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        isDesktop={isDesktop}
-        userLocation={userLocation}
-        suggestedPlaces={places}
-        onSubmitQuery={(nextQuery) => onNavigate('explore', { query: nextQuery })}
-        onSelectPlace={onSelectPlace}
-      />
+      {isSearchOpen && (
+        <Suspense fallback={null}>
+          <ExploreSearchModal
+            isOpen={isSearchOpen}
+            onClose={() => setIsSearchOpen(false)}
+            isDesktop={isDesktop}
+            userLocation={userLocation}
+            suggestedPlaces={places}
+            onSubmitQuery={(nextQuery) => onNavigate('explore', { query: nextQuery })}
+            onSelectPlace={onSelectPlace}
+          />
+        </Suspense>
+      )}
 
-      <ExploreAiModal
-        isOpen={isAiOpen}
-        onClose={() => setIsAiOpen(false)}
-        isDesktop={isDesktop}
-        userLocation={userLocation}
-        initialResult={aiResult}
-        onResultReady={setAiResult}
-        onSelectPlace={onSelectPlace}
-        onShowOnMap={() => onNavigate('explore')}
-      />
+      {isAiOpen && (
+        <Suspense fallback={null}>
+          <ExploreAiModal
+            isOpen={isAiOpen}
+            onClose={() => setIsAiOpen(false)}
+            isDesktop={isDesktop}
+            userLocation={userLocation}
+            initialResult={aiResult}
+            onResultReady={setAiResult}
+            onSelectPlace={onSelectPlace}
+            onShowOnMap={() => onNavigate('explore')}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

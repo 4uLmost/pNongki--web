@@ -44,7 +44,7 @@ function resolveTargetStorage(rememberMe) {
 export function normalizeAuthUser(rawUser) {
   if (!rawUser || rawUser.isDemo) return null;
   const fullName = rawUser.fullName || rawUser.full_name || rawUser.name || '';
-  const roleCode = String(rawUser.roleCode || rawUser.role || 'MAHASISWA').toUpperCase();
+  const roleCode = String(rawUser.roleCode || rawUser.role || 'USER').toUpperCase();
   const role = roleCode.toLowerCase();
   const phoneNumber = rawUser.phoneNumber ?? rawUser.phone ?? '';
   const avatarUrl = rawUser.avatarUrl ?? rawUser.avatar_url ?? null;
@@ -286,7 +286,7 @@ async function request(endpoint, options = {}) {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       const error = new Error(
-        extractErrorMessage(errorData, `HTTP ${response.status} saat menghubungi ${endpoint}`),
+        extractErrorMessage(errorData, 'Permintaan tidak dapat diproses. Silakan coba lagi.'),
       );
       error.status = response.status;
       error.data = errorData;
@@ -301,10 +301,10 @@ async function request(endpoint, options = {}) {
       if (externalSignal?.aborted && !timedOut) {
         throw err;
       }
-      throw new Error('Permintaan ke backend API melebihi batas waktu (timeout). Pastikan server backend sedang berjalan.');
+      throw new Error('Koneksi memakan waktu terlalu lama. Silakan coba lagi.');
     }
     if (err.message && err.message.includes('Failed to fetch')) {
-      throw new Error('Tidak dapat terhubung ke server backend API pNongki. Pastikan server backend berjalan di http://localhost:3000.');
+      throw new Error('Tidak dapat terhubung saat ini. Periksa koneksi internet Anda dan coba lagi.');
     }
     throw err;
   }
@@ -517,7 +517,7 @@ function mapReservationToUi(row) {
     placeId: row.placeId || null,
     userId: row.userId || null,
     guestName: row.guestName || 'Tamu',
-    campus: row.campus || 'Mahasiswa',
+    campus: row.campus || 'Pengguna',
     phone: row.phone || '',
     reservationDate,
     date: reservationDate,
@@ -769,7 +769,7 @@ export const api = {
       ...(signal ? { signal } : {}),
     });
     if (!place) {
-      throw new Error('Tempat tidak ditemukan di database.');
+      throw new Error('Tempat tidak ditemukan.');
     }
     return mapDbPlaceToUi(place);
   },
@@ -1018,7 +1018,7 @@ export const api = {
         total: 0,
         activeCount: 0,
         suspendedCount: 0,
-        roleCounts: { MAHASISWA: 0, OWNER: 0, ADMIN: 0, SUPER_ADMIN: 0 },
+        roleCounts: { USER: 0, OWNER: 0, ADMIN: 0, SUPER_ADMIN: 0 },
       },
     };
   },

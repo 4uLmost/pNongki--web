@@ -9,7 +9,7 @@ datasource db {
 }
 
 enum UserRole {
-  MAHASISWA
+  USER
   OWNER
   ADMIN
   SUPER_ADMIN
@@ -114,11 +114,11 @@ model User {
   passwordHash     String    @map("password_hash")
   refreshTokenHash String?   @map("refresh_token_hash")
   fullName         String    @map("full_name")
-  role             UserRole  @default(MAHASISWA)
+  role             UserRole  @default(USER)
   isActive         Boolean   @default(true) @map("is_active")
   avatarUrl        String?   @map("avatar_url")
   phoneNumber      String?   @map("phone_number")
-  campus           String    @default("Institut Teknologi Bandung")
+  campus           String?
   xpPoints         Int       @default(0) @map("xp_points")
   pointsBalance    Int       @default(0) @map("points_balance")
   pointsExpiry     DateTime? @map("points_expiry") @db.Date

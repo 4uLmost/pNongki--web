@@ -63,7 +63,7 @@ export class R2StorageAdapter {
       isPlaceholder(publicUrl)
     ) {
       throw new ServiceUnavailableException(
-        'Konfigurasi Cloudflare R2 belum lengkap di server.',
+        'Layanan unggah foto sedang tidak tersedia. Silakan coba lagi nanti.',
       );
     }
 

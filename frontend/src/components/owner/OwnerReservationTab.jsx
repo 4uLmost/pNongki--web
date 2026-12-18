@@ -70,7 +70,7 @@ export default function OwnerReservationTab({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 id={headingId} className="font-bold text-base sm:text-lg text-on-surface">
-            Daftar Reservasi Meja Mahasiswa
+            Daftar Reservasi Meja
           </h2>
           <p className="text-xs text-charcoal-subtle mt-0.5">
             Kelola status reservasi meja untuk {currentPlace?.name || 'tempat Anda'} secara permanen.
@@ -234,7 +234,7 @@ export default function OwnerReservationTab({
                         {res.guestName}
                       </span>
                       <span className="text-[11px] text-charcoal-subtle block">
-                        {res.campus || 'Mahasiswa'} {res.bookingCode ? `(${res.bookingCode})` : ''}
+                        {res.campus || 'Pengguna'} {res.bookingCode ? `(${res.bookingCode})` : ''}
                       </span>
                       {waNumber ? (
                         <a
@@ -359,7 +359,7 @@ export default function OwnerReservationTab({
             <strong className="text-on-surface">
               {confirmCancelTarget?.reservationDate || confirmCancelTarget?.date}
             </strong>{' '}
-            akan diubah statusnya menjadi Dibatalkan di database.
+            akan diubah statusnya menjadi Dibatalkan.
           </p>
           <div className="flex items-center justify-end gap-2 pt-2">
             <button

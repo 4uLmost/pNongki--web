@@ -307,7 +307,7 @@ export default function ExplorePage({
         setPaginatedPlaces([]);
         setLoadError(
           err.message ||
-            'Gagal memuat daftar tempat dari server database. Silakan periksa koneksi internet Anda.',
+            'Gagal memuat daftar tempat. Periksa koneksi internet Anda lalu coba lagi.',
         );
       } finally {
         if (!isCancelled) {

@@ -263,7 +263,8 @@ describe('AI Smart Recommend HTTP Boundary (e2e)', () => {
       .expect(200);
 
     expect(res.body.meta.source).toBe('fallback');
-    expect(res.body.meta.fallbackReason).toContain('RESOURCE_EXHAUSTED');
+    expect(res.body.meta.fallbackReason).toContain('asisten AI sedang sibuk');
+    expect(res.body.meta.fallbackReason).not.toContain('RESOURCE_EXHAUSTED');
     expect(res.body.recommendations.length).toBeGreaterThan(0);
     expect(res.body.recommendations[0].placeId).toBe('place-approved-2');
   });

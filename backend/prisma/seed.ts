@@ -792,11 +792,11 @@ async function main() {
     },
     {
       id: '30000000-0000-0000-0000-000000000004',
-      email: 'mahasiswa@pnongki.id',
-      fullName: 'Mahasiswa Uji pNongki',
-      role: UserRole.MAHASISWA,
-      campus: 'Institut Teknologi Bandung',
-      phoneNumber: '0813-0000-0004',
+      email: 'user@gmail.com',
+      fullName: 'User Uji pNongki',
+      role: UserRole.USER,
+      campus: null,
+      phoneNumber: null,
       xpPoints: 180,
       pointsBalance: 250,
       badgeId: '00000000-0000-0000-0000-000000000002',
@@ -805,8 +805,9 @@ async function main() {
 
   for (const user of testUsers) {
     await prisma.user.upsert({
-      where: { email: user.email },
+      where: { id: user.id },
       update: {
+        email: user.email,
         fullName: user.fullName,
         role: user.role,
         campus: user.campus,

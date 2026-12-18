@@ -76,7 +76,13 @@ export class AuthService {
 
     if (email.endsWith('@admin.pnongki') || email.includes('@admin.pnongki')) {
       throw new BadRequestException(
-        'Domain email admin tidak dapat didaftarkan melalui registrasi publik.',
+        'Email tersebut tidak dapat digunakan untuk pendaftaran.',
+      );
+    }
+
+    if (!email.endsWith('@gmail.com')) {
+      throw new BadRequestException(
+        'Gunakan alamat email @gmail.com untuk mendaftar.',
       );
     }
 
@@ -101,9 +107,9 @@ export class AuthService {
         email,
         passwordHash,
         fullName: dto.fullName.trim(),
-        role: UserRole.MAHASISWA,
+        role: UserRole.USER,
         isActive: true,
-        campus: dto.campus?.trim() || 'Institut Teknologi Bandung',
+        campus: dto.campus?.trim() || null,
         phoneNumber: dto.phoneNumber?.trim() || null,
         badgeId: starterBadge?.id ?? null,
       },
@@ -148,13 +154,13 @@ export class AuthService {
       );
     } catch {
       throw new UnauthorizedException(
-        'Refresh token tidak valid atau sudah kedaluwarsa.',
+        'Sesi Anda telah berakhir. Silakan masuk kembali.',
       );
     }
 
     if (payload.type !== 'refresh' || !payload.sub) {
       throw new UnauthorizedException(
-        'Refresh token tidak valid atau sudah kedaluwarsa.',
+        'Sesi Anda telah berakhir. Silakan masuk kembali.',
       );
     }
 
@@ -173,7 +179,7 @@ export class AuthService {
     );
     if (!tokenMatches) {
       throw new UnauthorizedException(
-        'Refresh token sudah tidak berlaku. Silakan masuk kembali.',
+        'Sesi Anda sudah tidak berlaku. Silakan masuk kembali.',
       );
     }
 

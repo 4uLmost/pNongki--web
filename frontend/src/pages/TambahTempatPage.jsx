@@ -323,7 +323,7 @@ export default function TambahTempatPage({
       const res = await api.uploadImage(file, { folder: 'places' });
       const uploadedUrl = res?.url;
       if (!uploadedUrl) {
-        throw new Error('URL gambar dari Cloudflare R2 tidak tersedia.');
+        throw new Error('Gagal mengunggah foto. Silakan coba lagi.');
       }
       const previewUrl = trackObjectUrl(file);
       const badgeText =
@@ -348,9 +348,9 @@ export default function TambahTempatPage({
       if (fieldErrors.photos) {
         setFieldErrors((prev) => ({ ...prev, photos: null }));
       }
-      showToast('Foto berhasil diunggah ke Cloudflare R2.');
+      showToast('Foto berhasil diunggah.');
     } catch (err) {
-      const msg = err?.message || 'Gagal mengunggah foto ke Cloudflare R2.';
+      const msg = err?.message || 'Gagal mengunggah foto. Silakan coba lagi.';
       setPhotoUploadError(msg);
       showToast(msg);
     } finally {
@@ -441,7 +441,7 @@ export default function TambahTempatPage({
       const res = await api.uploadImage(file, { folder: 'menus' });
       const uploadedUrl = res?.url;
       if (!uploadedUrl) {
-        throw new Error('URL foto menu dari Cloudflare R2 tidak tersedia.');
+        throw new Error('Gagal mengunggah foto menu. Silakan coba lagi.');
       }
       const previewUrl = trackObjectUrl(file);
       setMenuRecommendations((prev) =>
@@ -453,9 +453,9 @@ export default function TambahTempatPage({
           return { ...item, image: uploadedUrl, previewUrl };
         }),
       );
-      showToast('Foto menu berhasil diunggah ke Cloudflare R2.');
+      showToast('Foto menu berhasil diunggah.');
     } catch (err) {
-      const msg = err?.message || 'Gagal mengunggah foto menu ke Cloudflare R2.';
+      const msg = err?.message || 'Gagal mengunggah foto menu. Silakan coba lagi.';
       setMenuUploadError(msg);
       showToast(msg);
     } finally {
@@ -495,7 +495,7 @@ export default function TambahTempatPage({
       const res = await api.uploadImage(file, { folder: 'menus' });
       const uploadedUrl = res?.url;
       if (!uploadedUrl) {
-        throw new Error('URL foto buku menu dari Cloudflare R2 tidak tersedia.');
+        throw new Error('Gagal mengunggah foto buku menu. Silakan coba lagi.');
       }
       const previewUrl = trackObjectUrl(file);
       setUploadedMenuBookPhotos((prev) => [
@@ -507,10 +507,10 @@ export default function TambahTempatPage({
           previewUrl,
         },
       ]);
-      showToast('Foto buku menu berhasil diunggah ke Cloudflare R2.');
+      showToast('Foto buku menu berhasil diunggah.');
     } catch (err) {
       const msg =
-        err?.message || 'Gagal mengunggah foto buku menu ke Cloudflare R2.';
+        err?.message || 'Gagal mengunggah foto buku menu. Silakan coba lagi.';
       setMenuUploadError(msg);
       showToast(msg);
     } finally {
@@ -904,7 +904,7 @@ export default function TambahTempatPage({
     } catch (err) {
       console.error('Error pengajuan tempat ke admin:', err);
       setSubmitError(
-        err.message || 'Gagal mengirim data tempat ke server.',
+        err.message || 'Gagal mengirim data tempat. Silakan coba lagi.',
       );
       showToast('Pengajuan gagal terkirim. Silakan coba kembali.');
     } finally {

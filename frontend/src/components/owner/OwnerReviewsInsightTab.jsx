@@ -135,7 +135,7 @@ export default function OwnerReviewsInsightTab({
       );
       onReviewReplied?.(updated);
       handleCancelReplyForm();
-      showToast('Balasan resmi pengelola tersimpan di database.');
+      showToast('Balasan resmi pengelola berhasil disimpan.');
     } catch (err) {
       const msg = err?.message || 'Gagal menyimpan balasan ulasan.';
       setReplyError(msg);
@@ -206,7 +206,7 @@ export default function OwnerReviewsInsightTab({
               progress_activity
             </span>
             <p className="text-xs font-semibold text-charcoal-subtle mt-2">
-              Memproses ringkasan ulasan pengunjung bersama Gemini AI...
+              Memproses ringkasan ulasan pengunjung dengan Asisten AI...
             </p>
           </div>
         ) : insightError ? (
@@ -430,7 +430,7 @@ export default function OwnerReviewsInsightTab({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-bold text-sm text-on-surface truncate">
-                          {rev.author || 'Mahasiswa'}
+                          {rev.author || 'Pengguna'}
                         </h3>
                         <span className="px-2 py-0.5 rounded-md bg-surface-card border border-border-hairline text-[11px] font-bold text-on-surface inline-flex items-center gap-1 tabular-nums">
                           <span className="material-symbols-outlined text-[13px] text-primary" aria-hidden="true">

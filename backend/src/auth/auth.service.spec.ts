@@ -42,7 +42,7 @@ describe('AuthService', () => {
     configService = createConfigStub();
   });
 
-  it('rejects public registration with @admin.pnongki email domain', async () => {
+  it('rejects public registration with @admin.pnongki or non-gmail email domain', async () => {
     const prisma = { user: { findUnique: vi.fn() } } as unknown as PrismaService;
     const service = new AuthService(prisma, jwtService, configService);
 
@@ -51,6 +51,14 @@ describe('AuthService', () => {
         email: 'hacker@admin.pnongki',
         password: 'Password123!',
         fullName: 'Hacker',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      service.register({
+        email: 'user@kampus.ac.id',
+        password: 'Password123!',
+        fullName: 'User Non Gmail',
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -65,9 +73,9 @@ describe('AuthService', () => {
 
     await expect(
       service.register({
-        email: 'user@kampus.ac.id',
+        email: 'user@gmail.com',
         password: 'Password123!',
-        fullName: 'Mahasiswa Satu',
+        fullName: 'Pengguna Satu',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
@@ -111,14 +119,15 @@ describe('AuthService', () => {
 
     const service = new AuthService(prisma, jwtService, configService);
     const result = await service.register({
-      email: 'Mahasiswa@Kampus.ac.id',
+      email: 'Pengguna@Gmail.com',
       password: 'Password123!',
-      fullName: 'Mahasiswa Uji',
-      campus: 'ITB',
+      fullName: 'Pengguna Uji',
     });
 
-    expect(result.user.email).toBe('mahasiswa@kampus.ac.id');
-    expect(result.user.role).toBe(UserRole.MAHASISWA);
+    expect(result.user.email).toBe('pengguna@gmail.com');
+    expect(result.user.role).toBe(UserRole.USER);
+    expect(result.user.campus).toBeNull();
+    expect(result.user.phoneNumber).toBeNull();
     expect('passwordHash' in result.user).toBe(false);
     expect('refreshTokenHash' in result.user).toBe(false);
     expect(savedPasswordHash).not.toBe('Password123!');
@@ -136,18 +145,18 @@ describe('AuthService', () => {
           .fn()
           .mockResolvedValueOnce({
             id: 'u1',
-            email: 'a@kampus.ac.id',
+            email: 'a@gmail.com',
             passwordHash: activeHash,
             isActive: true,
-            role: UserRole.MAHASISWA,
+            role: UserRole.USER,
             badge: null,
           })
           .mockResolvedValueOnce({
             id: 'u2',
-            email: 'b@kampus.ac.id',
+            email: 'b@gmail.com',
             passwordHash: activeHash,
             isActive: false,
-            role: UserRole.MAHASISWA,
+            role: UserRole.USER,
             badge: null,
           }),
       },
@@ -156,11 +165,11 @@ describe('AuthService', () => {
     const service = new AuthService(prisma, jwtService, configService);
 
     await expect(
-      service.login({ email: 'a@kampus.ac.id', password: 'WrongPassword!' }),
+      service.login({ email: 'a@gmail.com', password: 'WrongPassword!' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
     await expect(
-      service.login({ email: 'b@kampus.ac.id', password: 'Password123!' }),
+      service.login({ email: 'b@gmail.com', password: 'Password123!' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -168,15 +177,15 @@ describe('AuthService', () => {
     const passwordHash = await hash('Password123!', 10);
     const userRecord = {
       id: 'user-rot-1',
-      email: 'rotasi@kampus.ac.id',
+      email: 'rotasi@gmail.com',
       passwordHash,
       refreshTokenHash: null as string | null,
       fullName: 'Rotasi User',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       isActive: true,
       avatarUrl: null,
       phoneNumber: null,
-      campus: 'ITB',
+      campus: null,
       xpPoints: 0,
       pointsBalance: 0,
       badgeId: starterBadge.id,
@@ -196,7 +205,7 @@ describe('AuthService', () => {
 
     const service = new AuthService(prisma, jwtService, configService);
     const loginResult = await service.login({
-      email: 'rotasi@kampus.ac.id',
+      email: 'rotasi@gmail.com',
       password: 'Password123!',
     });
 
