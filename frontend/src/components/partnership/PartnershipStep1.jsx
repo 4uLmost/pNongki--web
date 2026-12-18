@@ -34,6 +34,8 @@ export default function PartnershipStep1({
             <img
               src={selectedPlace.cover_image_url || selectedPlace.imageUrl}
               alt={selectedPlace.name}
+              loading="lazy"
+              decoding="async"
               className="w-16 h-16 rounded-xl object-cover shrink-0 border border-[#E8E8E4]"
               onError={(e) => {
                 e.target.src = 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=400&q=80';
@@ -135,6 +137,8 @@ export default function PartnershipStep1({
                   <img
                     src={p.cover_image_url || p.imageUrl}
                     alt={p.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[#E8E8E4]"
                     onError={(e) => {
                       e.target.src = 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=300&q=80';

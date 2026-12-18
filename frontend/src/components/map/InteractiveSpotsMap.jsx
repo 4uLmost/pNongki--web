@@ -146,6 +146,7 @@ export default function InteractiveSpotsMap({
   onSelectPlace,
   onResetFilters,
   topRightSlot = null,
+  interactive = true,
 }) {
   const [isLegendOpenMobile, setIsLegendOpenMobile] = useState(false);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
@@ -196,14 +197,23 @@ export default function InteractiveSpotsMap({
 
   return (
     <div
-      className="relative isolate z-0 w-full h-full rounded-2xl overflow-hidden border border-border-hairline bg-surface-container shadow-xs"
-      role="region"
-      aria-label="Peta interaktif lokasi spot nongkrong"
+      className={`relative isolate z-0 w-full h-full rounded-2xl overflow-hidden border border-border-hairline bg-surface-container shadow-xs ${
+        interactive ? '' : 'pointer-events-none select-none'
+      }`}
+      role={interactive ? 'region' : undefined}
+      aria-label={interactive ? 'Peta interaktif lokasi spot nongkrong' : undefined}
+      aria-hidden={interactive ? undefined : 'true'}
     >
       <MapContainer
         center={userOrigin}
         zoom={13}
-        scrollWheelZoom={true}
+        dragging={interactive}
+        touchZoom={interactive}
+        doubleClickZoom={interactive}
+        scrollWheelZoom={interactive}
+        boxZoom={interactive}
+        keyboard={interactive}
+        zoomControl={interactive}
         className="w-full h-full z-0"
       >
         <TileLayer
@@ -235,10 +245,12 @@ export default function InteractiveSpotsMap({
           />
         )}
 
-        <Marker position={userOrigin} icon={USER_LOCATION_ICON} zIndexOffset={900}>
-          <Tooltip direction="top" offset={[0, -10]}>
-            Lokasi Anda: {userLocation?.label || 'Bandung'}
-          </Tooltip>
+        <Marker position={userOrigin} icon={USER_LOCATION_ICON} zIndexOffset={900} interactive={interactive}>
+          {interactive && (
+            <Tooltip direction="top" offset={[0, -10]}>
+              Lokasi Anda: {userLocation?.label || 'Bandung'}
+            </Tooltip>
+          )}
         </Marker>
 
         {validPlaces.map((place) => {
@@ -269,7 +281,9 @@ export default function InteractiveSpotsMap({
               position={[Number(place.latitude), Number(place.longitude)]}
               icon={icon}
               zIndexOffset={zIndexOffset}
+              interactive={interactive}
             >
+              {interactive && (
               <Popup className="pnongki-spot-popup" minWidth={248} maxWidth={264}>
                 <div className="w-[256px] bg-surface-card text-on-surface">
                   <div className="relative w-full h-28 sm:h-36 bg-surface-container overflow-hidden">
@@ -333,12 +347,13 @@ export default function InteractiveSpotsMap({
                   </div>
                 </div>
               </Popup>
+              )}
             </Marker>
           );
         })}
       </MapContainer>
 
-      {!isPopupOpen && (
+      {interactive && !isPopupOpen && (
         <div className="pointer-events-none absolute top-3 left-14 right-14 z-[450] flex flex-wrap items-center gap-2">
           <div className="pointer-events-auto bg-surface-card/95 border border-border-hairline rounded-xl px-3 py-1.5 shadow-xs text-xs font-bold text-on-surface inline-flex items-center gap-2">
             {isLoading ? (
@@ -371,6 +386,7 @@ export default function InteractiveSpotsMap({
         </div>
       )}
 
+      {interactive && (
       <div className="absolute top-3 right-3 z-[450] flex flex-col items-end gap-1.5">
         {topRightSlot}
         <button
@@ -399,8 +415,9 @@ export default function InteractiveSpotsMap({
           </button>
         )}
       </div>
+      )}
 
-      {!isPopupOpen && (
+      {interactive && !isPopupOpen && (
         <div className="absolute bottom-3 left-3 z-[450] max-w-[calc(100%-24px)]">
         <button
           type="button"
@@ -447,7 +464,7 @@ export default function InteractiveSpotsMap({
       </div>
       )}
 
-      {!isLoading && validPlaces.length === 0 && (
+      {interactive && !isLoading && validPlaces.length === 0 && (
         <div className="absolute inset-0 z-[460] flex items-center justify-center p-4 pointer-events-none">
           <div className="pointer-events-auto w-full max-w-xs bg-surface-card/95 border border-border-hairline rounded-2xl p-5 shadow-md text-center">
             <span

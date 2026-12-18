@@ -32,6 +32,7 @@ export default function ExplorePage({
   onSelectPlace,
   initialCategory = 'all',
   initialQuery = '',
+  initialOpenMap = false,
 }) {
   const { location: userLocation, setLocation } = useLocation();
   const savedState = useMemo(() => getSavedExploreState(), []);
@@ -124,6 +125,7 @@ export default function ExplorePage({
     return true;
   });
   const [isMapOpen, setIsMapOpen] = useState(() => {
+    if (initialOpenMap) return true;
     if (savedState && typeof savedState.isMapOpen === 'boolean') return savedState.isMapOpen;
     return typeof window !== 'undefined' ? window.innerWidth >= 1280 : true;
   });
@@ -131,7 +133,7 @@ export default function ExplorePage({
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [mobileFilterDraft, setMobileFilterDraft] = useState(null);
-  const [isMobileMapOpen, setIsMobileMapOpen] = useState(false);
+  const [isMobileMapOpen, setIsMobileMapOpen] = useState(() => Boolean(initialOpenMap && !isDesktop));
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [mapPlaces, setMapPlaces] = useState([]);
   const [isMapLoading, setIsMapLoading] = useState(false);
