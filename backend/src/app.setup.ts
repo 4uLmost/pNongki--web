@@ -1,8 +1,9 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import compression from 'compression';
-import { json, urlencoded } from 'express';
+import { json, type RequestHandler, urlencoded } from 'express';
 import * as helmetModule from 'helmet';
+import type { HelmetOptions } from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { InputSanitizationPipe } from './common/pipes/input-sanitization.pipe.js';
 
@@ -29,14 +30,31 @@ function resolveJsonBodyLimit(rawLimit: string | undefined): number {
   return Math.min(bytes, MAX_JSON_BODY_BYTES);
 }
 
+type HelmetMiddlewareFactory = (
+  options?: Readonly<HelmetOptions>,
+) => RequestHandler;
+
+function resolveHelmetMiddleware(): HelmetMiddlewareFactory {
+  const mod = helmetModule as unknown as {
+    default?: HelmetMiddlewareFactory | { default?: HelmetMiddlewareFactory };
+  };
+  if (typeof mod === 'function') {
+    return mod as unknown as HelmetMiddlewareFactory;
+  }
+  if (typeof mod.default === 'function') {
+    return mod.default;
+  }
+  if (mod.default && typeof mod.default.default === 'function') {
+    return mod.default.default;
+  }
+  throw new Error('Failed to resolve helmet middleware factory.');
+}
+
 export function configureApp(app: INestApplication): void {
   const bodyLimit = resolveJsonBodyLimit(process.env.JSON_BODY_LIMIT);
   const allowedOrigins = parseAllowedOrigins();
   const isVercel = Boolean(process.env.VERCEL);
-  const helmet =
-    typeof helmetModule.default === 'function'
-      ? helmetModule.default
-      : (helmetModule as unknown as typeof helmetModule.default);
+  const helmet = resolveHelmetMiddleware();
 
   app.use(
     helmet({
