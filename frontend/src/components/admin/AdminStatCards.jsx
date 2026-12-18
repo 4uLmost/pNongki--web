@@ -10,7 +10,7 @@ export default function AdminStatCards({
   pendingTempatCount,
   pendingPartnerCount,
   activePartnerCount,
-  totalTempatCount,
+  totalUsersCount,
   totalAdminCount,
   isSuperAdmin,
   onLoadAdminUsers,
@@ -21,183 +21,168 @@ export default function AdminStatCards({
         isSuperAdmin ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-4'
       }`}
     >
-      <div
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
         onClick={() => {
           setActiveTab('approval-tempat');
           setTempatFilter('pending');
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            setActiveTab('approval-tempat');
-            setTempatFilter('pending');
-          }
-        }}
-        className={`p-4 sm:p-5 rounded-2xl border transition-all text-left cursor-pointer ${
+        className={`min-h-11 p-4 sm:p-5 rounded-2xl border transition-colors text-left flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
           activeTab === 'approval-tempat' && tempatFilter === 'pending'
-            ? 'bg-amber-500/10 border-amber-500/40 ring-2 ring-amber-500/20'
-            : 'bg-surface-card border-border-hairline hover:border-outline-variant/60'
+            ? 'bg-amber-50 border-amber-400'
+            : 'bg-surface-card border-border-hairline hover:bg-surface-container-low'
         }`}
       >
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-2 w-full mb-2">
           <span className="text-[11px] font-bold text-charcoal-subtle uppercase tracking-wider">
             Pending Tempat
           </span>
-          <span className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[18px]">pending_actions</span>
+          <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              pending_actions
+            </span>
           </span>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface">
+        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface tabular-nums">
           {pendingTempatCount}
         </div>
         <p className="text-[11px] text-charcoal-subtle mt-1 font-medium">
           Menunggu verifikasi admin
         </p>
-      </div>
+      </button>
 
-      <div
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
         onClick={() => {
           setActiveTab('approval-partner');
           setPartnerFilter('pending');
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            setActiveTab('approval-partner');
-            setPartnerFilter('pending');
-          }
-        }}
-        className={`p-4 sm:p-5 rounded-2xl border transition-all text-left cursor-pointer ${
+        className={`min-h-11 p-4 sm:p-5 rounded-2xl border transition-colors text-left flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
           activeTab === 'approval-partner' && partnerFilter === 'pending'
-            ? 'bg-purple-500/10 border-purple-500/40 ring-2 ring-purple-500/20'
-            : 'bg-surface-card border-border-hairline hover:border-outline-variant/60'
+            ? 'bg-primary-container/50 border-primary/50'
+            : 'bg-surface-card border-border-hairline hover:bg-surface-container-low'
         }`}
       >
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-2 w-full mb-2">
           <span className="text-[11px] font-bold text-charcoal-subtle uppercase tracking-wider">
             Pending Mitra
           </span>
-          <span className="w-7 h-7 rounded-lg bg-purple-500/20 text-purple-700 dark:text-purple-300 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[18px]">handshake</span>
+          <span className="w-7 h-7 rounded-lg bg-primary-container text-on-primary-fixed flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              handshake
+            </span>
           </span>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface">
+        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface tabular-nums">
           {pendingPartnerCount}
         </div>
         <p className="text-[11px] text-charcoal-subtle mt-1 font-medium">
           Pengajuan kemitraan baru
         </p>
-      </div>
+      </button>
 
-      <div
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
         onClick={() => {
           setActiveTab('approval-partner');
           setPartnerFilter('active');
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            setActiveTab('approval-partner');
-            setPartnerFilter('active');
-          }
-        }}
-        className={`p-4 sm:p-5 rounded-2xl border transition-all text-left cursor-pointer ${
+        className={`min-h-11 p-4 sm:p-5 rounded-2xl border transition-colors text-left flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
           activeTab === 'approval-partner' && partnerFilter === 'active'
-            ? 'bg-emerald-500/10 border-emerald-500/40 ring-2 ring-emerald-500/20'
-            : 'bg-surface-card border-border-hairline hover:border-outline-variant/60'
+            ? 'bg-emerald-50 border-emerald-400'
+            : 'bg-surface-card border-border-hairline hover:bg-surface-container-low'
         }`}
       >
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-2 w-full mb-2">
           <span className="text-[11px] font-bold text-charcoal-subtle uppercase tracking-wider">
             Mitra Resmi
           </span>
-          <span className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[18px]">verified</span>
+          <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              verified
+            </span>
           </span>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface">
+        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface tabular-nums">
           {activePartnerCount}
         </div>
         <p className="text-[11px] text-charcoal-subtle mt-1 font-medium">
           Tempat berlabel Official Partner
         </p>
-      </div>
+      </button>
 
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => {
-          setActiveTab('approval-tempat');
-          setTempatFilter('all');
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            setActiveTab('approval-tempat');
-            setTempatFilter('all');
-          }
-        }}
-        className={`p-4 sm:p-5 rounded-2xl border transition-all text-left cursor-pointer ${
-          activeTab === 'approval-tempat' && tempatFilter === 'all'
-            ? 'bg-primary/10 border-primary/40 ring-2 ring-primary/20'
-            : 'bg-surface-card border-border-hairline hover:border-outline-variant/60'
+      <button
+        type="button"
+        onClick={() => setActiveTab('manajemen-user')}
+        className={`min-h-11 p-4 sm:p-5 rounded-2xl border transition-colors text-left flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+          activeTab === 'manajemen-user'
+            ? 'bg-surface-container border-on-surface/30'
+            : 'bg-surface-card border-border-hairline hover:bg-surface-container-low'
         }`}
       >
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-2 w-full mb-2">
           <span className="text-[11px] font-bold text-charcoal-subtle uppercase tracking-wider">
-            Total Tempat
+            Total Pengguna
           </span>
-          <span className="w-7 h-7 rounded-lg bg-surface-container text-primary flex items-center justify-center">
-            <span className="material-symbols-outlined text-[18px]">storefront</span>
+          <span className="w-7 h-7 rounded-lg bg-surface-container text-primary flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              group
+            </span>
           </span>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface">
-          {totalTempatCount}
+        <div className="text-2xl sm:text-3xl font-extrabold text-on-surface tabular-nums">
+          {totalUsersCount}
         </div>
         <p className="text-[11px] text-charcoal-subtle mt-1 font-medium">
-          Seluruh rekaman di Supabase
+          Akun terdaftar di pNongki!
         </p>
-      </div>
+      </button>
 
       {isSuperAdmin && (
-        <div
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
           onClick={() => {
             setActiveTab('kelola-admin');
-            if (onLoadAdminUsers) onLoadAdminUsers();
+            onLoadAdminUsers?.();
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              setActiveTab('kelola-admin');
-              if (onLoadAdminUsers) onLoadAdminUsers();
-            }
-          }}
-          className={`p-4 sm:p-5 rounded-2xl border transition-all text-left cursor-pointer ${
+          className={`min-h-11 p-4 sm:p-5 rounded-2xl border transition-colors text-left flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
             activeTab === 'kelola-admin'
-              ? 'bg-purple-600/10 border-purple-600/40 ring-2 ring-purple-600/20'
-              : 'bg-surface-card border-border-hairline hover:border-outline-variant/60'
+              ? 'bg-inverse-surface text-inverse-on-surface border-inverse-surface'
+              : 'bg-surface-card border-border-hairline hover:bg-surface-container-low'
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider">
+          <div className="flex items-center justify-between gap-2 w-full mb-2">
+            <span
+              className={`text-[11px] font-bold uppercase tracking-wider ${
+                activeTab === 'kelola-admin' ? 'text-primary-container' : 'text-charcoal-subtle'
+              }`}
+            >
               Tim Admin
             </span>
-            <span className="w-7 h-7 rounded-lg bg-purple-600/20 text-purple-700 dark:text-purple-300 flex items-center justify-center">
-              <span className="material-symbols-outlined text-[18px]">badge</span>
+            <span
+              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                activeTab === 'kelola-admin'
+                  ? 'bg-white/15 text-primary-container'
+                  : 'bg-inverse-surface text-primary-container'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                shield_person
+              </span>
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-on-surface">
-            {totalAdminCount || 2}
+          <div className="text-2xl sm:text-3xl font-extrabold tabular-nums">
+            {totalAdminCount}
           </div>
-          <p className="text-[11px] text-charcoal-subtle mt-1 font-medium">
-            Admin terdaftar di pNongki!
+          <p
+            className={`text-[11px] mt-1 font-medium ${
+              activeTab === 'kelola-admin' ? 'text-inverse-on-surface/80' : 'text-charcoal-subtle'
+            }`}
+          >
+            Admin &amp; Super Admin aktif
           </p>
-        </div>
+        </button>
       )}
     </div>
   );
 }
-
