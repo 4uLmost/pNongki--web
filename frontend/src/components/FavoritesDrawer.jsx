@@ -85,6 +85,8 @@ export default function FavoritesDrawer({
                 <img
                   src={favPlace.imageUrl}
                   alt={favPlace.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-20 h-20 rounded-xl object-cover shrink-0 border border-border-hairline"
                 />
                 <div className="flex-1 min-w-0 flex flex-col gap-1">

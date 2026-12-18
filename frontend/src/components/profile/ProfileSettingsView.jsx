@@ -92,6 +92,8 @@ export default function ProfileSettingsView({
               <img
                 src={displayedAvatar}
                 alt="Preview foto profil"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover"
                 onError={() => setImgLoadFailed(true)}
               />

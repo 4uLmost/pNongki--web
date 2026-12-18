@@ -92,6 +92,8 @@ export default function RewardCatalogTab({
                     <img
                       src={reward.imageUrl}
                       alt={reward.title}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                     />
                     <span

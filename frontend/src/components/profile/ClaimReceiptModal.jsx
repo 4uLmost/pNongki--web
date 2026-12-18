@@ -173,6 +173,8 @@ export default function ClaimReceiptModal({
                         `PNONGKI-PROMO:${ticket.voucherCode || ticket.claimCode}:${qrToken}`
                       )}`}
                       alt="QR Code Voucher"
+                      loading="lazy"
+                      decoding="async"
                       className="w-36 h-36 object-contain"
                       onError={() => setQrImgError(true)}
                     />

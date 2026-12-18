@@ -20,7 +20,6 @@ import ActivityTab from '../components/profile/ActivityTab';
 import ConfirmExchangeModal from '../components/profile/ConfirmExchangeModal';
 import SuccessRedeemModal from '../components/profile/SuccessRedeemModal';
 import ClaimReceiptModal from '../components/profile/ClaimReceiptModal';
-import EditPlaceModal from '../components/profile/EditPlaceModal';
 import DeletePlaceModal from '../components/profile/DeletePlaceModal';
 import LevelMembershipModal from '../components/profile/LevelMembershipModal';
 
@@ -31,6 +30,8 @@ export default function ProfilePage({
   onToggleFavorite,
   places = [],
   initialTab,
+  returnToast = '',
+  onConsumeReturnToast = null,
   scrollToRewards = false,
   currentUser = null,
   isDesktop = true,
@@ -80,10 +81,9 @@ export default function ProfilePage({
   );
   const [selectedRewardType, setSelectedRewardType] = useState('all');
   const [rewards, setRewards] = useState([]);
-  const [toastMessage, setToastMessage] = useState('');
+  const [toastMessage, setToastMessage] = useState(() => returnToast || '');
 
   const [myPlaces, setMyPlaces] = useState([]);
-  const [editingPlace, setEditingPlace] = useState(null);
   const [deletingPlace, setDeletingPlace] = useState(null);
 
   const [businessClaims, setBusinessClaims] = useState([]);
@@ -341,6 +341,15 @@ export default function ProfilePage({
     loadProfileData();
   }, [currentUser?.id]);
 
+  useEffect(() => {
+    if (!returnToast) return undefined;
+    const timer = setTimeout(() => {
+      setToastMessage('');
+    }, 3500);
+    onConsumeReturnToast?.();
+    return () => clearTimeout(timer);
+  }, [returnToast, onConsumeReturnToast]);
+
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -492,26 +501,6 @@ export default function ProfilePage({
     }
   };
 
-  const handleSavePlaceEdit = (e) => {
-    e.preventDefault();
-    if (!editingPlace) return;
-
-    setMyPlaces((prev) =>
-      prev.map((item) =>
-        item.id === editingPlace.id
-          ? {
-              ...editingPlace,
-              status: 'pending_audit',
-              auditNote: 'Perubahan data berhasil dikirim dan sedang dalam proses kurasi audit Admin pNongki.',
-              lastUpdated: 'Baru saja (Menunggu Audit)',
-            }
-          : item
-      )
-    );
-    setEditingPlace(null);
-    showToast('Perubahan tempat berhasil disimpan! Menunggu audit kembali oleh admin.');
-  };
-
   const [isDeletingClaimId, setIsDeletingClaimId] = useState(null);
 
   const handleDeleteClaim = async (claim) => {
@@ -598,7 +587,14 @@ export default function ProfilePage({
           profileLoadError={profileLoadError}
           loadProfileData={loadProfileData}
           onNavigate={onNavigate}
-          setEditingPlace={setEditingPlace}
+          onEditPlace={(place) =>
+            onNavigate &&
+            onNavigate('edit-tempat', {
+              place,
+              returnPage: 'profile',
+              returnTab: 'tempat-saya',
+            })
+          }
           setDeletingPlace={setDeletingPlace}
         />
       );
@@ -808,13 +804,6 @@ export default function ProfilePage({
         handleRefreshQr={handleRefreshQr}
         onClose={() => setActiveReceiptModal(null)}
         showToast={showToast}
-      />
-
-      <EditPlaceModal
-        editingPlace={editingPlace}
-        setEditingPlace={setEditingPlace}
-        onSubmit={handleSavePlaceEdit}
-        onClose={() => setEditingPlace(null)}
       />
 
       <DeletePlaceModal

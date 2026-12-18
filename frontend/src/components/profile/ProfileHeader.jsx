@@ -58,6 +58,8 @@ export default function ProfileHeader({
                 <img
                   src={resolvedAvatar}
                   alt={`Foto profil ${userProfile.name}`}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                   onError={() => setAvatarLoadError(true)}
                 />
@@ -80,8 +82,20 @@ export default function ProfileHeader({
               </h1>
               {userLevel && (
                 <span
-                  className={`text-xs px-2.5 py-0.5 rounded-lg border inline-flex items-center shadow-2xs ${userLevel.profileBadgeStyle}`}
+                  className={`text-xs px-2.5 py-0.5 rounded-lg border inline-flex items-center gap-1.5 shadow-2xs ${userLevel.profileBadgeStyle}`}
                 >
+                  {userLevel.badgeColor && (
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: userLevel.badgeColor }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {userLevel.icon && (
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      {userLevel.icon}
+                    </span>
+                  )}
                   <span>{userLevel.name}</span>
                 </span>
               )}
@@ -123,13 +137,13 @@ export default function ProfileHeader({
                 Ajukan bisnis anda
               </h3>
               {hasApprovedClaim ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-300">
-                  <span className="material-symbols-outlined text-[13px]">verified</span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">verified</span>
                   <span>Mitra Resmi Terverifikasi</span>
                 </span>
               ) : hasPendingClaim ? (
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                  <span className="material-symbols-outlined text-[13px] animate-pulse">hourglass_top</span>
+                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">hourglass_top</span>
                   <span>Pengajuan Sedang Ditinjau Admin</span>
                 </span>
               ) : null}

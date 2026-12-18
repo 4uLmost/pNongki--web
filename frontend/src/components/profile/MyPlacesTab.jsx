@@ -6,6 +6,7 @@ export default function MyPlacesTab({
   profileLoadError,
   loadProfileData,
   onNavigate,
+  onEditPlace,
   setEditingPlace,
   setDeletingPlace,
 }) {
@@ -143,6 +144,8 @@ export default function MyPlacesTab({
                         <img
                           src={place.imageUrl}
                           alt={place.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-12 h-12 md:w-14 md:h-14 rounded-2xl object-cover shrink-0 border border-border-hairline"
                         />
                         <div className="min-w-0">
@@ -235,8 +238,8 @@ export default function MyPlacesTab({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setEditingPlace(place)}
-                          className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-border-hairline text-on-surface text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          onClick={() => (onEditPlace ? onEditPlace(place) : setEditingPlace?.(place))}
+                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-border-hairline text-on-surface text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                           title="Edit Tempat"
                         >
                           <span className="material-symbols-outlined text-[15px]">edit</span>

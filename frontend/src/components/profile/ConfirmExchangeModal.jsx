@@ -61,6 +61,8 @@ export default function ConfirmExchangeModal({
           <img
             src={confirmingReward.imageUrl}
             alt={confirmingReward.title}
+            loading="lazy"
+            decoding="async"
             className="w-14 h-14 rounded-xl object-cover shrink-0 border border-border-hairline"
           />
           <div className="min-w-0 flex-1">

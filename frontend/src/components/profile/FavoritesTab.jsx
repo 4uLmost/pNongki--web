@@ -44,6 +44,8 @@ export default function FavoritesTab({
                   <img
                     src={place.imageUrl}
                     alt={place.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <button

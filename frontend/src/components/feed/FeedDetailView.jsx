@@ -171,6 +171,8 @@ export default function FeedDetailView({
               alt="Lampiran postingan"
               width={720}
               height={420}
+              loading="lazy"
+              decoding="async"
               onError={() => setImageFailed(true)}
               className="w-full h-auto object-cover max-h-[500px]"
             />

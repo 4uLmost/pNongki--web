@@ -80,6 +80,8 @@ export default function FeedRightSidebar({
                 <img
                   src={place.imageUrl || place.image || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=300&q=80'}
                   alt={place.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-12 h-12 rounded-xl object-cover shrink-0 bg-surface-container"
                 />
                 <div className="min-w-0 flex-1">
@@ -135,6 +137,8 @@ export default function FeedRightSidebar({
                   <img
                     src={place.imageUrl || place.image || 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=300&q=80'}
                     alt={place.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-11 h-11 rounded-xl object-cover shrink-0 bg-surface-container"
                   />
                   <div className="min-w-0 flex-1">
