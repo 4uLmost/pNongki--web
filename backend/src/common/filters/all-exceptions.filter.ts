@@ -15,6 +15,7 @@ const HTTP_ERROR_LABELS: Record<number, string> = {
   403: 'Forbidden',
   404: 'Not Found',
   409: 'Conflict',
+  413: 'Payload Too Large',
   429: 'Too Many Requests',
   500: 'Internal Server Error',
 };
@@ -93,6 +94,32 @@ export class AllExceptionsFilter implements ExceptionFilter {
         error: obj.error || HTTP_ERROR_LABELS[statusCode] || 'Error',
         message: obj.message ?? exception.message,
       };
+    }
+
+    if (typeof exception === 'object' && exception !== null) {
+      const expressErr = exception as {
+        type?: unknown;
+        status?: unknown;
+        statusCode?: unknown;
+      };
+      if (
+        expressErr.type === 'entity.too.large' ||
+        expressErr.status === HttpStatus.PAYLOAD_TOO_LARGE ||
+        expressErr.statusCode === HttpStatus.PAYLOAD_TOO_LARGE
+      ) {
+        return {
+          statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
+          error: HTTP_ERROR_LABELS[413],
+          message: 'Ukuran payload JSON melebihi batas maksimal 2 MB.',
+        };
+      }
+      if (expressErr.type === 'entity.parse.failed') {
+        return {
+          statusCode: HttpStatus.BAD_REQUEST,
+          error: HTTP_ERROR_LABELS[400],
+          message: 'Format JSON tidak valid.',
+        };
+      }
     }
 
     const trace = exception instanceof Error ? exception.stack : String(exception);

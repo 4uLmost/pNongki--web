@@ -94,4 +94,23 @@ describe('AllExceptionsFilter', () => {
       }),
     );
   });
+
+  it('maps Express body-parser entity.too.large to 413 Payload Too Large', () => {
+    const { host, status, json } = createMockHost('/api/places');
+    const oversizedErr = Object.assign(new Error('request entity too large'), {
+      type: 'entity.too.large',
+      status: 413,
+      statusCode: 413,
+    });
+    filter.catch(oversizedErr, host);
+
+    expect(status).toHaveBeenCalledWith(413);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 413,
+        error: 'Payload Too Large',
+        path: '/api/places',
+      }),
+    );
+  });
 });

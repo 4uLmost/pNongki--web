@@ -102,6 +102,21 @@ describe('NestJS HTTP Pipeline (e2e)', () => {
       scheme: 'bearer',
     });
     expect(res.body.paths).toHaveProperty('/api/health');
+    expect(res.body.paths).toHaveProperty('/api/auth/login');
+    expect(res.body.paths).toHaveProperty('/api/upload');
+    expect(res.body.paths).toHaveProperty('/api/places');
+    expect(res.body.paths).toHaveProperty('/api/posts');
+    expect(res.body.paths).toHaveProperty('/api/rewards');
+    expect(res.body.paths).toHaveProperty('/api/users/profile');
+    expect(res.body.paths).toHaveProperty('/api/ai/recommend');
+  });
+
+  it('rejects JSON payloads larger than 2 MB with 413', async () => {
+    const oversizedName = 'a'.repeat(2 * 1024 * 1024 + 512);
+    await request(app.getHttpServer())
+      .post('/api/test-pipeline/echo')
+      .send({ name: oversizedName })
+      .expect(413);
   });
 
   it('rejects invalid and non-whitelisted DTO payloads with uniform 400 error', async () => {

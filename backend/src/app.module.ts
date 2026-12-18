@@ -12,7 +12,6 @@ import { GamificationModule } from './gamification/gamification.module.js';
 import { PlacesModule } from './places/places.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RewardsModule } from './rewards/rewards.module.js';
-import { SupabaseModule } from './supabase/supabase.module.js';
 import { UploadModule } from './upload/upload.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -32,7 +31,6 @@ import { UsersModule } from './users/users.module.js';
     AuthModule,
     UploadModule,
     AiModule,
-    SupabaseModule,
     PlacesModule,
     FeedsModule,
     RewardsModule,

@@ -6,16 +6,31 @@ import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { InputSanitizationPipe } from './common/pipes/input-sanitization.pipe.js';
 
+const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
+
 function parseAllowedOrigins(): string[] {
   const raw = process.env.FRONTEND_URL || 'http://localhost:5173';
   return raw
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 }
 
+function resolveJsonBodyLimit(rawLimit: string | undefined): number {
+  const normalized = (rawLimit || '2mb').trim().toLowerCase();
+  const match = /^(\d+(?:\.\d+)?)\s*(b|kb|mb)?$/.exec(normalized);
+  if (!match) return MAX_JSON_BODY_BYTES;
+
+  const amount = Number(match[1]);
+  const unit = match[2] || 'b';
+  const multiplier = unit === 'mb' ? 1024 * 1024 : unit === 'kb' ? 1024 : 1;
+  const bytes = Math.floor(amount * multiplier);
+  if (!Number.isFinite(bytes) || bytes <= 0) return MAX_JSON_BODY_BYTES;
+  return Math.min(bytes, MAX_JSON_BODY_BYTES);
+}
+
 export function configureApp(app: INestApplication): void {
-  const bodyLimit = process.env.JSON_BODY_LIMIT || '50mb';
+  const bodyLimit = resolveJsonBodyLimit(process.env.JSON_BODY_LIMIT);
   const allowedOrigins = parseAllowedOrigins();
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
@@ -28,7 +43,8 @@ export function configureApp(app: INestApplication): void {
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      const normalizedOrigin = origin?.replace(/\/+$/, '');
+      if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
         callback(null, true);
         return;
       }
