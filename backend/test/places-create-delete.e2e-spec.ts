@@ -172,6 +172,14 @@ function createStatefulPlaceCrudPrisma() {
         return places
           .filter((p) => {
             if (where?.status && p.status !== where.status) return false;
+            if (where?.OR) {
+              const matchesOr = where.OR.some(
+                (cond: any) =>
+                  (cond.ownerId && p.ownerId === cond.ownerId) ||
+                  (cond.addedById && p.addedById === cond.addedById),
+              );
+              if (!matchesOr) return false;
+            }
             if (where?.addedById && p.addedById !== where.addedById) return false;
             return true;
           })
