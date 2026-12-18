@@ -32,8 +32,14 @@ function resolveJsonBodyLimit(rawLimit: string | undefined): number {
 export function configureApp(app: INestApplication): void {
   const bodyLimit = resolveJsonBodyLimit(process.env.JSON_BODY_LIMIT);
   const allowedOrigins = parseAllowedOrigins();
+  const isVercel = Boolean(process.env.VERCEL);
 
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      ...(isVercel ? { contentSecurityPolicy: false } : {}),
+    }),
+  );
   app.use(compression());
   app.use(json({ limit: bodyLimit }));
   app.use(urlencoded({ extended: true, limit: bodyLimit }));
@@ -82,5 +88,15 @@ export function configureApp(app: INestApplication): void {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document, {
     swaggerOptions: { persistAuthorization: true },
+    ...(isVercel
+      ? {
+          customCssUrl:
+            'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.35.0/swagger-ui.css',
+          customJs: [
+            'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.35.0/swagger-ui-bundle.js',
+            'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.35.0/swagger-ui-standalone-preset.js',
+          ],
+        }
+      : {}),
   });
 }
