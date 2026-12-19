@@ -304,8 +304,6 @@ export default function ProfilePage({
             pointsExpiry: profile.pointsExpiry || prev.pointsExpiry,
           }));
           setEditName(profile.name || '');
-          setEditCampus(profile.campus || '');
-          setEditPhone(profile.phone || '');
           setEditAvatarUrl(profile.avatarUrl || null);
         }
         if (Array.isArray(backendClaims)) {
