@@ -15,6 +15,7 @@ export default function ProfileSettingsView({
   isSaving = false,
   onSubmit,
   onCancel,
+  onResetPassword,
 }) {
   const fileInputRef = useRef(null);
   const previewObjectUrlRef = useRef(null);
@@ -213,6 +214,28 @@ export default function ProfileSettingsView({
             className="w-full min-h-11 px-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-on-surface"
           />
         </div>
+
+        {onResetPassword && (
+          <div className="p-4 rounded-2xl bg-surface-container-low border border-border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-on-surface">Keamanan Akun</p>
+              <p className="text-[11px] text-charcoal-subtle mt-0.5 leading-relaxed">
+                Ganti kata sandi akun Anda melalui halaman Reset Password.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isSaving || isUploadingAvatar}
+              onClick={onResetPassword}
+              className="min-h-11 px-4 rounded-xl bg-surface-card hover:bg-surface-container border border-border-hairline text-xs font-bold text-on-surface inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                lock_reset
+              </span>
+              <span>Reset Password</span>
+            </button>
+          </div>
+        )}
 
         <div className="pt-3 border-t border-border-hairline flex items-center justify-end gap-2">
           <button
