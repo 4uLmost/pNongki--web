@@ -19,6 +19,7 @@ import {
   calculateHaversineKm,
   isPlace24Hours,
   isPlaceOpenNow,
+  resolvePlaceCategories,
   resolvePlaceWhere,
 } from '../places/places.utils.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -26,18 +27,25 @@ import {
   AI_CACHE_TTL_MS,
   AI_INSIGHT_COOLDOWN_MS,
   MAX_INSIGHT_REVIEWS,
+  type AdminAuditMode,
   type GroundedAiRecommendation,
   type RawAiRecommendationItem,
   type ReviewInsightSentiment,
   type StoredReviewInsightCache,
+  type StructuredAdminAuditPayload,
+  buildAdminAuditSystemInstruction,
+  buildFallbackAdminAudit,
   buildFallbackRecommendations,
   buildFallbackReviewInsight,
+  findPotentialDuplicatePlaces,
+  normalizeAdminAuditPayload,
   normalizePromptCacheKey,
   normalizeReviewInsightPayload,
   parseCachedReviewInsight,
   toCompactPromptCandidate,
   validateAndHydrateAiRecommendations,
 } from './ai.utils.js';
+import { AdminAuditDto } from './dto/admin-audit.dto.js';
 import { PlaceReviewInsightDto } from './dto/place-review-insight.dto.js';
 import { RecommendPlacesDto } from './dto/recommend-places.dto.js';
 import {
@@ -136,6 +144,67 @@ const REVIEW_INSIGHT_RESPONSE_SCHEMA = {
   },
   required: ['overallSentiment', 'summary', 'strengths', 'weaknesses', 'actionItems'],
 };
+
+const ADMIN_AUDIT_RESPONSE_SCHEMA = {
+  type: GEMINI_SCHEMA_TYPES.OBJECT,
+  properties: {
+    recommendation: {
+      type: GEMINI_SCHEMA_TYPES.STRING,
+      enum: ['APPROVE', 'REVIEW_MANUAL', 'REJECT'],
+      description: 'Rekomendasi awal moderasi untuk Admin',
+    },
+    qualityScore: {
+      type: GEMINI_SCHEMA_TYPES.NUMBER,
+      description: 'Skor kelengkapan dan kelayakan data 0 sampai 100',
+    },
+    summary: {
+      type: GEMINI_SCHEMA_TYPES.STRING,
+      description: 'Ringkasan hasil audit 1-2 kalimat bahasa Indonesia tanpa em dash',
+    },
+    flags: {
+      type: GEMINI_SCHEMA_TYPES.ARRAY,
+      items: {
+        type: GEMINI_SCHEMA_TYPES.OBJECT,
+        properties: {
+          code: { type: GEMINI_SCHEMA_TYPES.STRING },
+          severity: {
+            type: GEMINI_SCHEMA_TYPES.STRING,
+            enum: ['HIGH', 'MEDIUM', 'LOW'],
+          },
+          message: { type: GEMINI_SCHEMA_TYPES.STRING },
+        },
+        required: ['code', 'severity', 'message'],
+      },
+    },
+    strengths: {
+      type: GEMINI_SCHEMA_TYPES.ARRAY,
+      items: { type: GEMINI_SCHEMA_TYPES.STRING },
+    },
+    suggestedNote: {
+      type: GEMINI_SCHEMA_TYPES.STRING,
+      description: 'Draf catatan moderasi sopan untuk pengaju, maks 450 karakter',
+    },
+  },
+  required: [
+    'recommendation',
+    'qualityScore',
+    'summary',
+    'flags',
+    'strengths',
+    'suggestedNote',
+  ],
+};
+
+export interface AiAdminAuditResponse extends StructuredAdminAuditPayload {
+  placeId: string;
+  mode: AdminAuditMode;
+  meta: {
+    source: 'gemini' | 'fallback';
+    model: string;
+    analyzedAt: string;
+    fallbackReason?: string;
+  };
+}
 
 export interface AiReviewInsightResponse {
   placeId: string;
@@ -313,7 +382,7 @@ export class AiService {
             longitude: originLng,
             isDefault: isDefaultOrigin,
           },
-          fallbackReason: 'Tidak ada kandidat tempat berstatus APPROVED.',
+          fallbackReason: 'Belum ada tempat yang tersedia untuk direkomendasikan.',
         },
       };
     }
@@ -362,15 +431,16 @@ export class AiService {
               ? payload.summary.trim()
               : `Ditemukan ${validated.length} spot terbaik yang sesuai dengan kebutuhan Anda.`;
         } else {
-          fallbackReason = 'Hasil Gemini tidak berisi placeId yang valid di database.';
+          fallbackReason = 'Menampilkan rekomendasi cepat karena hasil asisten AI belum sesuai.';
         }
       } catch (error) {
-        fallbackReason =
-          error instanceof Error ? error.message : 'Layanan Gemini sedang tidak tersedia.';
-        this.logger.warn(`Mengaktifkan fallback pencarian AI: ${fallbackReason}`);
+        const rawErr =
+          error instanceof Error ? error.message : 'Layanan asisten AI sedang sibuk.';
+        this.logger.warn(`Mengaktifkan fallback pencarian AI: ${rawErr}`);
+        fallbackReason = 'Menampilkan rekomendasi cepat karena asisten AI sedang sibuk.';
       }
     } else {
-      fallbackReason = 'Kunci API Gemini belum dikonfigurasi pada server.';
+      fallbackReason = 'Menampilkan rekomendasi cepat karena asisten AI sedang tidak aktif.';
     }
 
     if (source === 'fallback') {
@@ -523,7 +593,7 @@ export class AiService {
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
           error: 'Too Many Requests',
-          message: `Mohon tunggu ${cooldownRemainingSec} detik sebelum melakukan analisis ulang Gemini AI.`,
+          message: `Mohon tunggu ${cooldownRemainingSec} detik sebelum melakukan analisis ulang.`,
           cooldownRemainingSec,
         },
         HttpStatus.TOO_MANY_REQUESTS,
@@ -570,17 +640,18 @@ export class AiService {
           source = 'gemini';
           parsedInsight = normalized;
         } else {
-          fallbackReason = 'Format respons Gemini AI tidak lengkap.';
+          fallbackReason = 'Menampilkan ringkasan cepat karena hasil analisis AI belum lengkap.';
         }
       } catch (error) {
-        fallbackReason =
-          error instanceof Error ? error.message : 'Layanan Gemini sedang tidak tersedia.';
+        const rawErr =
+          error instanceof Error ? error.message : 'Layanan asisten AI sedang sibuk.';
         this.logger.warn(
-          `Mengaktifkan fallback AI Review Insight (${place.id}): ${fallbackReason}`,
+          `Mengaktifkan fallback AI Review Insight (${place.id}): ${rawErr}`,
         );
+        fallbackReason = 'Menampilkan ringkasan cepat karena asisten AI sedang sibuk.';
       }
     } else {
-      fallbackReason = 'Kunci API Gemini belum dikonfigurasi pada server.';
+      fallbackReason = 'Menampilkan ringkasan cepat karena asisten AI sedang tidak aktif.';
     }
 
     const modelName = this.geminiAdapter.getModelName();
@@ -619,6 +690,143 @@ export class AiService {
         cooldownSeconds: Math.round(AI_INSIGHT_COOLDOWN_MS / 1000),
         cooldownRemainingSec:
           source === 'gemini' ? Math.round(AI_INSIGHT_COOLDOWN_MS / 1000) : 0,
+        ...(fallbackReason ? { fallbackReason } : {}),
+      },
+    };
+  }
+  async auditPlaceSubmission(dto: AdminAuditDto): Promise<AiAdminAuditResponse> {
+    const mode: AdminAuditMode = dto.mode === 'partnership' ? 'partnership' : 'place';
+
+    const place = await this.prisma.place.findUnique({
+      where: resolvePlaceWhere(dto.placeId),
+      include: {
+        detail: true,
+        businessClaims: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            businessName: true,
+            contactPerson: true,
+            whatsappNumber: true,
+            socialMediaLink: true,
+            adminNotes: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!place) {
+      throw new NotFoundException('Tempat tidak ditemukan.');
+    }
+
+    const otherPlaces = await this.prisma.place.findMany({
+      where: {
+        id: { not: place.id },
+        status: { not: PlaceStatus.REJECTED },
+        city: { equals: place.city, mode: 'insensitive' },
+      },
+      select: {
+        id: true,
+        name: true,
+        city: true,
+        address: true,
+        latitude: true,
+        longitude: true,
+        status: true,
+      },
+      take: 100,
+    });
+
+    const resolvedCategories = resolvePlaceCategories(
+      place.categories,
+      place.category,
+    ).map((c) => String(c).toLowerCase());
+    const detail = place.detail;
+    const latestClaim = place.businessClaims[0] ?? null;
+
+    const auditInput = {
+      id: place.id,
+      name: place.name,
+      categories: resolvedCategories,
+      address: place.address,
+      city: place.city,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      priceRange: place.priceRange || '',
+      openStatus: place.openStatus || '',
+      description: detail?.description || '',
+      openingHours: detail?.openingHours ?? null,
+      facilities: Array.isArray(detail?.facilities) ? detail.facilities : [],
+      recommendedMenu: detail?.recommendedMenu || '',
+      menusCount: Array.isArray(detail?.menus) ? detail.menus.length : 0,
+      menuImagesCount: Array.isArray(detail?.menuImages) ? detail.menuImages.length : 0,
+      hasCoverImage: Boolean(place.coverImageUrl && place.coverImageUrl.trim()),
+      venuePhotosCount: Array.isArray(detail?.venuePhotos) ? detail.venuePhotos.length : 0,
+      contactPhone: detail?.contactPhone ?? null,
+      instagram: detail?.instagram ?? null,
+      bookingUrl: detail?.bookingUrl ?? null,
+      status: String(place.status).toLowerCase(),
+      partnershipStatus: String(place.partnershipStatus).toLowerCase(),
+      latestClaim: latestClaim
+        ? {
+            businessName: latestClaim.businessName,
+            contactPerson: latestClaim.contactPerson,
+            whatsappNumber: latestClaim.whatsappNumber,
+            socialMediaLink: latestClaim.socialMediaLink ?? null,
+            adminNotes: latestClaim.adminNotes ?? null,
+            status: String(latestClaim.status).toLowerCase(),
+          }
+        : null,
+    };
+
+    const duplicates = findPotentialDuplicatePlaces(auditInput, otherPlaces);
+    const modelName = this.geminiAdapter.getModelName();
+
+    let source: 'gemini' | 'fallback' = 'fallback';
+    let payload = buildFallbackAdminAudit(auditInput, mode, duplicates);
+    let fallbackReason: string | undefined;
+
+    if (this.geminiAdapter.isConfigured()) {
+      try {
+        const rawPayload =
+          await this.geminiAdapter.generateStructuredJson<Record<string, unknown>>({
+            systemInstruction: buildAdminAuditSystemInstruction(mode),
+            prompt: JSON.stringify({
+              auditMode: mode,
+              submission: auditInput,
+              potentialDuplicates: duplicates,
+            }),
+            responseSchema: ADMIN_AUDIT_RESPONSE_SCHEMA,
+            timeoutMs: Number(this.configService.get('AI_TIMEOUT_MS')) || 12_000,
+            temperature: 0.2,
+          });
+
+        const normalized = normalizeAdminAuditPayload(rawPayload, duplicates);
+        if (normalized) {
+          source = 'gemini';
+          payload = normalized;
+        } else {
+          fallbackReason = 'Menampilkan hasil pemeriksaan cepat karena respons AI belum lengkap.';
+        }
+      } catch (error) {
+        const rawErr =
+          error instanceof Error ? error.message : 'Layanan asisten AI sedang sibuk.';
+        this.logger.warn(`Mengaktifkan fallback AI Admin Audit (${place.id}): ${rawErr}`);
+        fallbackReason = 'Menampilkan hasil pemeriksaan cepat karena asisten AI sedang sibuk.';
+      }
+    } else {
+      fallbackReason = 'Menampilkan hasil pemeriksaan cepat karena asisten AI sedang tidak aktif.';
+    }
+
+    return {
+      placeId: place.id,
+      mode,
+      ...payload,
+      meta: {
+        source,
+        model: modelName,
+        analyzedAt: new Date().toISOString(),
         ...(fallbackReason ? { fallbackReason } : {}),
       },
     };

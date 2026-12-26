@@ -90,7 +90,7 @@ describe('AllExceptionsFilter', () => {
       expect.objectContaining({
         statusCode: 500,
         error: 'Internal Server Error',
-        message: 'Terjadi kesalahan internal pada server.',
+        message: 'Terjadi kendala sementara. Silakan coba lagi beberapa saat lagi.',
       }),
     );
   });

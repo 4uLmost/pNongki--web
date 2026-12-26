@@ -212,32 +212,35 @@ dialog::backdrop {
   }
 }
 
-dialog.pnongki-fullscreen-dialog {
-  inset: 0;
-  width: 100%;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: #ffffff;
-  overflow: hidden;
-}
+@layer components {
+  dialog.pnongki-fullscreen-dialog {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #ffffff;
+    overflow: hidden;
+  }
 
-dialog.pnongki-popup-dialog {
-  margin: 0 auto;
-  padding: 0;
-  border: 0;
-  width: 100%;
-  max-width: none;
-  max-height: none;
-  background: transparent;
-  overflow: visible;
-}
+  dialog.pnongki-popup-dialog {
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    background: transparent;
+    overflow: visible;
+  }
 
-dialog.pnongki-popup-dialog::backdrop {
-  background: rgba(26, 28, 27, 0.48);
+  dialog.pnongki-popup-dialog::backdrop {
+    background: rgba(26, 28, 27, 0.48);
+    backdrop-filter: blur(2px);
+  }
 }
 
 .pnongki-accordion summary {
@@ -343,4 +346,32 @@ dialog.pnongki-popup-dialog::backdrop {
     color: #6e6e6b;
     margin-bottom: 0.2rem;
   }
+}
+
+/* Native <progress> styling for admin audit completeness score */
+progress.audit-score-meter {
+  --progress-bar-radius: 9999px;
+  --progress-bar-track: #e8e8e4;
+  appearance: none;
+  border: 0 solid;
+  height: 8px;
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-track);
+  overflow: clip;
+}
+
+progress.audit-score-meter::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.audit-score-meter::-webkit-progress-value {
+  background: var(--progress-bar-fill, #4e9a51);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
+}
+
+progress.audit-score-meter::-moz-progress-bar {
+  background: var(--progress-bar-fill, #4e9a51);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
 }
