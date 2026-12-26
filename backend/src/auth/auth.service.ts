@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -21,6 +22,7 @@ import {
 import type { LoginDto } from './dto/login.dto.js';
 import type { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 
 const USER_WITH_BADGE_INCLUDE = {
   badge: {
@@ -193,6 +195,42 @@ export class AuthService {
     });
 
     return { message: 'Berhasil keluar dari sesi.' };
+  }
+
+  // NOTE: Direct reset without email/OTP verification is intended for local/demo environments only.
+  // Replace with a signed single-use token sent via email before deploying publicly.
+  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    const email = dto.email.trim().toLowerCase();
+
+    if (dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException('Konfirmasi kata sandi tidak cocok.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true, isActive: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Email tidak terdaftar.');
+    }
+
+    if (!user.isActive) {
+      throw new ForbiddenException('Akun Anda sedang dinonaktifkan.');
+    }
+
+    const passwordHash = await hash(dto.newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        refreshTokenHash: null,
+      },
+    });
+
+    return {
+      message: 'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.',
+    };
   }
 
   async getMe(userId: string): Promise<AuthUserResponse> {
