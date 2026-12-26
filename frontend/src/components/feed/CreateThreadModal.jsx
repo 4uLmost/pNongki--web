@@ -1,17 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import AiWritingAssistantBox, { AiWriteTriggerButton } from '../ai/AiWritingAssistantBox';
 
 export default function CreateThreadModal({
   isOpen,
   onClose,
   newThreadContent,
   setNewThreadContent,
-  setNewThreadPlaceId,
-  placeSearchQuery,
-  setPlaceSearchQuery,
-  isPlaceSearchOpen,
-  setIsPlaceSearchOpen,
-  selectedThreadPlaceObj,
-  filteredPlacesForThread,
   threadFileInputRef,
   uploadedImagePreview,
   uploadedImageUrl,
@@ -25,16 +19,28 @@ export default function CreateThreadModal({
   onClearUploadedImage,
   handleCreateThreadSubmit,
 }) {
+  const [isAiThreadOpen, setIsAiThreadOpen] = useState(false);
+
+  const handleCloseModal = () => {
+    setIsAiThreadOpen(false);
+    onClose?.();
+  };
+
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (isAiThreadOpen) {
+          setIsAiThreadOpen(false);
+          return;
+        }
+        setIsAiThreadOpen(false);
+        onClose?.();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isAiThreadOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -43,7 +49,7 @@ export default function CreateThreadModal({
   return (
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
-      onClick={onClose}
+      onClick={handleCloseModal}
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-thread-title"
@@ -54,7 +60,7 @@ export default function CreateThreadModal({
       >
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleCloseModal}
           aria-label="Tutup modal buat utas"
           className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-charcoal-subtle hover:text-black rounded-full hover:bg-surface-container transition-colors cursor-pointer"
         >
@@ -90,131 +96,48 @@ export default function CreateThreadModal({
           )}
 
           <div>
-            <label htmlFor="thread-content-input" className="font-semibold block mb-1 text-on-surface">
-              Cerita / Ulasan Spot <span className="text-error">*</span>
-            </label>
-            <textarea
-              id="thread-content-input"
-              rows={4}
-              required
-              maxLength={2000}
-              value={newThreadContent}
-              onChange={(e) => setNewThreadContent(e.target.value)}
-              placeholder="Ceritakan suasana tempat, kenyamanan kursi, colokan, kecepatan WiFi, atau menu rekomendasi..."
-              className="w-full p-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs focus:outline-none focus:ring-2 focus:ring-primary resize-none leading-relaxed"
-            />
-          </div>
-
-          <div className="relative">
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor="thread-place-search" className="font-semibold text-on-surface">
-                Sematkan Kafe / Spot <span className="text-charcoal-subtle font-normal">(Opsional)</span>
+            <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+              <label htmlFor="thread-content-input" className="font-semibold text-on-surface">
+                Cerita / Ulasan Spot <span className="text-error">*</span>
               </label>
-              {selectedThreadPlaceObj && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewThreadPlaceId('');
-                    setPlaceSearchQuery('');
-                  }}
-                  className="text-[11px] font-semibold text-error hover:underline cursor-pointer min-h-[32px] px-1"
-                >
-                  Hapus Sematan
-                </button>
+              {!isAiThreadOpen && (
+                <AiWriteTriggerButton
+                  label="Buat dengan AI"
+                  onClick={() => setIsAiThreadOpen(true)}
+                />
               )}
             </div>
 
-            {selectedThreadPlaceObj ? (
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-surface-container-low border border-border-hairline">
-                {selectedThreadPlaceObj.imageUrl ? (
-                  <img
-                    src={selectedThreadPlaceObj.imageUrl}
-                    alt={selectedThreadPlaceObj.name}
-                    width={40}
-                    height={40}
-                    className="w-10 h-10 rounded-lg object-cover shrink-0"
-                  />
-                ) : (
-                  <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
-                      location_on
-                    </span>
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-on-surface truncate">
-                    {selectedThreadPlaceObj.name}
-                  </p>
-                  <p className="text-[11px] text-charcoal-subtle truncate">
-                    {selectedThreadPlaceObj.address || selectedThreadPlaceObj.location || selectedThreadPlaceObj.city}
-                  </p>
-                </div>
-              </div>
+            {isAiThreadOpen ? (
+              <AiWritingAssistantBox
+                mode="thread"
+                title="Tulis Utas dengan AI"
+                currentText={newThreadContent}
+                maxLength={2000}
+                onApplyDraft={(draft) => {
+                  setNewThreadContent(draft);
+                  setIsAiThreadOpen(false);
+                }}
+                onClose={() => setIsAiThreadOpen(false)}
+              />
             ) : (
-              <div className="relative">
-                <div className="flex items-center bg-surface-container-low rounded-xl border border-border-hairline px-3 py-2.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
-                  <span className="material-symbols-outlined text-[18px] text-charcoal-subtle mr-2" aria-hidden="true">
-                    search
+              <>
+                <textarea
+                  id="thread-content-input"
+                  rows={4}
+                  required
+                  maxLength={2000}
+                  value={newThreadContent}
+                  onChange={(e) => setNewThreadContent(e.target.value)}
+                  placeholder="Ceritakan suasana tempat, kenyamanan kursi, colokan, kecepatan WiFi, atau menu rekomendasi..."
+                  className="w-full p-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs focus:outline-none focus:ring-2 focus:ring-primary resize-none leading-relaxed"
+                />
+                <div className="flex justify-end mt-1">
+                  <span className="text-[10px] text-charcoal-subtle tabular-nums">
+                    {newThreadContent.length}/2000 karakter
                   </span>
-                  <input
-                    id="thread-place-search"
-                    type="text"
-                    value={placeSearchQuery}
-                    onChange={(e) => {
-                      setPlaceSearchQuery(e.target.value);
-                      setIsPlaceSearchOpen(true);
-                    }}
-                    onFocus={() => setIsPlaceSearchOpen(true)}
-                    placeholder="Ketik nama kafe / lokasi untuk mencari..."
-                    className="w-full bg-transparent border-0 outline-none text-xs text-on-surface placeholder:text-charcoal-subtle font-medium"
-                  />
                 </div>
-
-                {isPlaceSearchOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-surface-card rounded-xl border border-border-hairline shadow-lg z-20 p-1 space-y-1">
-                    {filteredPlacesForThread.length === 0 ? (
-                      <div className="p-3 text-center text-xs text-charcoal-subtle">
-                        Tidak ada tempat yang cocok
-                      </div>
-                    ) : (
-                      filteredPlacesForThread.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            setNewThreadPlaceId(p.id);
-                            setIsPlaceSearchOpen(false);
-                            setPlaceSearchQuery('');
-                          }}
-                          className="w-full min-h-[44px] flex items-center gap-2.5 p-2 rounded-lg hover:bg-surface-container text-left transition-colors cursor-pointer"
-                        >
-                          {p.imageUrl ? (
-                            <img
-                              src={p.imageUrl}
-                              alt=""
-                              width={32}
-                              height={32}
-                              className="w-8 h-8 rounded-lg object-cover shrink-0"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center shrink-0">
-                              <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">
-                                local_cafe
-                              </span>
-                            </div>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-on-surface truncate">{p.name}</p>
-                            <p className="text-[10px] text-charcoal-subtle truncate">
-                              {p.address || p.location || p.city}
-                            </p>
-                          </div>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
+              </>
             )}
           </div>
 

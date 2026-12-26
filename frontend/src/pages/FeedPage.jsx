@@ -209,9 +209,6 @@ export default function FeedPage({
 
   const [showThreadModal, setShowThreadModal] = useState(false);
   const [newThreadContent, setNewThreadContent] = useState('');
-  const [newThreadPlaceId, setNewThreadPlaceId] = useState('');
-  const [placeSearchQuery, setPlaceSearchQuery] = useState('');
-  const [isPlaceSearchOpen, setIsPlaceSearchOpen] = useState(false);
   const [uploadedImagePreview, setUploadedImagePreview] = useState('');
   const [uploadedImageUrl, setUploadedImageUrl] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -394,7 +391,6 @@ export default function FeedPage({
 
   const handleCloseThreadModal = () => {
     setShowThreadModal(false);
-    setIsPlaceSearchOpen(false);
     setThreadSubmitError('');
   };
 
@@ -482,20 +478,6 @@ export default function FeedPage({
   });
 
   const activeDetailPost = posts.find((p) => p.id === selectedPostId) || null;
-
-  const filteredPlacesForThread = useMemo(() => {
-    if (!placeSearchQuery.trim()) return allPlaces.slice(0, 8);
-    const q = placeSearchQuery.toLowerCase();
-    return allPlaces.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.location && p.location.toLowerCase().includes(q)) ||
-        (p.address && p.address.toLowerCase().includes(q)),
-    );
-  }, [placeSearchQuery, allPlaces]);
-
-  const selectedThreadPlaceObj =
-    allPlaces.find((p) => p.id === newThreadPlaceId) || null;
 
   const handleToggleLike = async (postId, e) => {
     if (e) e.stopPropagation();
@@ -691,7 +673,6 @@ export default function FeedPage({
       const created = await api.createPost({
         content: newThreadContent.trim(),
         postType: 'THREAD',
-        placeId: newThreadPlaceId || undefined,
         imageUrl: uploadedImageUrl || undefined,
       });
 
@@ -724,10 +705,7 @@ export default function FeedPage({
       }
 
       setShowThreadModal(false);
-      setIsPlaceSearchOpen(false);
       setNewThreadContent('');
-      setNewThreadPlaceId('');
-      setPlaceSearchQuery('');
       setUploadedImagePreview('');
       setUploadedImageUrl('');
       setImageUploadError('');
@@ -1019,7 +997,7 @@ export default function FeedPage({
                               : 'border-transparent text-charcoal-subtle hover:text-on-surface sm:hover:bg-surface-card/50'
                           }`}
                         >
-                          <span className="truncate">Utas &amp; Review</span>
+                          <span className="truncate">Utas</span>
                         </button>
                         <button
                           type="button"
@@ -1209,13 +1187,6 @@ export default function FeedPage({
         onClose={handleCloseThreadModal}
         newThreadContent={newThreadContent}
         setNewThreadContent={setNewThreadContent}
-        setNewThreadPlaceId={setNewThreadPlaceId}
-        placeSearchQuery={placeSearchQuery}
-        setPlaceSearchQuery={setPlaceSearchQuery}
-        isPlaceSearchOpen={isPlaceSearchOpen}
-        setIsPlaceSearchOpen={setIsPlaceSearchOpen}
-        selectedThreadPlaceObj={selectedThreadPlaceObj}
-        filteredPlacesForThread={filteredPlacesForThread}
         threadFileInputRef={threadFileInputRef}
         uploadedImagePreview={uploadedImagePreview}
         uploadedImageUrl={uploadedImageUrl}

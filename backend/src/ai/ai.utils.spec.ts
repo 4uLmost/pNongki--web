@@ -1,5 +1,7 @@
 import type { PublicPlaceItem } from '../places/places.service.js';
 import {
+  buildFallbackWritingDraft,
+  normalizeWritingAssistPayload,
   buildFallbackRecommendations,
   buildFallbackReviewInsight,
   normalizePromptCacheKey,
@@ -171,5 +173,50 @@ describe('ai.utils', () => {
     expect(fallback.summary).toContain('Koffie Dago');
     expect(fallback.strengths.length).toBeGreaterThan(0);
     expect(fallback.actionItems.length).toBeGreaterThan(0);
+  });
+
+  it('normalizes AI writing assistant payloads, strips wrappers, and enforces mode limits', () => {
+    const longDraft = `Berikut drafnya: "${'Kafe nyaman dengan WiFi kencang dan banyak colokan di area Dago. '.repeat(12)}"`;
+    const placeRes = normalizeWritingAssistPayload(
+      { reply: '  Sudah dirapikan.  ', draft: longDraft },
+      'place-description',
+    );
+    expect(placeRes).not.toBeNull();
+    expect(placeRes?.draft.length).toBeLessThanOrEqual(350);
+    expect(placeRes?.draft.startsWith('Berikut drafnya:')).toBe(false);
+    expect(placeRes?.reply).toBe('Sudah dirapikan.');
+
+    expect(normalizeWritingAssistPayload({ draft: 'pendek' }, 'review')).toBeNull();
+  });
+
+  it('builds deterministic fallback drafts for place description, review, and thread modes', () => {
+    const placeFallback = buildFallbackWritingDraft(
+      'place-description',
+      'banyak colokan dan suasana tenang buat nugas',
+      {
+        placeName: 'Koffie Dago',
+        categories: ['Nugas'],
+        city: 'Bandung',
+        district: 'Dago',
+        priceRange: 'Rp 20.000 - Rp 35.000',
+      },
+    );
+    expect(placeFallback.draft).toContain('Koffie Dago');
+    expect(placeFallback.draft.length).toBeLessThanOrEqual(350);
+
+    const reviewFallback = buildFallbackWritingDraft(
+      'review',
+      'kopi susunya enak dan wifi stabil banget',
+      { placeName: 'Koffie Dago', overallScore: 5, visitWith: 'Sendiri' },
+    );
+    expect(reviewFallback.draft).toContain('5/5');
+    expect(reviewFallback.draft.length).toBeLessThanOrEqual(1000);
+
+    const threadFallback = buildFallbackWritingDraft(
+      'thread',
+      'lagi cari spot nugas buka malam dekat Dipatiukur',
+    );
+    expect(threadFallback.draft.length).toBeGreaterThan(20);
+    expect(threadFallback.draft.length).toBeLessThanOrEqual(2000);
   });
 });

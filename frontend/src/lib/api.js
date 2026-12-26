@@ -752,6 +752,20 @@ export const api = {
     };
   },
 
+  async assistThreadWithAi({ prompt, currentText, history, context, signal } = {}) {
+    return await request('/ai/assist/thread', {
+      method: 'POST',
+      body: JSON.stringify({
+        prompt,
+        ...(currentText ? { currentText } : {}),
+        ...(Array.isArray(history) && history.length > 0 ? { history } : {}),
+        ...(context ? { context } : {}),
+      }),
+      timeout: 20000,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
   async getPlaceById(id, { lat, lng, signal } = {}) {
     const params = new URLSearchParams();
     if (
