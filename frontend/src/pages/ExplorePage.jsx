@@ -40,11 +40,13 @@ export default function ExplorePage({
 
   const [searchQuery, setSearchQuery] = useState(() => {
     if (initialQuery) return initialQuery;
+    if (hasExplicitPropFilter) return '';
     if (savedState && savedState.searchQuery !== undefined) return savedState.searchQuery;
     return '';
   });
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(() => {
     if (initialQuery) return initialQuery;
+    if (hasExplicitPropFilter) return '';
     if (savedState && savedState.searchQuery !== undefined) return savedState.searchQuery;
     return '';
   });
@@ -134,6 +136,7 @@ export default function ExplorePage({
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [mobileFilterDraft, setMobileFilterDraft] = useState(null);
   const [isMobileMapOpen, setIsMobileMapOpen] = useState(() => Boolean(initialOpenMap && !isDesktop));
+  const [isSearchBarVisible, setIsSearchBarVisible] = useState(true);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [mapPlaces, setMapPlaces] = useState([]);
   const [isMapLoading, setIsMapLoading] = useState(false);
@@ -155,6 +158,29 @@ export default function ExplorePage({
       dialog.close();
     }
   }, [isMobileFilterOpen]);
+
+  const isAnyOverlayOpen = isSearchOpen || isAiOpen || isMobileFilterOpen || isMobileMapOpen;
+
+  useEffect(() => {
+    if (isAnyOverlayOpen) return undefined;
+    let lastY = typeof window !== 'undefined' ? window.scrollY : 0;
+
+    const handleScrollDirection = () => {
+      const currentY = window.scrollY;
+      if (currentY <= 36) {
+        setIsSearchBarVisible(true);
+        lastY = currentY;
+        return;
+      }
+      const delta = currentY - lastY;
+      if (Math.abs(delta) < 10) return;
+      setIsSearchBarVisible(delta < 0);
+      lastY = currentY;
+    };
+
+    window.addEventListener('scroll', handleScrollDirection, { passive: true });
+    return () => window.removeEventListener('scroll', handleScrollDirection);
+  }, [isAnyOverlayOpen]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -693,6 +719,7 @@ export default function ExplorePage({
         onOpenMobileMap={() => setIsMobileMapOpen(true)}
         activeFilterCount={activeFilterCount}
         totalItems={totalItems}
+        isVisible={isSearchBarVisible}
       />
 
       {isDesktop && !isFilterOpen && (
@@ -746,7 +773,9 @@ export default function ExplorePage({
           {isDesktop && isFilterOpen && (
             <div
               id="explore-filter-panel"
-              className="w-72 shrink-0 sticky top-[152px] relative"
+              className={`w-72 shrink-0 sticky relative transition-[top] duration-200 ease-out motion-reduce:transition-none ${
+                isSearchBarVisible ? 'top-[152px]' : 'top-[96px]'
+              }`}
             >
               <div className="max-h-[calc(100dvh-10.5rem)] overflow-y-auto overscroll-contain custom-scrollbar rounded-2xl">
                 <ExploreFilterSidebar
@@ -912,7 +941,9 @@ export default function ExplorePage({
               className={
                 isMapExpanded
                   ? 'flex-1 min-w-0 h-[calc(100dvh-11.5rem)] min-h-[500px] max-h-[840px] relative flex flex-col gap-2'
-                  : 'w-[400px] xl:w-[460px] 2xl:w-[520px] shrink-0 sticky top-[152px] h-[calc(100dvh-10.5rem)] min-h-[480px] max-h-[820px] relative flex flex-col gap-2'
+                  : `w-[400px] xl:w-[460px] 2xl:w-[520px] shrink-0 sticky h-[calc(100dvh-10.5rem)] min-h-[480px] max-h-[820px] relative flex flex-col gap-2 transition-[top] duration-200 ease-out motion-reduce:transition-none ${
+                      isSearchBarVisible ? 'top-[152px]' : 'top-[96px]'
+                    }`
               }
             >
               <button

@@ -29,7 +29,7 @@ import { useAuth } from './context/useAuth';
 import { LocationProvider } from './context/LocationProvider';
 import { useLocation } from './context/useLocation';
 import { api } from './lib/api';
-import { recordRecentPlace } from './components/explore/exploreData';
+import { EXPLORE_STATE_KEY, recordRecentPlace } from './components/explore/exploreData';
 
 const VALID_PAGES = ['beranda', 'explore', 'detail', 'tulis-ulasan', 'tambah-tempat', 'edit-tempat', 'feeds', 'profile', 'admin', 'admin-audit', 'login', 'register', 'reset-password', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
 
@@ -49,8 +49,7 @@ function getInitialPage() {
 
 function getInitialExploreParams() {
   try {
-    const saved = localStorage.getItem('pnongki_explore_params');
-    if (saved) return JSON.parse(saved);
+    localStorage.removeItem('pnongki_explore_params');
   } catch {}
   return { query: '', category: 'all' };
 }
@@ -556,19 +555,26 @@ function AppContent() {
     }
 
     if (page === 'explore') {
-      // Hanya timpa exploreParams jika diberikan query atau kategori eksplisit baru dari luar
-      if (params.category !== undefined || params.query !== undefined) {
-        const nextParams = {
-          category: params.category || 'all',
-          query: params.query || '',
-        };
-        setExploreParams(nextParams);
+      const nextParams = {
+        category: params.category || 'all',
+        query: params.query || '',
+      };
+      setExploreParams(nextParams);
+      if (params.query === undefined) {
         try {
-          localStorage.setItem('pnongki_explore_params', JSON.stringify(nextParams));
+          const saved = sessionStorage.getItem(EXPLORE_STATE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.searchQuery) {
+              parsed.searchQuery = '';
+              sessionStorage.setItem(EXPLORE_STATE_KEY, JSON.stringify(parsed));
+            }
+          }
         } catch {}
       }
       setOpenExploreMap(Boolean(params.openMap));
     } else {
+      setExploreParams({ category: 'all', query: '' });
       setOpenExploreMap(false);
     }
     if (params.place) {
@@ -750,6 +756,7 @@ function AppContent() {
     requestLeavePlaceForm(() => {
       recordRecentPlace(place);
       setSelectedPlace(place);
+      setExploreParams({ category: 'all', query: '' });
       setDetailReturnState({ tab: 'fasilitas', toast: '' });
       if (place?.id) {
         try {
