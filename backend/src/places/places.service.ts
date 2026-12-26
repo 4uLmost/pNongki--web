@@ -55,6 +55,7 @@ import {
   matchesFacilities,
   matchesSearchQuery,
   normalizeCategoryFilter,
+  resolvePlaceCategories,
   resolvePlaceWhere,
 } from './places.utils.js';
 
@@ -62,6 +63,7 @@ export interface PlaceItem {
   id: string;
   name: string;
   category: string;
+  categories?: string[];
   address: string;
   city: string;
   latitude: number;
@@ -112,6 +114,7 @@ export interface PublicPlaceItem {
   slug: string | null;
   name: string;
   category: string;
+  categories: string[];
   address: string;
   city: string;
   latitude: number;
@@ -370,7 +373,12 @@ export class PlacesService {
       place.latitude,
       place.longitude,
     );
-    const categoryLower = String(place.category).toLowerCase();
+    const resolvedCategories = resolvePlaceCategories(
+      place.categories,
+      place.category,
+    );
+    const categoriesLower = resolvedCategories.map((c) => String(c).toLowerCase());
+    const categoryLower = categoriesLower[0] || String(place.category).toLowerCase();
     const statusLower = String(place.status).toLowerCase();
     const partnershipLower = String(place.partnershipStatus).toLowerCase();
 
@@ -379,6 +387,7 @@ export class PlacesService {
       slug: place.slug ?? null,
       name: place.name,
       category: categoryLower,
+      categories: categoriesLower,
       address: place.address,
       city: place.city,
       latitude: place.latitude,
@@ -595,7 +604,10 @@ export class PlacesService {
 
     const prismaCategory = mapCategoryToPrismaEnum(normalizedCategory);
     if (prismaCategory) {
-      where.category = prismaCategory;
+      where.OR = [
+        { categories: { has: prismaCategory } },
+        { category: prismaCategory },
+      ];
     } else if (normalizedCategory === 'partnership') {
       where.isPartner = true;
       where.partnershipStatus = PartnershipStatus.APPROVED;
@@ -778,7 +790,17 @@ export class PlacesService {
     const partnershipStatus = requestPartnership
       ? PartnershipStatus.PENDING
       : PartnershipStatus.NONE;
-    const categoryEnum = PlaceCategory[dto.category];
+    const requestedCategories =
+      dto.categories && dto.categories.length > 0
+        ? Array.from(new Set(dto.categories))
+        : dto.category
+          ? [dto.category]
+          : [];
+    if (requestedCategories.length === 0) {
+      throw new BadRequestException('Pilih minimal 1 kategori utama.');
+    }
+    const categoriesEnum = requestedCategories.map((c) => PlaceCategory[c]);
+    const categoryEnum = categoriesEnum[0];
     const venuePhotos = dto.venuePhotos ?? [];
     const menuImages = dto.menuImages ?? [];
     const coverImageUrl = dto.coverImageUrl || venuePhotos[0] || null;
@@ -794,6 +816,7 @@ export class PlacesService {
           name: dto.name,
           slug: generatedSlug,
           category: categoryEnum,
+          categories: categoriesEnum,
           address: dto.address,
           city: dto.city,
           latitude: dto.latitude,
@@ -973,8 +996,26 @@ export class PlacesService {
         placeData.partnershipStatus = PartnershipStatus.PENDING;
       }
       if (dto.name !== undefined) placeData.name = dto.name;
-      if (dto.category !== undefined) {
-        placeData.category = PlaceCategory[dto.category];
+      if (dto.categories !== undefined) {
+        const nextCategories = Array.from(new Set(dto.categories)).map(
+          (c) => PlaceCategory[c],
+        );
+        if (nextCategories.length === 0) {
+          throw new BadRequestException('Pilih minimal 1 kategori utama.');
+        }
+        placeData.categories = nextCategories;
+        placeData.category = nextCategories[0];
+      } else if (dto.category !== undefined) {
+        const primaryCat = PlaceCategory[dto.category];
+        const existingCats = resolvePlaceCategories(
+          existing.categories,
+          existing.category,
+        );
+        placeData.category = primaryCat;
+        placeData.categories = [
+          primaryCat,
+          ...existingCats.filter((c) => c !== primaryCat),
+        ];
       }
       if (dto.address !== undefined) placeData.address = dto.address;
       if (dto.city !== undefined) placeData.city = dto.city;

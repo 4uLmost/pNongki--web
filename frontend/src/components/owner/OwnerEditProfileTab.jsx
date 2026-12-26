@@ -5,6 +5,7 @@ import {
   DAYS_OF_WEEK,
   FACILITY_OPTIONS,
   OPERATING_HOUR_PRESETS,
+  hydrateCategoriesForForm,
 } from '../tambah-tempat/tambahTempatData';
 import { api, validateImageFile } from '../../lib/api';
 
@@ -22,14 +23,6 @@ const PRICE_SUGGESTIONS = [
   'Rp 45.000 - Rp 75.000',
   '> Rp 75.000',
 ];
-
-function normalizeCategoryKey(rawCategory) {
-  const clean = String(rawCategory || 'nongkrong').toLowerCase();
-  if (clean.includes('nugas')) return 'nugas';
-  if (clean.includes('olahraga')) return 'olahraga';
-  if (clean.includes('fasilitas') || clean.includes('publik')) return 'fasilitas_publik';
-  return 'nongkrong';
-}
 
 function parseTimeRangeText(text) {
   if (!text || typeof text !== 'string') return null;
@@ -183,8 +176,8 @@ export default function OwnerEditProfileTab({
   const initialFacilities = hydrateFacilitiesState(currentPlace);
 
   const [name, setName] = useState(() => currentPlace?.name || '');
-  const [category, setCategory] = useState(() =>
-    normalizeCategoryKey(currentPlace?.category),
+  const [categories, setCategories] = useState(() =>
+    hydrateCategoriesForForm(currentPlace),
   );
   const [priceRange, setPriceRange] = useState(
     () => currentPlace?.priceRange || '',
@@ -281,7 +274,7 @@ export default function OwnerEditProfileTab({
     objectUrlsRef.current.clear();
 
     setName(currentPlace?.name || '');
-    setCategory(normalizeCategoryKey(currentPlace?.category));
+    setCategories(hydrateCategoriesForForm(currentPlace));
     setPriceRange(currentPlace?.priceRange || '');
     setDescription(currentPlace?.description || '');
     setAddress(currentPlace?.address || '');
@@ -519,6 +512,10 @@ export default function OwnerEditProfileTab({
       }
     }
 
+    if (categories.length === 0) {
+      errors.categories = 'Pilih minimal satu kategori utama.';
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       if (errors.name && nameRef.current) {
@@ -598,7 +595,8 @@ export default function OwnerEditProfileTab({
 
       const updated = await api.updatePlace(currentPlace.id, {
         name: name.trim(),
-        category,
+        category: categories[0] || 'nongkrong',
+        categories,
         priceRange: priceRange.trim(),
         description: description.trim(),
         address: address.trim(),
@@ -707,7 +705,7 @@ export default function OwnerEditProfileTab({
               </legend>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {CATEGORY_RADIOS.map((opt) => {
-                  const checked = category === opt.val;
+                  const checked = categories.includes(opt.val);
                   return (
                     <label
                       key={opt.val}
@@ -718,11 +716,18 @@ export default function OwnerEditProfileTab({
                       }`}
                     >
                       <input
-                        type="radio"
+                        type="checkbox"
                         name="owner-place-category"
                         value={opt.val}
                         checked={checked}
-                        onChange={() => setCategory(opt.val)}
+                        onChange={() => {
+                          setCategories((prev) =>
+                            prev.includes(opt.val)
+                              ? prev.filter((item) => item !== opt.val)
+                              : [...prev, opt.val],
+                          );
+                          clearFieldError('categories');
+                        }}
                         className="w-4 h-4 accent-[#242424] cursor-pointer"
                       />
                       <span>{opt.label}</span>
@@ -730,6 +735,12 @@ export default function OwnerEditProfileTab({
                   );
                 })}
               </div>
+              {fieldErrors.categories && (
+                <p className="text-xs text-error font-semibold flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">error</span>
+                  <span>{fieldErrors.categories}</span>
+                </p>
+              )}
             </fieldset>
 
             <div className="flex flex-col gap-1.5">
@@ -1180,7 +1191,7 @@ export default function OwnerEditProfileTab({
             <InteractiveMapPicker
               latitude={latitude}
               longitude={longitude}
-              categoryKey={category}
+              categoryKey={categories[0] || 'nongkrong'}
               hasError={Boolean(fieldErrors.coordinates)}
               errorMessage={fieldErrors.coordinates || ''}
               onToast={showToast}

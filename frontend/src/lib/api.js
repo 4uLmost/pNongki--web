@@ -319,19 +319,38 @@ function mapDbPlaceToUi(item) {
     item.imageUrl ||
     'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80';
 
-  const catRaw = (item.category || 'nongkrong').toLowerCase();
-  let categoryLabel = 'NONGKRONG & CHILL';
-  let categoryKey = 'nongkrong';
-  if (catRaw.includes('nugas')) {
-    categoryLabel = 'NUGAS & CO-WORKING';
-    categoryKey = 'nugas';
-  } else if (catRaw.includes('olahraga')) {
-    categoryLabel = 'OLAHRAGA & AKTIVITAS';
-    categoryKey = 'olahraga';
-  } else if (catRaw.includes('fasilitas') || catRaw.includes('publik')) {
-    categoryLabel = 'FASILITAS PUBLIK';
-    categoryKey = 'fasilitas-umum';
+  const resolveCategoryKey = (raw) => {
+    const clean = String(raw || 'nongkrong').toLowerCase();
+    if (clean.includes('nugas')) return 'nugas';
+    if (clean.includes('olahraga')) return 'olahraga';
+    if (clean.includes('fasilitas') || clean.includes('publik')) return 'fasilitas-umum';
+    return 'nongkrong';
+  };
+  const mapCategoryKeyToLabel = (key) => {
+    if (key === 'nugas') return 'NUGAS & CO-WORKING';
+    if (key === 'olahraga') return 'OLAHRAGA & AKTIVITAS';
+    if (key === 'fasilitas-umum') return 'FASILITAS PUBLIK';
+    return 'NONGKRONG & CHILL';
+  };
+
+  const rawCategories =
+    Array.isArray(item.categories) && item.categories.length > 0
+      ? item.categories
+      : [item.category || 'nongkrong'];
+  const categoryKeys = [];
+  for (const rawCat of rawCategories) {
+    if (!rawCat) continue;
+    const key = resolveCategoryKey(rawCat);
+    if (!categoryKeys.includes(key)) {
+      categoryKeys.push(key);
+    }
   }
+  if (categoryKeys.length === 0) {
+    categoryKeys.push('nongkrong');
+  }
+  const categoryKey = categoryKeys[0];
+  const categoryLabel = mapCategoryKeyToLabel(categoryKey);
+  const categoryLabels = categoryKeys.map(mapCategoryKeyToLabel);
 
   const facilitiesList =
     Array.isArray(details?.facilities) && details.facilities.length > 0
@@ -399,6 +418,9 @@ function mapDbPlaceToUi(item) {
     shortName: item.shortName || item.name || 'Spot Nongki',
     category: categoryLabel,
     categoryKey: categoryKey,
+    categories: categoryKeys,
+    categoryKeys: categoryKeys,
+    categoryLabels: categoryLabels,
     location: locString,
     city: item.city || 'Bandung',
     address: item.address || '',
@@ -775,11 +797,23 @@ export const api = {
   },
 
   async createPlace(placeData) {
-    const cleanCategory = normalizePlaceCategoryPayload(placeData.category);
+    const rawCatList =
+      Array.isArray(placeData.categories) && placeData.categories.length > 0
+        ? placeData.categories
+        : [placeData.category];
+    const cleanCategories = Array.from(
+      new Set(
+        rawCatList
+          .filter(Boolean)
+          .map((cat) => normalizePlaceCategoryPayload(cat)),
+      ),
+    );
+    const cleanCategory = cleanCategories[0] || normalizePlaceCategoryPayload(placeData.category);
 
     const payload = {
       name: String(placeData.name || '').trim(),
       category: cleanCategory,
+      categories: cleanCategories.length > 0 ? cleanCategories : [cleanCategory],
       address: String(placeData.address || '').trim(),
       city: String(placeData.city || '').trim(),
       latitude: Number(placeData.latitude),
@@ -840,7 +874,22 @@ export const api = {
 
     const payload = {};
     if (placeData.name !== undefined) payload.name = String(placeData.name || '').trim();
-    if (placeData.category !== undefined) {
+    if (placeData.categories !== undefined) {
+      const rawList = Array.isArray(placeData.categories)
+        ? placeData.categories
+        : [placeData.categories];
+      const cleanCategories = Array.from(
+        new Set(
+          rawList
+            .filter(Boolean)
+            .map((cat) => normalizePlaceCategoryPayload(cat)),
+        ),
+      );
+      if (cleanCategories.length > 0) {
+        payload.categories = cleanCategories;
+        payload.category = cleanCategories[0];
+      }
+    } else if (placeData.category !== undefined) {
       payload.category = normalizePlaceCategoryPayload(placeData.category);
     }
     if (placeData.address !== undefined) {

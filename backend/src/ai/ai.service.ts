@@ -19,6 +19,7 @@ import {
   calculateHaversineKm,
   isPlace24Hours,
   isPlaceOpenNow,
+  resolvePlaceCategories,
   resolvePlaceWhere,
 } from '../places/places.utils.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -243,11 +244,17 @@ export class AiService {
           place.longitude,
         );
 
+        const resolvedCategories = resolvePlaceCategories(
+          place.categories,
+          place.category,
+        ).map((c) => String(c).toLowerCase());
+
         return {
           id: place.id,
           slug: place.slug ?? null,
           name: place.name,
-          category: String(place.category).toLowerCase(),
+          category: resolvedCategories[0] || String(place.category).toLowerCase(),
+          categories: resolvedCategories,
           address: place.address,
           city: place.city,
           latitude: place.latitude,

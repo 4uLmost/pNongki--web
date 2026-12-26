@@ -1,4 +1,5 @@
 import React from 'react';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 export default function MyPlacesTab({
   myPlaces = [],
@@ -152,10 +153,15 @@ export default function MyPlacesTab({
                           <h4 className="font-bold text-sm text-on-surface truncate">
                             {place.name}
                           </h4>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-surface-container text-on-surface border">
-                              📍 {place.category}
-                            </span>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {getPlaceCategoryLabels(place).map((catLabel) => (
+                              <span
+                                key={catLabel}
+                                className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-surface-container text-on-surface border"
+                              >
+                                📍 {catLabel}
+                              </span>
+                            ))}
                           </div>
                         </div>
                       </div>

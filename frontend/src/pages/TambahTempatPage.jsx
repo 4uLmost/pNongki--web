@@ -10,7 +10,7 @@ import {
   STEP_TITLES,
   validateCustomPriceRange,
   resolvePriceRangeLabel,
-  normalizeCategoryKeyForForm,
+  hydrateCategoriesForForm,
   hydrateOpeningHoursForForm,
   hydrateFacilitiesForForm,
   hydrateCityAndDistrictForForm,
@@ -82,7 +82,7 @@ export default function TambahTempatPage({
 
   const [name, setName] = useState(() => (isEditMode ? editingPlace?.name || '' : ''));
   const [categories, setCategories] = useState(() =>
-    isEditMode ? [normalizeCategoryKeyForForm(editingPlace?.category)] : [],
+    isEditMode ? hydrateCategoriesForForm(editingPlace) : [],
   );
   const [priceRange, setPriceRange] = useState(initialPrice.priceRange);
   const [customPriceMin, setCustomPriceMin] = useState(initialPrice.customPriceMin);
@@ -738,7 +738,11 @@ export default function TambahTempatPage({
 
     try {
       const coverPhoto = uploadedPhotos.find((p) => p.isCover) || uploadedPhotos[0];
-      const primaryCat = categories[0] || 'nongkrong';
+      const uniqueCategories =
+        Array.isArray(categories) && categories.length > 0
+          ? Array.from(new Set(categories))
+          : ['nongkrong'];
+      const primaryCat = uniqueCategories[0] || 'nongkrong';
       const resolvedPriceRange = resolvePriceRangeLabel(
         priceRange,
         customPriceMin,
@@ -801,6 +805,7 @@ export default function TambahTempatPage({
       const placePayload = {
         name: name.trim(),
         category: primaryCat,
+        categories: uniqueCategories,
         address: address.trim(),
         city:
           district && city && district.toLowerCase() !== city.toLowerCase()
