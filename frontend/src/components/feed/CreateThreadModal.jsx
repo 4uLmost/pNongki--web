@@ -184,7 +184,7 @@ export default function CreateThreadModal({
                   progress_activity
                 </span>
                 <p className="font-semibold text-xs text-on-surface">
-                  Mengunggah foto ke Cloudflare R2...
+                  Mengunggah foto...
                 </p>
               </div>
             ) : hasPreviewOrUrl ? (
@@ -239,7 +239,7 @@ export default function CreateThreadModal({
                   <span className="text-primary underline">klik untuk memilih</span>
                 </p>
                 <p className="text-[10px] text-charcoal-subtle">
-                  Disimpan di Cloudflare R2 • Maks. <strong>2 MB</strong> (JPG, PNG, WebP)
+                  Maks. <strong>2 MB</strong> (JPG, PNG, WebP)
                 </p>
               </button>
             )}

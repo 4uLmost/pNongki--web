@@ -1,4 +1,5 @@
 import React from 'react';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 export default function FavoritesTab({
   favoritePlaces = [],
@@ -61,10 +62,17 @@ export default function FavoritesTab({
                       favorite
                     </span>
                   </button>
-                  <span className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-black/70 text-white backdrop-blur-xs inline-flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">location_on</span>
-                    <span>{place.category}</span>
-                  </span>
+                  <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center gap-1">
+                    {getPlaceCategoryLabels(place).map((catLabel) => (
+                      <span
+                        key={catLabel}
+                        className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-black/70 text-white backdrop-blur-xs inline-flex items-center gap-1"
+                      >
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">location_on</span>
+                        <span>{catLabel}</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="p-4 flex flex-col gap-1">

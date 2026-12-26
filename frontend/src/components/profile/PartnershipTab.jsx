@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 export default function PartnershipTab({
   businessClaims = [],
@@ -202,9 +203,14 @@ export default function PartnershipTab({
                         <h4 className="font-bold text-sm md:text-base text-on-surface">
                           {claim.placeName || claim.businessName || 'Bisnis Anda'}
                         </h4>
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-surface-container text-on-surface border border-border-hairline">
-                          {claim.category || matchedPlace?.category || 'Kafe'}
-                        </span>
+                        {getPlaceCategoryLabels(matchedPlace || claim).map((catLabel) => (
+                          <span
+                            key={catLabel}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-surface-container text-on-surface border border-border-hairline"
+                          >
+                            {catLabel}
+                          </span>
+                        ))}
                       </div>
                       <p className="text-xs text-charcoal-subtle mt-0.5 line-clamp-1">
                         {claim.placeAddress || matchedPlace?.address || matchedPlace?.city || 'Bandung'}

@@ -2,6 +2,38 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 
 const MODE_CONFIG = {
+  'place-description': {
+    defaultTitle: 'Buat Deskripsi dengan AI',
+    defaultPlaceholder:
+      'Contoh: Suasana tenang, banyak colokan, kopi susu enak, cocok buat nugas...',
+    greetingEmpty:
+      'Ceritakan poin utama atau suasana tempat ini. Aku akan menyusun draf deskripsi singkat yang rapi.',
+    greetingWithText:
+      'Aku sudah membaca deskripsi yang ada. Tulis bagian yang ingin dirapikan, dipersingkat, atau ditambahkan.',
+    starterChips: [
+      'Cocok buat nugas & banyak colokan',
+      'Suasana santai & kopi enak',
+      'Tempat luas buat nongkrong bareng',
+    ],
+    revisionChips: ['Buat lebih singkat', 'Buat lebih menarik', 'Tonjolkan suasana nugas'],
+    requestFn: api.assistPlaceDescriptionWithAi,
+  },
+  review: {
+    defaultTitle: 'Tulis Ulasan dengan AI',
+    defaultPlaceholder:
+      'Contoh: WiFi kencang, baristanya ramah, parkir agak sempit tapi kopi mantap...',
+    greetingEmpty:
+      'Tulis poin pengalamanmu (suasana, WiFi, menu, pelayanan). Aku bantu merangkainya jadi ulasan yang natural.',
+    greetingWithText:
+      'Aku sudah membaca ulasan yang kamu tulis. Sebutkan perubahan gaya bahasa atau detail yang ingin ditambahkan.',
+    starterChips: [
+      'WiFi kencang & cocok nugas lama',
+      'Menu enak & harga terjangkau',
+      'Suasana nyaman buat ngobrol',
+    ],
+    revisionChips: ['Buat lebih santai', 'Buat lebih ringkas', 'Perjelas kelebihan & catatan'],
+    requestFn: api.assistReviewWithAi,
+  },
   thread: {
     defaultTitle: 'Tulis Utas dengan AI',
     defaultPlaceholder:
@@ -20,9 +52,7 @@ const MODE_CONFIG = {
   },
 };
 
-export function AiWriteTriggerButton,
-};
-({ onClick, label = 'Buat dengan AI', disabled = false }) {
+export function AiWriteTriggerButton({ onClick, label = 'Buat dengan AI', disabled = false }) {
   return (
     <button
       type="button"
@@ -48,7 +78,7 @@ export default function AiWritingAssistantBox({
   onApplyDraft,
   onClose,
 }) {
-  const config = MODE_CONFIG[mode] || MODE_CONFIG['thread'];
+  const config = MODE_CONFIG[mode] || MODE_CONFIG['place-description'];
   const headingId = useId();
   const inputId = useId();
 

@@ -2,11 +2,11 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AiModule } from './ai/ai.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { FeedsModule } from './feeds/feeds.module.js';
 import { GamificationModule } from './gamification/gamification.module.js';
 import { PlacesModule } from './places/places.module.js';
@@ -25,7 +25,6 @@ import { UsersModule } from './users/users.module.js';
       isGlobal: true,
       ttl: 30_000,
     }),
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
     PrismaModule,
     GamificationModule,
     AuthModule,
@@ -41,7 +40,7 @@ import { UsersModule } from './users/users.module.js';
     AppService,
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: RateLimitGuard,
     },
   ],
 })

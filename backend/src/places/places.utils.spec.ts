@@ -1,7 +1,9 @@
+import { PlaceCategory } from '@prisma/client';
 import {
   calculateHaversineKm,
   isPlaceOpenNow,
   matchesFacilities,
+  resolvePlaceCategories,
 } from './places.utils.js';
 
 describe('places.utils', () => {
@@ -79,6 +81,27 @@ describe('places.utils', () => {
 
     it('matches custom facility strings case-insensitively', () => {
       expect(matchesFacilities(['Musholla Bersih', 'Ruang AC'], ['musholla'])).toBe(true);
+    });
+  });
+
+  describe('resolvePlaceCategories', () => {
+    it('preserves multiple unique categories in order', () => {
+      expect(
+        resolvePlaceCategories(['nugas', 'nongkrong', 'NUGAS', 'fasilitas-umum'], 'nongkrong'),
+      ).toEqual([
+        PlaceCategory.NUGAS,
+        PlaceCategory.NONGKRONG,
+        PlaceCategory.FASILITAS_PUBLIK,
+      ]);
+    });
+
+    it('falls back to primary category when categories array is empty or missing', () => {
+      expect(resolvePlaceCategories([], 'OLAHRAGA')).toEqual([PlaceCategory.OLAHRAGA]);
+      expect(resolvePlaceCategories(undefined, 'nugas')).toEqual([PlaceCategory.NUGAS]);
+    });
+
+    it('defaults to NONGKRONG when no valid categories are provided', () => {
+      expect(resolvePlaceCategories([], undefined)).toEqual([PlaceCategory.NONGKRONG]);
     });
   });
 });

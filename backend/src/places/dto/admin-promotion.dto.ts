@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PromotionStatus } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsOptional,
@@ -21,10 +22,36 @@ import {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const toOptionalBoolean = (value: unknown): unknown => {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  return value;
+};
+
 export class CreateAdminPromotionDto {
-  @ApiProperty({ description: 'UUID tempat terkait banner promosi' })
+  @ApiPropertyOptional({
+    description: 'UUID tempat terkait banner promosi (opsional untuk banner cadangan/umum)',
+    nullable: true,
+  })
+  @IsOptional()
+  @Transform(({ value }) => emptyStringToNull(value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @Matches(UUID_REGEX, { message: 'placeId harus berupa UUID yang valid.' })
-  placeId!: string;
+  placeId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Tandai sebagai banner cadangan Beranda saat tidak ada banner promosi aktif',
+    default: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) => toOptionalBoolean(value))
+  @IsBoolean({ message: 'isFallback harus berupa nilai boolean.' })
+  isFallback?: boolean;
 
   @ApiProperty({ example: 'Promo Grand Opening Koffie Dago', minLength: 3, maxLength: 120 })
   @Transform(({ value }) => trimString(value))
@@ -45,7 +72,7 @@ export class CreateAdminPromotionDto {
   @Transform(({ value }) => trimString(value))
   @IsString({ message: 'URL banner harus berupa teks.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Gambar banner harus berupa URL HTTP/HTTPS valid dari R2 (bukan Base64).',
+    message: 'Tautan gambar banner tidak valid. Silakan unggah ulang gambar.',
   })
   @MaxLength(1000, { message: 'URL gambar banner maksimal 1000 karakter.' })
   bannerUrl!: string;
@@ -56,20 +83,24 @@ export class CreateAdminPromotionDto {
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString({ message: 'Tautan tujuan harus berupa teks URL.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan tujuan promosi harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan tujuan promosi tidak valid.',
   })
   @MaxLength(500, { message: 'Tautan tujuan maksimal 500 karakter.' })
   targetUrl?: string | null;
 
-  @ApiProperty({ example: '2026-12-16' })
-  @Transform(({ value }) => trimString(value))
+  @ApiPropertyOptional({ example: '2026-12-16', nullable: true })
+  @IsOptional()
+  @Transform(({ value }) => emptyStringToNull(value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsDateString({}, { message: 'Tanggal mulai tidak valid.' })
-  startDate!: string;
+  startDate?: string | null;
 
-  @ApiProperty({ example: '2026-12-31' })
-  @Transform(({ value }) => trimString(value))
+  @ApiPropertyOptional({ example: '2026-12-31', nullable: true })
+  @IsOptional()
+  @Transform(({ value }) => emptyStringToNull(value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsDateString({}, { message: 'Tanggal berakhir tidak valid.' })
-  endDate!: string;
+  endDate?: string | null;
 
   @ApiPropertyOptional({ enum: PromotionStatus, default: PromotionStatus.APPROVED })
   @IsOptional()
@@ -83,6 +114,24 @@ export class CreateAdminPromotionDto {
 }
 
 export class UpdateAdminPromotionDto {
+  @ApiPropertyOptional({
+    description: 'UUID tempat terkait banner promosi (null untuk banner umum tanpa tempat)',
+    nullable: true,
+  })
+  @IsOptional()
+  @Transform(({ value }) => emptyStringToNull(value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @Matches(UUID_REGEX, { message: 'placeId harus berupa UUID yang valid.' })
+  placeId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Tandai sebagai banner cadangan Beranda saat tidak ada banner promosi aktif',
+  })
+  @IsOptional()
+  @Transform(({ value }) => toOptionalBoolean(value))
+  @IsBoolean({ message: 'isFallback harus berupa nilai boolean.' })
+  isFallback?: boolean;
+
   @ApiPropertyOptional({ enum: PromotionStatus })
   @IsOptional()
   @Transform(({ value }) =>
@@ -122,7 +171,7 @@ export class UpdateAdminPromotionDto {
   @Transform(({ value }) => trimString(value))
   @IsString({ message: 'URL banner harus berupa teks.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Gambar banner harus berupa URL HTTP/HTTPS valid dari R2 (bukan Base64).',
+    message: 'Tautan gambar banner tidak valid. Silakan unggah ulang gambar.',
   })
   @MaxLength(1000, { message: 'URL gambar banner maksimal 1000 karakter.' })
   bannerUrl?: string;
@@ -133,7 +182,7 @@ export class UpdateAdminPromotionDto {
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString({ message: 'Tautan tujuan harus berupa teks URL.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan tujuan promosi harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan tujuan promosi tidak valid.',
   })
   @MaxLength(500, { message: 'Tautan tujuan maksimal 500 karakter.' })
   targetUrl?: string | null;

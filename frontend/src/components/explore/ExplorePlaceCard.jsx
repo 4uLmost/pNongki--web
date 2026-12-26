@@ -1,4 +1,5 @@
 import React from 'react';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 export default function ExplorePlaceCard({
   place,
@@ -48,10 +49,15 @@ export default function ExplorePlaceCard({
             )}
           </div>
 
-          <div className="absolute bottom-2.5 left-2.5">
-            <span className="px-2.5 py-1 rounded-lg bg-surface-card/90 backdrop-blur-md text-on-surface text-[10px] font-extrabold tracking-wide uppercase shadow-xs border border-white/20">
-              {place.category}
-            </span>
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center gap-1">
+            {getPlaceCategoryLabels(place).map((catLabel) => (
+              <span
+                key={catLabel}
+                className="px-2.5 py-1 rounded-lg bg-surface-card/90 backdrop-blur-md text-on-surface text-[10px] font-extrabold tracking-wide uppercase shadow-xs border border-white/20"
+              >
+                {catLabel}
+              </span>
+            ))}
           </div>
 
           <button

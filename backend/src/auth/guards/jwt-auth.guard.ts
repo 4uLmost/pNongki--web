@@ -28,12 +28,12 @@ export class JwtAuthGuard implements CanActivate {
 
     const authHeader = request.headers?.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Token autentikasi diperlukan.');
+      throw new UnauthorizedException('Silakan masuk terlebih dahulu.');
     }
 
     const token = authHeader.slice(7).trim();
     if (!token) {
-      throw new UnauthorizedException('Token autentikasi diperlukan.');
+      throw new UnauthorizedException('Silakan masuk terlebih dahulu.');
     }
 
     try {
@@ -43,7 +43,7 @@ export class JwtAuthGuard implements CanActivate {
 
       if (payload.type !== 'access' || !payload.sub || !payload.role) {
         throw new UnauthorizedException(
-          'Token akses tidak valid atau sudah kedaluwarsa.',
+          'Sesi Anda tidak valid atau telah berakhir. Silakan masuk kembali.',
         );
       }
 
@@ -58,7 +58,7 @@ export class JwtAuthGuard implements CanActivate {
         throw error;
       }
       throw new UnauthorizedException(
-        'Token akses tidak valid atau sudah kedaluwarsa.',
+        'Sesi Anda tidak valid atau telah berakhir. Silakan masuk kembali.',
       );
     }
   }

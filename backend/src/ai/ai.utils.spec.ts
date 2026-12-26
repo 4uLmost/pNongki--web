@@ -1,11 +1,14 @@
 import type { PublicPlaceItem } from '../places/places.service.js';
 import {
-  buildFallbackWritingDraft,
-  normalizeWritingAssistPayload,
+  buildFallbackAdminAudit,
   buildFallbackRecommendations,
   buildFallbackReviewInsight,
+  buildFallbackWritingDraft,
+  findPotentialDuplicatePlaces,
+  normalizeAdminAuditPayload,
   normalizePromptCacheKey,
   normalizeReviewInsightPayload,
+  normalizeWritingAssistPayload,
   parseCachedReviewInsight,
   validateAndHydrateAiRecommendations,
 } from './ai.utils.js';
@@ -218,5 +221,131 @@ describe('ai.utils', () => {
     );
     expect(threadFallback.draft.length).toBeGreaterThan(20);
     expect(threadFallback.draft.length).toBeLessThanOrEqual(2000);
+  });
+
+  it('detects potential duplicate places by normalized name and proximity', () => {
+    const duplicates = findPotentialDuplicatePlaces(
+      {
+        id: 'new-1',
+        name: 'Koffie Dago!',
+        city: 'Bandung',
+        latitude: -6.8902,
+        longitude: 107.6101,
+      },
+      [
+        {
+          id: 'existing-1',
+          name: 'Koffie Dago',
+          city: 'Bandung',
+          address: 'Jl. Dago No. 10',
+          latitude: -6.8901,
+          longitude: 107.6101,
+          status: 'APPROVED',
+        },
+        {
+          id: 'other-city',
+          name: 'Kopi Senja',
+          city: 'Jakarta',
+          address: 'Jl. Senopati',
+          latitude: -6.23,
+          longitude: 106.81,
+          status: 'APPROVED',
+        },
+      ],
+    );
+
+    expect(duplicates).toHaveLength(1);
+    expect(duplicates[0].placeId).toBe('existing-1');
+    expect(duplicates[0].distanceKm).not.toBeNull();
+  });
+
+  it('normalizes admin audit payloads and builds deterministic fallback verdicts', () => {
+    const normalized = normalizeAdminAuditPayload(
+      {
+        recommendation: 'review_manual',
+        qualityScore: 140,
+        summary: 'Data cukup lengkap — namun perlu cek ulang koordinat.',
+        flags: [{ code: 'coords drift', severity: 'high', message: 'Pin sedikit meleset' }],
+        strengths: ['Foto jelas', 'foto jelas'],
+        suggestedNote: 'Mohon cek ulang titik lokasi peta.',
+      },
+      [],
+    );
+
+    expect(normalized).not.toBeNull();
+    expect(normalized?.recommendation).toBe('REVIEW_MANUAL');
+    expect(normalized?.qualityScore).toBe(100);
+    expect(normalized?.summary.includes('—')).toBe(false);
+    expect(normalized?.flags[0]).toEqual({
+      code: 'COORDS_DRIFT',
+      severity: 'HIGH',
+      message: 'Pin sedikit meleset',
+    });
+    expect(normalized?.strengths).toEqual(['Foto jelas']);
+
+    const spamFallback = buildFallbackAdminAudit(
+      {
+        id: 'spam-1',
+        name: 'testing2',
+        categories: [],
+        address: 'Jl. A',
+        city: 'Bandung',
+        latitude: 0,
+        longitude: 0,
+        priceRange: '',
+        openStatus: '',
+        description: 'dummy test',
+        openingHours: null,
+        facilities: [],
+        recommendedMenu: '',
+        menusCount: 0,
+        menuImagesCount: 0,
+        hasCoverImage: false,
+        venuePhotosCount: 0,
+        contactPhone: null,
+        instagram: null,
+        bookingUrl: null,
+        status: 'pending',
+        partnershipStatus: 'none',
+        latestClaim: null,
+      },
+      'place',
+      [],
+    );
+    expect(spamFallback.recommendation).toBe('REJECT');
+    expect(spamFallback.qualityScore).toBeLessThan(50);
+
+    const completeFallback = buildFallbackAdminAudit(
+      {
+        id: 'ok-1',
+        name: 'Ruang Seduh Dago',
+        categories: ['nugas', 'nongkrong'],
+        address: 'Jl. Ir. H. Juanda No. 123, Bandung',
+        city: 'Bandung',
+        latitude: -6.8905,
+        longitude: 107.6108,
+        priceRange: 'Rp 20.000 - Rp 35.000',
+        openStatus: 'Buka 08:00 - 22:00',
+        description: 'Kafe tenang dengan WiFi cepat, stopkontak di tiap meja, dan area outdoor sejuk.',
+        openingHours: { senin_jumat: '08:00 - 22:00' },
+        facilities: ['WiFi Kencang', 'Stopkontak'],
+        recommendedMenu: 'Es Kopi Susu',
+        menusCount: 3,
+        menuImagesCount: 1,
+        hasCoverImage: true,
+        venuePhotosCount: 2,
+        contactPhone: '081234567890',
+        instagram: '@ruangseduh',
+        bookingUrl: null,
+        status: 'pending',
+        partnershipStatus: 'none',
+        latestClaim: null,
+      },
+      'place',
+      [],
+    );
+    expect(completeFallback.recommendation).toBe('APPROVE');
+    expect(completeFallback.qualityScore).toBe(100);
+    expect(completeFallback.suggestedNote.length).toBeLessThanOrEqual(500);
   });
 });

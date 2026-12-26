@@ -5,6 +5,7 @@ const CATEGORY_DISPLAY_MAP = {
   nugas: 'Nugas & Co-working',
   olahraga: 'Olahraga & Aktivitas',
   'fasilitas-umum': 'Fasilitas Publik',
+  fasilitas_publik: 'Fasilitas Publik',
 };
 
 export function RatingDots({ rating, size = 'md' }) {
@@ -77,8 +78,15 @@ export default function DetailHeader({
     currentCity ||
     'Bandung'
   ).replace(/\s*\(.*?\)/, '');
+  const categoryKeys =
+    Array.isArray(currentPlace.categoryKeys) && currentPlace.categoryKeys.length > 0
+      ? currentPlace.categoryKeys
+      : [currentPlace.categoryKey];
   const categoryLabel =
-    CATEGORY_DISPLAY_MAP[currentPlace.categoryKey] ||
+    categoryKeys
+      .map((key) => CATEGORY_DISPLAY_MAP[key])
+      .filter(Boolean)
+      .join(', ') ||
     currentPlace.category ||
     'Spot Nongkrong';
   const priceLabel = currentPlace.priceRange || currentPlace.price_range;

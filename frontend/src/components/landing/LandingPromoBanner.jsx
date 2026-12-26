@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 
-const DEFAULT_HEADLINE = 'Rekomendasi pilihan dari pNongki';
 const DEFAULT_SUBTITLE = 'Temukan spot nongkrong, ngopi, dan nugas terbaik di sekitarmu.';
 const ROTATION_INTERVAL_MS = 5000;
 
@@ -12,17 +11,6 @@ function isSafeHttpUrl(url) {
     return parsed.protocol === 'http:' || parsed.protocol === 'https:';
   } catch {
     return false;
-  }
-}
-
-function readAdminCuratedIds() {
-  try {
-    const raw = localStorage.getItem('pnongki_admin_curated_popular');
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
   }
 }
 
@@ -45,7 +33,7 @@ function buildPlaceSubtitle(place) {
   const header = [category, area ? `di ${area}` : ''].filter(Boolean).join(' ');
   const highlights = (place.facilities || place.badges || []).filter(Boolean).slice(0, 2);
   if (header && highlights.length > 0) {
-    return `${header} — ${highlights.join(', ')}.`;
+    return `${header} · ${highlights.join(', ')}.`;
   }
   if (header) {
     return `${header} yang nyaman untuk beraktivitas.`;
@@ -56,9 +44,9 @@ function buildPlaceSubtitle(place) {
 function buildBannerSlides(banners, places) {
   if (banners.length > 0) {
     return banners.map((banner) => {
-      const matchedPlace = places.find(
-        (p) => p && String(p.id) === String(banner.placeId),
-      );
+      const matchedPlace = banner.placeId
+        ? places.find((p) => p && String(p.id) === String(banner.placeId))
+        : null;
       const imageUrl =
         banner.bannerUrl ||
         matchedPlace?.imageUrl ||
@@ -66,7 +54,10 @@ function buildBannerSlides(banners, places) {
         matchedPlace?.cover_image_url ||
         '';
       const placeName =
-        banner.placeName || matchedPlace?.shortName || matchedPlace?.name || 'Spot Pilihan';
+        banner.placeName ||
+        matchedPlace?.shortName ||
+        matchedPlace?.name ||
+        (banner.isFallback ? 'pNongki' : 'Spot Pilihan');
       const targetUrl = isSafeHttpUrl(banner.targetUrl) ? banner.targetUrl.trim() : null;
       return {
         id: `promo-${banner.id}`,
@@ -84,29 +75,23 @@ function buildBannerSlides(banners, places) {
     });
   }
 
+  // Last-resort safety net only when Admin has neither active promos nor active fallback banners
   const validPlaces = places.filter(
     (p) => p && (p.imageUrl || p.image || p.cover_image_url),
   );
   if (validPlaces.length === 0) return [];
 
-  const curatedIds = readAdminCuratedIds();
-  const curatedPlaces = curatedIds
-    .map((id) => validPlaces.find((p) => String(p.id) === id))
-    .filter(Boolean);
+  const ranked = [...validPlaces].sort((a, b) => {
+    const partnerDiff = Number(Boolean(b.is_partner)) - Number(Boolean(a.is_partner));
+    if (partnerDiff !== 0) return partnerDiff;
+    const featuredDiff =
+      Number(Boolean(b.is_curated_popular || b.is_featured || b.is_popular)) -
+      Number(Boolean(a.is_curated_popular || a.is_featured || a.is_popular));
+    if (featuredDiff !== 0) return featuredDiff;
+    return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+  });
 
-  const remaining = [...validPlaces]
-    .filter((p) => !curatedPlaces.some((c) => String(c.id) === String(p.id)))
-    .sort((a, b) => {
-      const partnerDiff = Number(Boolean(b.is_partner)) - Number(Boolean(a.is_partner));
-      if (partnerDiff !== 0) return partnerDiff;
-      const featuredDiff =
-        Number(Boolean(b.is_curated_popular || b.is_featured || b.is_popular)) -
-        Number(Boolean(a.is_curated_popular || a.is_featured || a.is_popular));
-      if (featuredDiff !== 0) return featuredDiff;
-      return (Number(b.rating) || 0) - (Number(a.rating) || 0);
-    });
-
-  return [...curatedPlaces, ...remaining].slice(0, 5).map((place) => ({
+  return ranked.slice(0, 5).map((place) => ({
     id: `place-${place.id}`,
     imageUrl: place.imageUrl || place.image || place.cover_image_url,
     placeName: place.shortName || place.name || 'Spot Pilihan',
@@ -124,7 +109,6 @@ export default function LandingPromoBanner({
 }) {
   const [banners, setBanners] = useState([]);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [hasRotated, setHasRotated] = useState(false);
   const [isPaused, setIsPaused] = useState(() =>
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -155,18 +139,14 @@ export default function LandingPromoBanner({
   const slides = useMemo(() => buildBannerSlides(banners, places), [banners, places]);
 
   useEffect(() => {
-    if (slides.length === 0 || isPaused || isHoverPaused) return;
-    if (slides.length === 1 && hasRotated) return;
+    if (slides.length <= 1 || isPaused || isHoverPaused) return;
 
     const timer = window.setInterval(() => {
-      setHasRotated(true);
-      if (slides.length > 1) {
-        setActiveIndex((prev) => (prev + 1) % slides.length);
-      }
+      setActiveIndex((prev) => (prev + 1) % slides.length);
     }, ROTATION_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [slides.length, isPaused, isHoverPaused, hasRotated]);
+  }, [slides.length, isPaused, isHoverPaused]);
 
   if (slides.length === 0) {
     return null;
@@ -176,13 +156,12 @@ export default function LandingPromoBanner({
   const activeSlide = slides[safeIndex];
   const hasImageError = !activeSlide.imageUrl || failedImages.has(activeSlide.id);
 
-  const showDefaultIntro = !hasRotated;
-  const displayTitle = showDefaultIntro ? DEFAULT_HEADLINE : activeSlide.title;
-  const displaySubtitle = showDefaultIntro ? DEFAULT_SUBTITLE : activeSlide.subtitle;
+  const displayTitle = activeSlide.title;
+  const displaySubtitle = activeSlide.subtitle;
   const ctaLabel = activeSlide.place
     ? 'Lihat Tempat'
     : activeSlide.targetUrl
-    ? 'Kunjungi Tempat'
+    ? 'Kunjungi Tautan'
     : 'Jelajahi Spot';
 
   const handleOpenSlide = () => {

@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsEmail,
@@ -74,6 +75,18 @@ export function normalizeCategoryInput(value: unknown): unknown {
   return clean === 'FASILITAS_UMUM' ? 'FASILITAS_PUBLIK' : clean;
 }
 
+export function normalizeCategoriesInput(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  const normalized = value.map((entry) => normalizeCategoryInput(entry));
+  const unique: unknown[] = [];
+  for (const item of normalized) {
+    if (!unique.includes(item)) {
+      unique.push(item);
+    }
+  }
+  return unique;
+}
+
 export class CreatePlaceMenuItemDto {
   @ApiPropertyOptional({ example: 'menu-1' })
   @IsOptional()
@@ -116,7 +129,7 @@ export class CreatePlaceMenuItemDto {
   )
   @IsString({ message: 'Foto menu harus berupa URL string.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Foto menu harus berupa URL HTTP/HTTPS valid (bukan Base64).',
+    message: 'Tautan foto menu tidak valid. Silakan unggah ulang foto.',
   })
   image?: string;
 
@@ -160,19 +173,32 @@ export class CreatePlaceDto {
   @MaxLength(100, { message: 'Nama tempat maksimal 100 karakter.' })
   name!: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     enum: ALLOWED_CREATE_CATEGORIES,
     example: 'NUGAS',
   })
-  @Transform(({ value }) => {
-    if (typeof value !== 'string') return value;
-    const clean = value.trim().toUpperCase().replace(/-/g, '_');
-    return clean === 'FASILITAS_UMUM' ? 'FASILITAS_PUBLIK' : clean;
-  })
+  @IsOptional()
+  @Transform(({ value }) => normalizeCategoryInput(value))
   @IsIn(ALLOWED_CREATE_CATEGORIES, {
     message: 'Kategori harus NONGKRONG, NUGAS, OLAHRAGA, atau FASILITAS_PUBLIK.',
   })
-  category!: (typeof ALLOWED_CREATE_CATEGORIES)[number];
+  category?: (typeof ALLOWED_CREATE_CATEGORIES)[number];
+
+  @ApiPropertyOptional({
+    enum: ALLOWED_CREATE_CATEGORIES,
+    isArray: true,
+    example: ['NUGAS', 'NONGKRONG'],
+  })
+  @IsOptional()
+  @Transform(({ value }) => normalizeCategoriesInput(value))
+  @IsArray({ message: 'categories harus berupa array.' })
+  @ArrayMinSize(1, { message: 'Pilih minimal 1 kategori utama.' })
+  @ArrayMaxSize(4, { message: 'Maksimal 4 kategori utama.' })
+  @IsIn(ALLOWED_CREATE_CATEGORIES, {
+    each: true,
+    message: 'Setiap kategori harus NONGKRONG, NUGAS, OLAHRAGA, atau FASILITAS_PUBLIK.',
+  })
+  categories?: (typeof ALLOWED_CREATE_CATEGORIES)[number][];
 
   @ApiProperty({
     example: 'Jl. Ir. H. Juanda No. 112, Coblong, Kota Bandung',
@@ -217,7 +243,7 @@ export class CreatePlaceDto {
   @Transform(({ value }) => emptyStringToUndefined(value))
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Foto sampul harus berupa URL HTTP/HTTPS valid (bukan Base64).',
+    message: 'Tautan foto sampul tidak valid. Silakan unggah ulang foto.',
   })
   coverImageUrl?: string;
 
@@ -277,7 +303,7 @@ export class CreatePlaceDto {
   @ArrayMaxSize(12, { message: 'Maksimal 12 foto buku menu.' })
   @IsUrl(HTTP_URL_OPTIONS, {
     each: true,
-    message: 'Setiap URL foto buku menu harus valid (bukan Base64).',
+    message: 'Tautan foto buku menu tidak valid. Silakan unggah ulang foto.',
   })
   menuImages?: string[];
 
@@ -290,7 +316,7 @@ export class CreatePlaceDto {
   @ArrayMaxSize(15, { message: 'Maksimal 15 foto area tempat.' })
   @IsUrl(HTTP_URL_OPTIONS, {
     each: true,
-    message: 'Setiap URL foto area harus valid (bukan Base64).',
+    message: 'Tautan foto area tidak valid. Silakan unggah ulang foto.',
   })
   venuePhotos?: string[];
 
@@ -299,7 +325,7 @@ export class CreatePlaceDto {
   @Transform(({ value }) => emptyStringToUndefined(value))
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan reservasi harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan reservasi tidak valid.',
   })
   bookingUrl?: string;
 
@@ -355,7 +381,7 @@ export class CreatePlaceDto {
   @Transform(({ value }) => emptyStringToUndefined(value))
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan berkas pendukung harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan berkas pendukung tidak valid.',
   })
   proofUrl?: string;
 

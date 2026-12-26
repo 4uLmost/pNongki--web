@@ -55,6 +55,7 @@ import {
   matchesFacilities,
   matchesSearchQuery,
   normalizeCategoryFilter,
+  resolvePlaceCategories,
   resolvePlaceWhere,
 } from './places.utils.js';
 
@@ -62,6 +63,7 @@ export interface PlaceItem {
   id: string;
   name: string;
   category: string;
+  categories?: string[];
   address: string;
   city: string;
   latitude: number;
@@ -112,6 +114,7 @@ export interface PublicPlaceItem {
   slug: string | null;
   name: string;
   category: string;
+  categories: string[];
   address: string;
   city: string;
   latitude: number;
@@ -296,7 +299,7 @@ export interface AdminPlaceReviewItem extends PlaceReviewItem {
 
 export interface PromotionItem {
   id: string;
-  placeId: string;
+  placeId: string | null;
   ownerId: string;
   placeName: string;
   placeSlug?: string | null;
@@ -309,6 +312,7 @@ export interface PromotionItem {
   targetUrl: string | null;
   startDate: string;
   endDate: string;
+  isFallback: boolean;
   status: PromotionStatus;
   adminNotes: string | null;
   createdAt: string;
@@ -370,7 +374,12 @@ export class PlacesService {
       place.latitude,
       place.longitude,
     );
-    const categoryLower = String(place.category).toLowerCase();
+    const resolvedCategories = resolvePlaceCategories(
+      place.categories,
+      place.category,
+    );
+    const categoriesLower = resolvedCategories.map((c) => String(c).toLowerCase());
+    const categoryLower = categoriesLower[0] || String(place.category).toLowerCase();
     const statusLower = String(place.status).toLowerCase();
     const partnershipLower = String(place.partnershipStatus).toLowerCase();
 
@@ -379,6 +388,7 @@ export class PlacesService {
       slug: place.slug ?? null,
       name: place.name,
       category: categoryLower,
+      categories: categoriesLower,
       address: place.address,
       city: place.city,
       latitude: place.latitude,
@@ -427,14 +437,14 @@ export class PlacesService {
   }
 
   private mapPrismaReviewToItem(row: any): PlaceReviewItem {
-    const author = row.user?.fullName || 'Mahasiswa';
-    const campus = row.user?.campus || 'Mahasiswa Pengguna pNongki!';
+    const author = row.user?.fullName || 'Pengguna';
+    const campus = row.user?.campus || 'Pengguna pNongki!';
     const initials = author
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
       .map((part: string) => part[0]?.toUpperCase() || '')
-      .join('') || 'M';
+      .join('') || 'U';
     const score = Number(row.score) || 5;
     const createdAtIso =
       row.createdAt instanceof Date
@@ -495,7 +505,7 @@ export class PlacesService {
 
     return {
       id: row.id,
-      placeId: row.placeId,
+      placeId: row.placeId ?? null,
       ownerId: row.ownerId,
       placeName: row.place?.name || placeNameFallback || '',
       placeSlug: row.place?.slug ?? null,
@@ -508,6 +518,7 @@ export class PlacesService {
       targetUrl: row.targetUrl ?? null,
       startDate: toIso(row.startDate),
       endDate: toIso(row.endDate),
+      isFallback: Boolean(row.isFallback),
       status: row.status || PromotionStatus.PENDING,
       adminNotes: row.adminNotes ?? null,
       createdAt: toIso(row.createdAt),
@@ -535,7 +546,7 @@ export class PlacesService {
       placeId: row.placeId,
       userId: row.userId ?? null,
       guestName: row.guestName || row.user?.fullName || 'Tamu',
-      campus: row.campus || row.user?.campus || 'Mahasiswa',
+      campus: row.campus || row.user?.campus || 'Pengguna',
       phone: row.phone || row.user?.phoneNumber || '',
       reservationDate: row.reservationDate,
       date: row.reservationDate,
@@ -595,7 +606,10 @@ export class PlacesService {
 
     const prismaCategory = mapCategoryToPrismaEnum(normalizedCategory);
     if (prismaCategory) {
-      where.category = prismaCategory;
+      where.OR = [
+        { categories: { has: prismaCategory } },
+        { category: prismaCategory },
+      ];
     } else if (normalizedCategory === 'partnership') {
       where.isPartner = true;
       where.partnershipStatus = PartnershipStatus.APPROVED;
@@ -778,7 +792,17 @@ export class PlacesService {
     const partnershipStatus = requestPartnership
       ? PartnershipStatus.PENDING
       : PartnershipStatus.NONE;
-    const categoryEnum = PlaceCategory[dto.category];
+    const requestedCategories =
+      dto.categories && dto.categories.length > 0
+        ? Array.from(new Set(dto.categories))
+        : dto.category
+          ? [dto.category]
+          : [];
+    if (requestedCategories.length === 0) {
+      throw new BadRequestException('Pilih minimal 1 kategori utama.');
+    }
+    const categoriesEnum = requestedCategories.map((c) => PlaceCategory[c]);
+    const categoryEnum = categoriesEnum[0];
     const venuePhotos = dto.venuePhotos ?? [];
     const menuImages = dto.menuImages ?? [];
     const coverImageUrl = dto.coverImageUrl || venuePhotos[0] || null;
@@ -794,6 +818,7 @@ export class PlacesService {
           name: dto.name,
           slug: generatedSlug,
           category: categoryEnum,
+          categories: categoriesEnum,
           address: dto.address,
           city: dto.city,
           latitude: dto.latitude,
@@ -973,8 +998,26 @@ export class PlacesService {
         placeData.partnershipStatus = PartnershipStatus.PENDING;
       }
       if (dto.name !== undefined) placeData.name = dto.name;
-      if (dto.category !== undefined) {
-        placeData.category = PlaceCategory[dto.category];
+      if (dto.categories !== undefined) {
+        const nextCategories = Array.from(new Set(dto.categories)).map(
+          (c) => PlaceCategory[c],
+        );
+        if (nextCategories.length === 0) {
+          throw new BadRequestException('Pilih minimal 1 kategori utama.');
+        }
+        placeData.categories = nextCategories;
+        placeData.category = nextCategories[0];
+      } else if (dto.category !== undefined) {
+        const primaryCat = PlaceCategory[dto.category];
+        const existingCats = resolvePlaceCategories(
+          existing.categories,
+          existing.category,
+        );
+        placeData.category = primaryCat;
+        placeData.categories = [
+          primaryCat,
+          ...existingCats.filter((c) => c !== primaryCat),
+        ];
       }
       if (dto.address !== undefined) placeData.address = dto.address;
       if (dto.city !== undefined) placeData.city = dto.city;
@@ -1172,7 +1215,7 @@ export class PlacesService {
       if (remainingPartnerPlaceCount === 0 && remainingActiveClaimCount === 0) {
         await tx.user.update({
           where: { id: uid },
-          data: { role: UserRole.MAHASISWA },
+          data: { role: UserRole.USER },
         });
         if (actorId && uid === actorId) {
           actorRoleReverted = true;
@@ -1356,7 +1399,7 @@ export class PlacesService {
           await tx.user.updateMany({
             where: {
               id: { in: upgradeIds },
-              role: UserRole.MAHASISWA,
+              role: UserRole.USER,
             },
             data: { role: UserRole.OWNER },
           });
@@ -2348,8 +2391,9 @@ export class PlacesService {
     const startOfTodayUtc = new Date(`${wibTodayStr}T00:00:00.000Z`);
     const endOfTodayUtc = new Date(`${wibTodayStr}T23:59:59.999Z`);
 
-    const rows = await this.prisma.promotion.findMany({
+    const activePromos = await this.prisma.promotion.findMany({
       where: {
+        isFallback: false,
         status: PromotionStatus.APPROVED,
         startDate: { lte: endOfTodayUtc },
         endDate: { gte: startOfTodayUtc },
@@ -2360,7 +2404,22 @@ export class PlacesService {
       orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
     });
 
-    return rows.map((row) => this.mapPrismaPromotionToItem(row));
+    if (activePromos.length > 0) {
+      return activePromos.map((row) => this.mapPrismaPromotionToItem(row));
+    }
+
+    const fallbackRows = await this.prisma.promotion.findMany({
+      where: {
+        isFallback: true,
+        status: PromotionStatus.APPROVED,
+      },
+      include: {
+        place: { select: { name: true, slug: true, city: true } },
+      },
+      orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    return fallbackRows.map((row) => this.mapPrismaPromotionToItem(row));
   }
 
   async findAdminPromotions(
@@ -2411,16 +2470,36 @@ export class PlacesService {
     actor: AuthenticatedUser,
     dto: CreateAdminPromotionDto,
   ): Promise<PromotionItem> {
-    const place = await this.prisma.place.findUnique({
-      where: { id: dto.placeId },
-      select: { id: true, name: true, ownerId: true },
-    });
-    if (!place) {
-      throw new NotFoundException('Tempat terkait banner tidak ditemukan.');
+    const isFallback = Boolean(dto.isFallback);
+    const placeId = dto.placeId ?? null;
+
+    let place: { id: string; name: string; ownerId: string | null } | null = null;
+    if (placeId) {
+      place = await this.prisma.place.findUnique({
+        where: { id: placeId },
+        select: { id: true, name: true, ownerId: true },
+      });
+      if (!place) {
+        throw new NotFoundException('Tempat terkait banner tidak ditemukan.');
+      }
     }
 
-    const start = new Date(dto.startDate);
-    const end = new Date(dto.endDate);
+    if (!isFallback && (!dto.startDate || !dto.endDate)) {
+      throw new BadRequestException(
+        'Tanggal mulai dan berakhir wajib diisi untuk banner promosi.',
+      );
+    }
+
+    const todayStr = new Date(Date.now() + 7 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const start = dto.startDate
+      ? new Date(dto.startDate)
+      : new Date(`${todayStr}T00:00:00.000Z`);
+    const end = dto.endDate
+      ? new Date(dto.endDate)
+      : new Date('2099-12-31T23:59:59.999Z');
+
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
       throw new BadRequestException('Format tanggal banner promosi tidak valid.');
     }
@@ -2432,14 +2511,15 @@ export class PlacesService {
 
     const created = await this.prisma.promotion.create({
       data: {
-        placeId: place.id,
-        ownerId: place.ownerId ?? actor.sub,
+        placeId: place?.id ?? null,
+        ownerId: place?.ownerId ?? actor.sub,
         title: dto.title,
         subtitle: dto.subtitle ?? null,
         bannerUrl: dto.bannerUrl,
         targetUrl: dto.targetUrl ?? null,
         startDate: start,
         endDate: end,
+        isFallback,
         status: dto.status ?? PromotionStatus.APPROVED,
       },
       include: {
@@ -2448,7 +2528,7 @@ export class PlacesService {
       },
     });
 
-    return this.mapPrismaPromotionToItem(created, place.name);
+    return this.mapPrismaPromotionToItem(created, place?.name ?? '');
   }
 
   async updateAdminPromotion(
@@ -2471,6 +2551,19 @@ export class PlacesService {
         throw new NotFoundException('Banner promosi tidak ditemukan.');
       }
 
+      const nextIsFallback =
+        dto.isFallback !== undefined ? Boolean(dto.isFallback) : existing.isFallback;
+
+      if (dto.placeId !== undefined && dto.placeId !== null) {
+        const placeExists = await tx.place.findUnique({
+          where: { id: dto.placeId },
+          select: { id: true },
+        });
+        if (!placeExists) {
+          throw new NotFoundException('Tempat terkait banner tidak ditemukan.');
+        }
+      }
+
       const nextStart = dto.startDate ? new Date(dto.startDate) : existing.startDate;
       const nextEnd = dto.endDate ? new Date(dto.endDate) : existing.endDate;
       if (Number.isNaN(nextStart.getTime()) || Number.isNaN(nextEnd.getTime())) {
@@ -2485,6 +2578,8 @@ export class PlacesService {
       const updated = await tx.promotion.update({
         where: { id: cleanId },
         data: {
+          ...(dto.placeId !== undefined ? { placeId: dto.placeId } : {}),
+          ...(dto.isFallback !== undefined ? { isFallback: nextIsFallback } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}),
           ...(dto.adminNotes !== undefined ? { adminNotes: dto.adminNotes } : {}),
           ...(dto.title !== undefined ? { title: dto.title } : {}),
@@ -2501,6 +2596,8 @@ export class PlacesService {
       });
 
       if (
+        !nextIsFallback &&
+        updated.placeId &&
         dto.status &&
         dto.status !== existing.status &&
         (dto.status === PromotionStatus.APPROVED ||
@@ -2514,7 +2611,7 @@ export class PlacesService {
               ? 'Banner Promosi Disetujui'
               : 'Pengajuan Banner Promosi Ditolak',
             message: isApproved
-              ? `Banner "${updated.title}" untuk ${existing.place?.name || 'tempat Anda'} disetujui Admin dan siap tampil sesuai jadwal.`
+              ? `Banner "${updated.title}" untuk ${updated.place?.name || 'tempat Anda'} disetujui Admin dan siap tampil sesuai jadwal.`
               : `Banner "${updated.title}" ditolak oleh Admin.${dto.adminNotes ? ` Catatan: ${dto.adminNotes}` : ''}`,
             type: 'promotion_moderation',
             isRead: false,

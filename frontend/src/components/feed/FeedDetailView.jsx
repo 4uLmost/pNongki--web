@@ -184,7 +184,7 @@ export default function FeedDetailView({
             <span className="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">
               image
             </span>
-            <span>Foto tersimpan di Cloudflare R2, namun pratinjau tidak dapat dimuat pada jaringan ini.</span>
+            <span>Pratinjau foto tidak dapat dimuat saat ini.</span>
           </div>
         )}
 

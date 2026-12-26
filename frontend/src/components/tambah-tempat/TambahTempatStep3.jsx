@@ -29,7 +29,7 @@ export default function TambahTempatStep3({
         <div>
           <h2 className="text-lg font-bold text-[#242424]">Foto Tempat &amp; Suasana</h2>
           <p className="text-xs text-[#6E6E6B]">
-            Unggah minimal 1 foto sudut ruangan ke Cloudflare R2 untuk diverifikasi
+            Unggah minimal 1 foto sudut ruangan untuk diverifikasi
           </p>
         </div>
         <span className="text-[11px] font-semibold text-[#6E6E6B] uppercase tracking-wider shrink-0">
@@ -96,7 +96,7 @@ export default function TambahTempatStep3({
           </div>
           <p className="text-xs font-bold text-[#242424]">
             {isUploadingPhoto ? (
-              'Mengunggah foto ke Cloudflare R2...'
+              'Mengunggah foto...'
             ) : (
               <>
                 Pilih file gambar untuk kategori{' '}

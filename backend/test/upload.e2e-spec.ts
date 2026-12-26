@@ -52,7 +52,7 @@ describe('Upload Media HTTP Boundary (e2e)', () => {
       passwordHash,
       refreshTokenHash: null as string | null,
       fullName: 'Uploader Uji',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       isActive: true,
       avatarUrl: null,
       phoneNumber: null,
