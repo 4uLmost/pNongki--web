@@ -27,20 +27,26 @@ import {
   AI_CACHE_TTL_MS,
   AI_INSIGHT_COOLDOWN_MS,
   MAX_INSIGHT_REVIEWS,
+  WRITING_ASSIST_LIMITS,
   type GroundedAiRecommendation,
   type RawAiRecommendationItem,
   type ReviewInsightSentiment,
   type StoredReviewInsightCache,
+  type WritingAssistMode,
   buildFallbackRecommendations,
   buildFallbackReviewInsight,
+  buildFallbackWritingDraft,
+  buildWritingAssistSystemInstruction,
   normalizePromptCacheKey,
   normalizeReviewInsightPayload,
+  normalizeWritingAssistPayload,
   parseCachedReviewInsight,
   toCompactPromptCandidate,
   validateAndHydrateAiRecommendations,
 } from './ai.utils.js';
 import { PlaceReviewInsightDto } from './dto/place-review-insight.dto.js';
 import { RecommendPlacesDto } from './dto/recommend-places.dto.js';
+import { WritingAssistantDto } from './dto/writing-assistant.dto.js';
 import {
   GEMINI_CLIENT_ADAPTER,
   GEMINI_SCHEMA_TYPES,
@@ -137,6 +143,33 @@ const REVIEW_INSIGHT_RESPONSE_SCHEMA = {
   },
   required: ['overallSentiment', 'summary', 'strengths', 'weaknesses', 'actionItems'],
 };
+
+const WRITING_ASSIST_RESPONSE_SCHEMA = {
+  type: GEMINI_SCHEMA_TYPES.OBJECT,
+  properties: {
+    reply: {
+      type: GEMINI_SCHEMA_TYPES.STRING,
+      description: '1 kalimat singkat ramah menjelaskan draf atau revisi yang dibuat',
+    },
+    draft: {
+      type: GEMINI_SCHEMA_TYPES.STRING,
+      description: 'Teks draf bersih siap tempel ke form tanpa tanda kutip atau awalan',
+    },
+  },
+  required: ['reply', 'draft'],
+};
+
+export interface AiWritingAssistResponse {
+  mode: WritingAssistMode;
+  reply: string;
+  draft: string;
+  meta: {
+    source: 'gemini' | 'fallback';
+    model: string;
+    maxLength: number;
+    fallbackReason?: string;
+  };
+}
 
 export interface AiReviewInsightResponse {
   placeId: string;
@@ -626,6 +659,77 @@ export class AiService {
         cooldownSeconds: Math.round(AI_INSIGHT_COOLDOWN_MS / 1000),
         cooldownRemainingSec:
           source === 'gemini' ? Math.round(AI_INSIGHT_COOLDOWN_MS / 1000) : 0,
+        ...(fallbackReason ? { fallbackReason } : {}),
+      },
+    };
+  }
+  async assistWriting(
+    mode: WritingAssistMode,
+    dto: WritingAssistantDto,
+  ): Promise<AiWritingAssistResponse> {
+    const maxLength = WRITING_ASSIST_LIMITS[mode];
+    const modelName = this.geminiAdapter.getModelName();
+    const recentHistory = Array.isArray(dto.history)
+      ? dto.history.slice(-8).map((msg) => ({
+          role: msg.role,
+          content: msg.content.trim().slice(0, maxLength),
+        }))
+      : [];
+
+    let source: 'gemini' | 'fallback' = 'fallback';
+    let payload = buildFallbackWritingDraft(
+      mode,
+      dto.prompt,
+      dto.context,
+      dto.currentText,
+    );
+    let fallbackReason: string | undefined;
+
+    if (this.geminiAdapter.isConfigured()) {
+      try {
+        const rawPayload = await this.geminiAdapter.generateStructuredJson<{
+          reply?: unknown;
+          draft?: unknown;
+        }>({
+          systemInstruction: buildWritingAssistSystemInstruction(mode),
+          prompt: JSON.stringify({
+            mode,
+            maxLength,
+            context: dto.context ?? {},
+            currentText: dto.currentText?.trim() || null,
+            conversationHistory: recentHistory,
+            latestInstruction: dto.prompt.trim(),
+          }),
+          responseSchema: WRITING_ASSIST_RESPONSE_SCHEMA,
+          timeoutMs: Number(this.configService.get('AI_TIMEOUT_MS')) || 12_000,
+          temperature: 0.6,
+        });
+
+        const normalized = normalizeWritingAssistPayload(rawPayload, mode);
+        if (normalized) {
+          source = 'gemini';
+          payload = normalized;
+        } else {
+          fallbackReason = 'Menampilkan draf cepat karena hasil AI belum lengkap.';
+        }
+      } catch (error) {
+        const rawErr =
+          error instanceof Error ? error.message : 'Layanan asisten AI sedang sibuk.';
+        this.logger.warn(`Mengaktifkan fallback AI Writing (${mode}): ${rawErr}`);
+        fallbackReason = 'Menampilkan draf cepat karena asisten AI sedang sibuk.';
+      }
+    } else {
+      fallbackReason = 'Menampilkan draf cepat karena asisten AI sedang tidak aktif.';
+    }
+
+    return {
+      mode,
+      reply: payload.reply,
+      draft: payload.draft,
+      meta: {
+        source,
+        model: modelName,
+        maxLength,
         ...(fallbackReason ? { fallbackReason } : {}),
       },
     };
