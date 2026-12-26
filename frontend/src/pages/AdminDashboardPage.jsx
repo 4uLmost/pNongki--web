@@ -845,6 +845,7 @@ export default function AdminDashboardPage({
     return true;
   });
   const filteredAdminPromotions = adminPromotions.filter((p) => {
+    if (bannerStatusFilter === 'FALLBACK') return Boolean(p.isFallback);
     if (bannerStatusFilter && bannerStatusFilter !== 'ALL' && p.status !== bannerStatusFilter) {
       return false;
     }

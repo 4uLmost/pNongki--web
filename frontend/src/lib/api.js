@@ -548,6 +548,7 @@ function mapPromotionToUi(row) {
     targetUrl: row.targetUrl || '',
     startDate: row.startDate || null,
     endDate: row.endDate || null,
+    isFallback: Boolean(row.isFallback),
     status: String(row.status || 'PENDING').toUpperCase(),
     adminNotes: row.adminNotes || '',
     createdAt: row.createdAt || null,
@@ -1474,12 +1475,17 @@ export const api = {
   },
 
   async createAdminPromotion(promotionData = {}) {
+    const isFallback = Boolean(promotionData.isFallback);
+    const cleanPlaceId = promotionData.placeId ? String(promotionData.placeId).trim() : null;
+    const cleanStart = promotionData.startDate ? String(promotionData.startDate).trim() : null;
+    const cleanEnd = promotionData.endDate ? String(promotionData.endDate).trim() : null;
     const payload = {
-      placeId: String(promotionData.placeId || '').trim(),
+      isFallback,
+      placeId: cleanPlaceId,
       title: String(promotionData.title || '').trim(),
       bannerUrl: String(promotionData.bannerUrl || '').trim(),
-      startDate: String(promotionData.startDate || '').trim(),
-      endDate: String(promotionData.endDate || '').trim(),
+      ...(cleanStart ? { startDate: cleanStart } : {}),
+      ...(cleanEnd ? { endDate: cleanEnd } : {}),
       ...(promotionData.subtitle !== undefined
         ? { subtitle: promotionData.subtitle ? String(promotionData.subtitle).trim() : null }
         : {}),
@@ -1497,6 +1503,12 @@ export const api = {
 
   async updateAdminPromotion(promoId, promotionData = {}) {
     const payload = {};
+    if (promotionData.placeId !== undefined) {
+      payload.placeId = promotionData.placeId ? String(promotionData.placeId).trim() : null;
+    }
+    if (promotionData.isFallback !== undefined) {
+      payload.isFallback = Boolean(promotionData.isFallback);
+    }
     if (promotionData.status !== undefined) payload.status = String(promotionData.status).trim().toUpperCase();
     if (promotionData.adminNotes !== undefined) {
       payload.adminNotes = promotionData.adminNotes ? String(promotionData.adminNotes).trim() : null;

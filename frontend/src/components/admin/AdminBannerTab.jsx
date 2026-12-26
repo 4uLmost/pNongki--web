@@ -42,7 +42,23 @@ function formatDateId(iso) {
   }
 }
 
+function isPromoActiveTodayWib(promo, wibTodayStr) {
+  if (!promo || promo.status !== 'APPROVED' || promo.isFallback) return false;
+  if (!promo.startDate || !promo.endDate) return false;
+  const startUtc = new Date(`${wibTodayStr}T00:00:00.000Z`).getTime();
+  const endUtc = new Date(`${wibTodayStr}T23:59:59.999Z`).getTime();
+  return (
+    new Date(promo.startDate).getTime() <= endUtc &&
+    new Date(promo.endDate).getTime() >= startUtc
+  );
+}
+
+function isOpenEndedFallback(promo) {
+  return Boolean(promo?.isFallback) && String(promo?.endDate || '').startsWith('2099-');
+}
+
 const EMPTY_BANNER_FORM = {
+  isFallback: false,
   placeId: '',
   title: '',
   subtitle: '',
@@ -77,12 +93,21 @@ export default function AdminBannerTab({
   const [formError, setFormError] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isPlaceDropdownOpen, setIsPlaceDropdownOpen] = useState(false);
+  const [placeSearchQuery, setPlaceSearchQuery] = useState('');
+  const [wibTodayStr] = useState(() =>
+    new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  );
 
   const dialogRef = useRef(null);
   const fileInputRef = useRef(null);
+  const placeDropdownRef = useRef(null);
+  const placeSearchInputRef = useRef(null);
 
   const searchId = useId();
+  const typeSelectId = useId();
   const placeSelectId = useId();
+  const placeSearchId = useId();
   const titleId = useId();
   const subtitleId = useId();
   const targetUrlId = useId();
@@ -100,30 +125,60 @@ export default function AdminBannerTab({
     }
   }, [isFormOpen]);
 
+  useEffect(() => {
+    if (!isPlaceDropdownOpen) return;
+    placeSearchInputRef.current?.focus();
+    const handleOutsideClick = (event) => {
+      if (placeDropdownRef.current && !placeDropdownRef.current.contains(event.target)) {
+        setIsPlaceDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isPlaceDropdownOpen]);
+
   const approvedPlaces = places.filter((p) => p && p.status === 'approved');
+  const selectablePlaces = approvedPlaces.length > 0 ? approvedPlaces : places;
+  const filteredSelectablePlaces = selectablePlaces.filter((pl) => {
+    const q = placeSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(pl.name || '').toLowerCase().includes(q) ||
+      String(pl.city || '').toLowerCase().includes(q) ||
+      String(pl.address || '').toLowerCase().includes(q)
+    );
+  });
+  const selectedPlace = selectablePlaces.find((pl) => String(pl.id) === String(formState.placeId)) || null;
 
   const openCreate = () => {
     setEditingBanner(null);
     setFormState({
       ...EMPTY_BANNER_FORM,
-      placeId: approvedPlaces[0]?.id || places[0]?.id || '',
+      isFallback: false,
+      placeId: '',
     });
+    setPlaceSearchQuery('');
+    setIsPlaceDropdownOpen(false);
     setFormError('');
     setIsFormOpen(true);
   };
 
   const openEdit = (banner) => {
+    const isFallback = Boolean(banner.isFallback);
     setEditingBanner(banner);
     setFormState({
+      isFallback,
       placeId: banner.placeId || '',
       title: banner.title || '',
       subtitle: banner.subtitle || '',
       bannerUrl: banner.bannerUrl || '',
       targetUrl: banner.targetUrl || '',
-      startDate: toDateInputValue(banner.startDate),
-      endDate: toDateInputValue(banner.endDate),
+      startDate: isOpenEndedFallback(banner) ? '' : toDateInputValue(banner.startDate),
+      endDate: isOpenEndedFallback(banner) ? '' : toDateInputValue(banner.endDate),
       status: banner.status || 'APPROVED',
     });
+    setPlaceSearchQuery('');
+    setIsPlaceDropdownOpen(false);
     setFormError('');
     setIsFormOpen(true);
   };
@@ -131,17 +186,12 @@ export default function AdminBannerTab({
   const handleUploadBannerImage = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const validation = validateImageFile(file);
-    if (!validation.valid) {
-      setFormError(validation.error);
-      e.target.value = '';
-      return;
-    }
 
     setIsUploading(true);
     setFormError('');
     try {
-      const uploaded = await api.uploadImage(file, 'promotions');
+      validateImageFile(file);
+      const uploaded = await api.uploadImage(file, { folder: 'promotions' });
       setFormState((prev) => ({ ...prev, bannerUrl: uploaded.url }));
       showToast?.('Banner promosi berhasil diunggah ke Cloudflare R2.');
     } catch (err) {
@@ -154,19 +204,21 @@ export default function AdminBannerTab({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!editingBanner && !formState.placeId) {
-      setFormError('Pilih tempat terkait banner promosi terlebih dahulu.');
-      return;
-    }
+    const isFallback = Boolean(formState.isFallback);
     if (formState.title.trim().length < 3) {
       setFormError('Judul banner minimal 3 karakter.');
       return;
     }
     if (!/^https?:\/\//i.test(formState.bannerUrl.trim())) {
-      setFormError('Unggah gambar banner ke Cloudflare R2 atau masukkan URL HTTPS valid.');
+      setFormError('Unggah gambar banner terlebih dahulu.');
       return;
     }
-    if (!formState.startDate || !formState.endDate || formState.endDate < formState.startDate) {
+    if (!isFallback) {
+      if (!formState.startDate || !formState.endDate || formState.endDate < formState.startDate) {
+        setFormError('Tanggal berakhir banner tidak boleh lebih awal dari tanggal mulai.');
+        return;
+      }
+    } else if (formState.startDate && formState.endDate && formState.endDate < formState.startDate) {
       setFormError('Tanggal berakhir banner tidak boleh lebih awal dari tanggal mulai.');
       return;
     }
@@ -174,27 +226,21 @@ export default function AdminBannerTab({
     setIsSaving(true);
     setFormError('');
     try {
+      const payload = {
+        isFallback,
+        placeId: formState.placeId || null,
+        title: formState.title.trim(),
+        subtitle: formState.subtitle.trim() || null,
+        bannerUrl: formState.bannerUrl.trim(),
+        targetUrl: formState.targetUrl.trim() || null,
+        status: formState.status,
+        ...(formState.startDate ? { startDate: formState.startDate } : {}),
+        ...(formState.endDate ? { endDate: formState.endDate } : {}),
+      };
       if (editingBanner) {
-        await onUpdateBanner(editingBanner.id, {
-          title: formState.title.trim(),
-          subtitle: formState.subtitle.trim() || null,
-          bannerUrl: formState.bannerUrl.trim(),
-          targetUrl: formState.targetUrl.trim() || null,
-          startDate: formState.startDate,
-          endDate: formState.endDate,
-          status: formState.status,
-        });
+        await onUpdateBanner(editingBanner.id, payload);
       } else {
-        await onCreateBanner({
-          placeId: formState.placeId,
-          title: formState.title.trim(),
-          subtitle: formState.subtitle.trim() || null,
-          bannerUrl: formState.bannerUrl.trim(),
-          targetUrl: formState.targetUrl.trim() || null,
-          startDate: formState.startDate,
-          endDate: formState.endDate,
-          status: formState.status,
-        });
+        await onCreateBanner(payload);
       }
       setIsFormOpen(false);
     } catch (err) {
@@ -204,9 +250,24 @@ export default function AdminBannerTab({
     }
   };
 
+  const livePromos = promotions.filter((p) => isPromoActiveTodayWib(p, wibTodayStr));
+  const liveFallbacks = promotions.filter(
+    (p) => Boolean(p.isFallback) && p.status === 'APPROVED',
+  );
+  const liveBannerIds = new Set(
+    (livePromos.length > 0 ? livePromos : liveFallbacks).map((p) => p.id),
+  );
+  const liveModeLabel =
+    livePromos.length > 0
+      ? `${livePromos.length} banner promosi aktif sedang tayang di Beranda.`
+      : liveFallbacks.length > 0
+      ? `Tidak ada promo aktif. ${liveFallbacks.length} banner cadangan sedang tayang di Beranda.`
+      : 'Belum ada banner promo maupun banner cadangan aktif. Beranda sementara menampilkan spot teratas otomatis.';
+
   const pendingCount = promotions.filter((p) => p.status === 'PENDING').length;
   const approvedCount = promotions.filter((p) => p.status === 'APPROVED').length;
   const rejectedCount = promotions.filter((p) => p.status === 'REJECTED').length;
+  const fallbackCount = promotions.filter((p) => Boolean(p.isFallback)).length;
   const displayPromotions = Array.isArray(filteredPromotions) ? filteredPromotions : promotions;
 
   return (
@@ -217,7 +278,7 @@ export default function AdminBannerTab({
             Approval &amp; CMS Hero Banner Beranda
           </h2>
           <p className="text-xs text-charcoal-subtle mt-0.5">
-            Banner berstatus Disetujui dan masih dalam periode tanggal tayang otomatis muncul di Beranda.
+            {liveModeLabel}
           </p>
         </div>
 
@@ -257,6 +318,7 @@ export default function AdminBannerTab({
         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border-hairline">
           {[
             { key: 'ALL', label: 'Semua', count: promotions.length },
+            { key: 'FALLBACK', label: 'Banner Cadangan', count: fallbackCount },
             { key: 'PENDING', label: 'Pending Review', count: pendingCount },
             { key: 'APPROVED', label: 'Disetujui / Aktif', count: approvedCount },
             { key: 'REJECTED', label: 'Ditolak', count: rejectedCount },
@@ -321,6 +383,7 @@ export default function AdminBannerTab({
           {displayPromotions.map((promo) => {
             const meta = STATUS_META[promo.status] || STATUS_META.PENDING;
             const isBusy = actionLoadingId === promo.id;
+            const isLiveNow = liveBannerIds.has(promo.id);
             return (
               <article
                 key={promo.id}
@@ -341,7 +404,7 @@ export default function AdminBannerTab({
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[11px] font-bold text-primary truncate">
-                          {promo.placeName || 'Tempat Mitra'}
+                          {promo.placeName || 'Banner Umum pNongki'}
                           {promo.ownerEmail ? ` · Pengaju: ${promo.ownerName || promo.ownerEmail}` : ''}
                         </p>
                         <h3 className="text-base font-extrabold text-on-surface mt-0.5">
@@ -349,11 +412,23 @@ export default function AdminBannerTab({
                         </h3>
                       </div>
 
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded text-[10px] font-extrabold border shrink-0 ${meta.className}`}
-                      >
-                        {meta.label}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {isLiveNow && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded text-[10px] font-extrabold border border-primary/40 bg-primary-container text-on-primary-fixed">
+                            Tayang di Beranda
+                          </span>
+                        )}
+                        {promo.isFallback && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded text-[10px] font-extrabold border border-border-hairline bg-surface-container text-on-surface">
+                            Cadangan
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded text-[10px] font-extrabold border ${meta.className}`}
+                        >
+                          {meta.label}
+                        </span>
+                      </div>
                     </div>
 
                     {promo.subtitle && (
@@ -368,7 +443,9 @@ export default function AdminBannerTab({
                           date_range
                         </span>
                         <span>
-                          {formatDateId(promo.startDate)} s/d {formatDateId(promo.endDate)}
+                          {isOpenEndedFallback(promo)
+                            ? 'Tanpa batas waktu (cadangan)'
+                            : `${formatDateId(promo.startDate)} s/d ${formatDateId(promo.endDate)}`}
                         </span>
                       </span>
                       {promo.targetUrl && (
@@ -509,26 +586,138 @@ export default function AdminBannerTab({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {!editingBanner && (
-              <div className="sm:col-span-2">
-                <label htmlFor={placeSelectId} className="block text-xs font-bold text-on-surface mb-1">
-                  Pilih Tempat Terkait
-                </label>
-                <select
-                  id={placeSelectId}
-                  required
-                  value={formState.placeId}
-                  onChange={(e) => setFormState((p) => ({ ...p, placeId: e.target.value }))}
-                  className="w-full min-h-11 px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs sm:text-sm font-semibold"
+            <div className="sm:col-span-2">
+              <label htmlFor={typeSelectId} className="block text-xs font-bold text-on-surface mb-1">
+                Jenis Banner
+              </label>
+              <select
+                id={typeSelectId}
+                value={formState.isFallback ? 'FALLBACK' : 'PROMO'}
+                onChange={(e) => {
+                  const nextFallback = e.target.value === 'FALLBACK';
+                  setFormState((p) => ({
+                    ...p,
+                    isFallback: nextFallback,
+                  }));
+                }}
+                className="w-full min-h-11 px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs sm:text-sm font-semibold"
+              >
+                <option value="PROMO">Banner Promosi Tempat</option>
+                <option value="FALLBACK">Banner Cadangan / Default Beranda</option>
+              </select>
+              {formState.isFallback && (
+                <p className="text-[11px] text-charcoal-subtle mt-1">
+                  Tampil otomatis di Beranda saat tidak ada banner promosi tempat yang sedang aktif.
+                </p>
+              )}
+            </div>
+
+            <div ref={placeDropdownRef} className="sm:col-span-2 relative">
+              <label htmlFor={placeSelectId} className="block text-xs font-bold text-on-surface mb-1">
+                Pilih Tempat Terkait (Opsional)
+              </label>
+              <button
+                id={placeSelectId}
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={isPlaceDropdownOpen}
+                onClick={() => setIsPlaceDropdownOpen((prev) => !prev)}
+                className="w-full min-h-11 px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs sm:text-sm font-semibold text-on-surface flex items-center justify-between gap-2 text-left hover:bg-surface-container/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="truncate">
+                  {selectedPlace
+                    ? `${selectedPlace.name} (${selectedPlace.city || 'Bandung'})`
+                    : 'Tanpa tempat (Banner Umum pNongki)'}
+                </span>
+                <span className="material-symbols-outlined text-[18px] text-charcoal-subtle shrink-0" aria-hidden="true">
+                  {isPlaceDropdownOpen ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
+
+              {isPlaceDropdownOpen && (
+                <div
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setIsPlaceDropdownOpen(false);
+                    }
+                  }}
+                  className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-2xl bg-surface-card border border-border-hairline shadow-lg overflow-hidden"
                 >
-                  {(approvedPlaces.length > 0 ? approvedPlaces : places).map((pl) => (
-                    <option key={pl.id} value={pl.id}>
-                      {pl.name} ({pl.city || 'Bandung'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+                  <div className="p-2 border-b border-border-hairline relative">
+                    <label htmlFor={placeSearchId} className="sr-only">
+                      Cari nama tempat atau kota
+                    </label>
+                    <span
+                      className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[17px] text-charcoal-subtle pointer-events-none"
+                      aria-hidden="true"
+                    >
+                      search
+                    </span>
+                    <input
+                      ref={placeSearchInputRef}
+                      id={placeSearchId}
+                      type="search"
+                      value={placeSearchQuery}
+                      onChange={(e) => setPlaceSearchQuery(e.target.value)}
+                      placeholder="Cari nama tempat atau kota..."
+                      className="w-full min-h-11 pl-9 pr-3 py-1.5 rounded-xl bg-surface border border-border-hairline text-xs sm:text-sm text-on-surface placeholder:text-charcoal-subtle focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div role="listbox" aria-label="Daftar tempat terkait" className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={!formState.placeId}
+                      onClick={() => {
+                        setFormState((p) => ({ ...p, placeId: '' }));
+                        setIsPlaceDropdownOpen(false);
+                        setPlaceSearchQuery('');
+                      }}
+                      className={`w-full min-h-11 px-3 py-2 rounded-xl text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors ${
+                        !formState.placeId
+                          ? 'bg-primary-container text-on-primary-fixed font-bold'
+                          : 'text-on-surface hover:bg-surface-container font-medium'
+                      }`}
+                    >
+                      <span className="truncate">Tanpa tempat (Banner Umum pNongki)</span>
+                    </button>
+
+                    {filteredSelectablePlaces.length === 0 ? (
+                      <p className="px-3 py-4 text-center text-xs text-charcoal-subtle">
+                        Tidak ada tempat yang cocok dengan pencarian.
+                      </p>
+                    ) : (
+                      filteredSelectablePlaces.map((pl) => {
+                        const isSelected = String(formState.placeId) === String(pl.id);
+                        return (
+                          <button
+                            key={pl.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              setFormState((p) => ({ ...p, placeId: String(pl.id) }));
+                              setIsPlaceDropdownOpen(false);
+                              setPlaceSearchQuery('');
+                            }}
+                            className={`w-full min-h-11 px-3 py-2 rounded-xl text-left text-xs sm:text-sm flex flex-col justify-center transition-colors ${
+                              isSelected
+                                ? 'bg-primary-container text-on-primary-fixed font-bold'
+                                : 'text-on-surface hover:bg-surface-container'
+                            }`}
+                          >
+                            <span className="truncate font-semibold">{pl.name}</span>
+                            <span className="truncate text-[11px] opacity-80">{pl.city || 'Bandung'}</span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="sm:col-span-2">
               <label htmlFor={titleId} className="block text-xs font-bold text-on-surface mb-1">
@@ -563,12 +752,12 @@ export default function AdminBannerTab({
 
             <div>
               <label htmlFor={startId} className="block text-xs font-bold text-on-surface mb-1">
-                Tanggal Mulai Tayang
+                {formState.isFallback ? 'Tanggal Mulai (Opsional)' : 'Tanggal Mulai Tayang'}
               </label>
               <input
                 id={startId}
                 type="date"
-                required
+                required={!formState.isFallback}
                 value={formState.startDate}
                 onChange={(e) => setFormState((p) => ({ ...p, startDate: e.target.value }))}
                 className="w-full min-h-11 px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs sm:text-sm"
@@ -577,12 +766,12 @@ export default function AdminBannerTab({
 
             <div>
               <label htmlFor={endId} className="block text-xs font-bold text-on-surface mb-1">
-                Tanggal Berakhir
+                {formState.isFallback ? 'Tanggal Berakhir (Opsional)' : 'Tanggal Berakhir'}
               </label>
               <input
                 id={endId}
                 type="date"
-                required
+                required={!formState.isFallback}
                 value={formState.endDate}
                 onChange={(e) => setFormState((p) => ({ ...p, endDate: e.target.value }))}
                 className="w-full min-h-11 px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs sm:text-sm"
@@ -651,14 +840,6 @@ export default function AdminBannerTab({
                 </span>
                 <span>{isUploading ? 'Mengunggah ke R2...' : 'Unggah Banner ke Cloudflare R2'}</span>
               </button>
-              <input
-                type="url"
-                aria-label="URL Gambar Banner"
-                placeholder="Atau tempel URL CDN https://..."
-                value={formState.bannerUrl}
-                onChange={(e) => setFormState((p) => ({ ...p, bannerUrl: e.target.value }))}
-                className="w-full min-h-11 px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs"
-              />
             </div>
           </div>
 

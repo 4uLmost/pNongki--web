@@ -398,7 +398,7 @@ model BusinessClaim {
 
 model Promotion {
   id         String          @id @default(uuid()) @db.Uuid
-  placeId    String          @map("place_id") @db.Uuid
+  placeId    String?         @map("place_id") @db.Uuid
   ownerId    String          @map("owner_id") @db.Uuid
   title      String
   subtitle   String?
@@ -406,17 +406,19 @@ model Promotion {
   targetUrl  String?         @map("target_url")
   startDate  DateTime        @map("start_date") @db.Timestamptz
   endDate    DateTime        @map("end_date") @db.Timestamptz
+  isFallback Boolean         @default(false) @map("is_fallback")
   status     PromotionStatus @default(PENDING)
   adminNotes String?         @map("admin_notes")
   createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
-  place Place @relation(fields: [placeId], references: [id], onDelete: Cascade)
-  owner User  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  place Place? @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  owner User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([placeId])
   @@index([ownerId])
   @@index([status])
+  @@index([isFallback, status])
   @@index([startDate, endDate])
   @@map("promotions")
 }
