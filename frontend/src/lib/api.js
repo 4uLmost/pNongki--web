@@ -17,7 +17,7 @@ const ALLOWED_IMAGE_EXTENSION_PATTERN = /\.(jpe?g|png|webp)$/i;
 const ACCESS_TOKEN_KEY = 'pnongki_access_token';
 const REFRESH_TOKEN_KEY = 'pnongki_refresh_token';
 const AUTH_USER_KEY = 'pnongki_auth_user';
-const AUTH_PUBLIC_ENDPOINTS = new Set(['/auth/login', '/auth/register', '/auth/refresh']);
+const AUTH_PUBLIC_ENDPOINTS = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/reset-password']);
 
 const authListeners = new Set();
 let activeRefreshPromise = null;
@@ -44,7 +44,7 @@ function resolveTargetStorage(rememberMe) {
 export function normalizeAuthUser(rawUser) {
   if (!rawUser || rawUser.isDemo) return null;
   const fullName = rawUser.fullName || rawUser.full_name || rawUser.name || '';
-  const roleCode = String(rawUser.roleCode || rawUser.role || 'MAHASISWA').toUpperCase();
+  const roleCode = String(rawUser.roleCode || rawUser.role || 'USER').toUpperCase();
   const role = roleCode.toLowerCase();
   const phoneNumber = rawUser.phoneNumber ?? rawUser.phone ?? '';
   const avatarUrl = rawUser.avatarUrl ?? rawUser.avatar_url ?? null;
@@ -286,7 +286,7 @@ async function request(endpoint, options = {}) {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       const error = new Error(
-        extractErrorMessage(errorData, `HTTP ${response.status} saat menghubungi ${endpoint}`),
+        extractErrorMessage(errorData, 'Permintaan tidak dapat diproses. Silakan coba lagi.'),
       );
       error.status = response.status;
       error.data = errorData;
@@ -301,10 +301,10 @@ async function request(endpoint, options = {}) {
       if (externalSignal?.aborted && !timedOut) {
         throw err;
       }
-      throw new Error('Permintaan ke backend API melebihi batas waktu (timeout). Pastikan server backend sedang berjalan.');
+      throw new Error('Koneksi memakan waktu terlalu lama. Silakan coba lagi.');
     }
     if (err.message && err.message.includes('Failed to fetch')) {
-      throw new Error('Tidak dapat terhubung ke server backend API pNongki. Pastikan server backend berjalan di http://localhost:3000.');
+      throw new Error('Tidak dapat terhubung saat ini. Periksa koneksi internet Anda dan coba lagi.');
     }
     throw err;
   }
@@ -539,7 +539,7 @@ function mapReservationToUi(row) {
     placeId: row.placeId || null,
     userId: row.userId || null,
     guestName: row.guestName || 'Tamu',
-    campus: row.campus || 'Mahasiswa',
+    campus: row.campus || 'Pengguna',
     phone: row.phone || '',
     reservationDate,
     date: reservationDate,
@@ -619,6 +619,14 @@ export const api = {
   async logout() {
     return await request('/auth/logout', {
       method: 'POST',
+    });
+  },
+
+  async resetPassword({ email, newPassword, confirmPassword }) {
+    return await request('/auth/reset-password', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email, newPassword, confirmPassword }),
     });
   },
 
@@ -788,6 +796,29 @@ export const api = {
     });
   },
 
+  async assistReviewWithAi({ prompt, currentText, history, context, signal } = {}) {
+    return await request('/ai/assist/review', {
+      method: 'POST',
+      body: JSON.stringify({
+        prompt,
+        ...(currentText ? { currentText } : {}),
+        ...(Array.isArray(history) && history.length > 0 ? { history } : {}),
+        ...(context ? { context } : {}),
+      }),
+      timeout: 20000,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  async assistAdminAuditWithAi({ placeId, mode = 'place', signal } = {}) {
+    return await request('/ai/assist/admin-audit', {
+      method: 'POST',
+      body: JSON.stringify({ placeId, mode }),
+      timeout: 20000,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
   async getPlaceById(id, { lat, lng, signal } = {}) {
     const params = new URLSearchParams();
     if (
@@ -805,7 +836,7 @@ export const api = {
       ...(signal ? { signal } : {}),
     });
     if (!place) {
-      throw new Error('Tempat tidak ditemukan di database.');
+      throw new Error('Tempat tidak ditemukan.');
     }
     return mapDbPlaceToUi(place);
   },
@@ -1081,7 +1112,7 @@ export const api = {
         total: 0,
         activeCount: 0,
         suspendedCount: 0,
-        roleCounts: { MAHASISWA: 0, OWNER: 0, ADMIN: 0, SUPER_ADMIN: 0 },
+        roleCounts: { USER: 0, OWNER: 0, ADMIN: 0, SUPER_ADMIN: 0 },
       },
     };
   },
@@ -1537,12 +1568,17 @@ export const api = {
   },
 
   async createAdminPromotion(promotionData = {}) {
+    const isFallback = Boolean(promotionData.isFallback);
+    const cleanPlaceId = promotionData.placeId ? String(promotionData.placeId).trim() : null;
+    const cleanStart = promotionData.startDate ? String(promotionData.startDate).trim() : null;
+    const cleanEnd = promotionData.endDate ? String(promotionData.endDate).trim() : null;
     const payload = {
-      placeId: String(promotionData.placeId || '').trim(),
+      isFallback,
+      placeId: cleanPlaceId,
       title: String(promotionData.title || '').trim(),
       bannerUrl: String(promotionData.bannerUrl || '').trim(),
-      startDate: String(promotionData.startDate || '').trim(),
-      endDate: String(promotionData.endDate || '').trim(),
+      ...(cleanStart ? { startDate: cleanStart } : {}),
+      ...(cleanEnd ? { endDate: cleanEnd } : {}),
       ...(promotionData.subtitle !== undefined
         ? { subtitle: promotionData.subtitle ? String(promotionData.subtitle).trim() : null }
         : {}),
@@ -1560,6 +1596,12 @@ export const api = {
 
   async updateAdminPromotion(promoId, promotionData = {}) {
     const payload = {};
+    if (promotionData.placeId !== undefined) {
+      payload.placeId = promotionData.placeId ? String(promotionData.placeId).trim() : null;
+    }
+    if (promotionData.isFallback !== undefined) {
+      payload.isFallback = Boolean(promotionData.isFallback);
+    }
     if (promotionData.status !== undefined) payload.status = String(promotionData.status).trim().toUpperCase();
     if (promotionData.adminNotes !== undefined) {
       payload.adminNotes = promotionData.adminNotes ? String(promotionData.adminNotes).trim() : null;

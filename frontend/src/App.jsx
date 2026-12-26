@@ -1,16 +1,17 @@
-import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import FavoritesDrawer from './components/FavoritesDrawer';
-import NotificationDrawer from './components/NotificationDrawer';
-import PlaceDetailModal from './components/PlaceDetailModal';
-import InviteModal from './components/InviteModal';
-import LocationModal from './components/LocationModal';
-import AuthAlertModal from './components/AuthAlertModal';
-import PartnershipPromptModal from './components/PartnershipPromptModal';
-import ExploreSearchModal from './components/explore/ExploreSearchModal';
-import ExploreAiModal from './components/explore/ExploreAiModal';
+import ConfirmLeaveDialog from './components/ConfirmLeaveDialog';
 import LandingPage from './pages/LandingPage';
+const FavoritesDrawer = lazy(() => import('./components/FavoritesDrawer'));
+const NotificationDrawer = lazy(() => import('./components/NotificationDrawer'));
+const PlaceDetailModal = lazy(() => import('./components/PlaceDetailModal'));
+const InviteModal = lazy(() => import('./components/InviteModal'));
+const LocationModal = lazy(() => import('./components/LocationModal'));
+const AuthAlertModal = lazy(() => import('./components/AuthAlertModal'));
+const PartnershipPromptModal = lazy(() => import('./components/PartnershipPromptModal'));
+const ExploreSearchModal = lazy(() => import('./components/explore/ExploreSearchModal'));
+const ExploreAiModal = lazy(() => import('./components/explore/ExploreAiModal'));
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const DetailPage = lazy(() => import('./pages/DetailPage'));
 const WriteReviewPage = lazy(() => import('./pages/WriteReviewPage'));
@@ -18,6 +19,7 @@ const TambahTempatPage = lazy(() => import('./pages/TambahTempatPage'));
 const FeedPage = lazy(() => import('./pages/FeedPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
 const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'));
 const PartnershipPage = lazy(() => import('./pages/PartnershipPage'));
@@ -27,9 +29,9 @@ import { useAuth } from './context/useAuth';
 import { LocationProvider } from './context/LocationProvider';
 import { useLocation } from './context/useLocation';
 import { api } from './lib/api';
-import { recordRecentPlace } from './components/explore/exploreData';
+import { EXPLORE_STATE_KEY, recordRecentPlace } from './components/explore/exploreData';
 
-const VALID_PAGES = ['beranda', 'explore', 'detail', 'tulis-ulasan', 'tambah-tempat', 'edit-tempat', 'feeds', 'profile', 'admin', 'admin-audit', 'login', 'register', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
+const VALID_PAGES = ['beranda', 'explore', 'detail', 'tulis-ulasan', 'tambah-tempat', 'edit-tempat', 'feeds', 'profile', 'admin', 'admin-audit', 'login', 'register', 'reset-password', 'partnership', 'ajukan-bisnis', 'owner-dashboard', 'owner'];
 
 function getInitialPage() {
   try {
@@ -47,8 +49,7 @@ function getInitialPage() {
 
 function getInitialExploreParams() {
   try {
-    const saved = localStorage.getItem('pnongki_explore_params');
-    if (saved) return JSON.parse(saved);
+    localStorage.removeItem('pnongki_explore_params');
   } catch {}
   return { query: '', category: 'all' };
 }
@@ -138,9 +139,55 @@ function AppContent() {
   });
   const [adminReturnState, setAdminReturnState] = useState({ tab: null, toast: '' });
   const [authNotice, setAuthNotice] = useState('');
+  const [authSuccessNotice, setAuthSuccessNotice] = useState('');
+  const [resetPasswordContext, setResetPasswordContext] = useState({ email: '', returnTo: 'login' });
+  const [leaveDialogState, setLeaveDialogState] = useState(null);
+  const currentPageRef = useRef(currentPage);
+  const isPlaceFormDirtyRef = useRef(false);
+  const pendingLeaveActionRef = useRef(null);
+
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+
+  const handlePlaceFormDirtyChange = useCallback((dirty) => {
+    isPlaceFormDirtyRef.current = Boolean(dirty);
+  }, []);
+
+  const requestLeavePlaceForm = useCallback((action) => {
+    const activePage = currentPageRef.current;
+    const isPlaceFormPage =
+      activePage === 'tambah-tempat' || activePage === 'edit-tempat';
+
+    if (isPlaceFormPage && isPlaceFormDirtyRef.current) {
+      pendingLeaveActionRef.current = action;
+      setLeaveDialogState({
+        mode: activePage === 'edit-tempat' ? 'edit' : 'add',
+      });
+      return false;
+    }
+
+    action();
+    return true;
+  }, []);
+
+  const handleStayOnPlaceForm = useCallback(() => {
+    pendingLeaveActionRef.current = null;
+    setLeaveDialogState(null);
+  }, []);
+
+  const handleConfirmLeavePlaceForm = useCallback(() => {
+    const action = pendingLeaveActionRef.current;
+    pendingLeaveActionRef.current = null;
+    isPlaceFormDirtyRef.current = false;
+    setLeaveDialogState(null);
+    if (typeof action === 'function') {
+      action();
+    }
+  }, []);
   const [backendStatus, setBackendStatus] = useState({
     connected: false,
-    message: 'Menghubungkan NestJS API...',
+    message: 'Memeriksa koneksi...',
   });
 
   // Fungsi pengambil data tempat dari Database / API (mendukung Retry / Coba Lagi)
@@ -171,7 +218,7 @@ function AppContent() {
       console.warn('Gagal memuat tempat:', err);
       setPlaces([]);
       setPlacesError(
-        err.message || 'Gagal memuat direktori tempat dari server backend API pNongki. Pastikan server backend sedang aktif.'
+        err.message || 'Gagal memuat daftar tempat. Periksa koneksi internet Anda lalu coba lagi.'
       );
     } finally {
       setIsPlacesLoading(false);
@@ -186,14 +233,14 @@ function AppContent() {
       .then((data) => {
         if (!isMounted) return;
         if (data.status === 'ok') {
-          setBackendStatus({ connected: true, message: `NestJS Online (${data.service})` });
+          setBackendStatus({ connected: true, message: 'Layanan aktif' });
         } else {
-          setBackendStatus({ connected: false, message: 'Backend NestJS Offline (Mode Supabase Cloud)' });
+          setBackendStatus({ connected: false, message: 'Layanan sedang tidak tersedia' });
         }
       })
       .catch(() => {
         if (!isMounted) return;
-        setBackendStatus({ connected: false, message: 'Backend NestJS Offline (Mode Supabase Cloud)' });
+        setBackendStatus({ connected: false, message: 'Layanan sedang tidak tersedia' });
       });
 
     return () => {
@@ -230,32 +277,33 @@ function AppContent() {
     } catch {}
   }, [currentPage]);
 
-  const getActiveAuthUser = (overrideUser) => {
-    if (overrideUser) return overrideUser;
-    if (user) return user;
-    try {
-      const saved = localStorage.getItem('pnongki_auth_user');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return null;
-  };
+  const getActiveAuthUser = useCallback(
+    (overrideUser) => {
+      if (overrideUser) return overrideUser;
+      if (user) return user;
+      try {
+        const saved = localStorage.getItem('pnongki_auth_user');
+        if (saved) return JSON.parse(saved);
+      } catch {}
+      return null;
+    },
+    [user],
+  );
 
-  // Dukung tombol Back / Forward browser via hash navigation
-  useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '').trim();
-      if (hash && VALID_PAGES.includes(hash)) {
+  const applyHashNavigation = useCallback(
+    (rawHash) => {
+      if (rawHash && VALID_PAGES.includes(rawHash)) {
         const activeUser = getActiveAuthUser();
-        if ((hash === 'tambah-tempat' || hash === 'edit-tempat' || hash === 'feeds' || hash === 'partnership' || hash === 'ajukan-bisnis') && !activeUser) {
+        if ((rawHash === 'tambah-tempat' || rawHash === 'edit-tempat' || rawHash === 'feeds' || rawHash === 'partnership' || rawHash === 'ajukan-bisnis') && !activeUser) {
           setAuthAlertOpen(true);
           return;
         }
-        if (hash === 'tulis-ulasan' && !activeUser) {
+        if (rawHash === 'tulis-ulasan' && !activeUser) {
           setAuthNotice('Silakan masuk terlebih dahulu untuk menulis ulasan.');
           setCurrentPage('login');
           return;
         }
-        if (hash === 'admin' || hash === 'admin-audit') {
+        if (rawHash === 'admin' || rawHash === 'admin-audit') {
           const cleanEmail = (activeUser?.email || '').toLowerCase().trim();
           const isSuperAdmin = activeUser?.role === 'super_admin' || cleanEmail === 'superadmin@admin.pnongki';
           const isAdmin = isSuperAdmin || activeUser?.role === 'admin' || cleanEmail.includes('@admin.pnongki');
@@ -266,15 +314,41 @@ function AppContent() {
           }
           setAuthNotice('');
         }
-        setCurrentPage(hash);
-      } else if (!hash) {
+        setCurrentPage(rawHash);
+      } else if (!rawHash) {
         setCurrentPage('beranda');
       }
+    },
+    [getActiveAuthUser],
+  );
+
+  // Dukung tombol Back / Forward browser via hash navigation
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace('#', '').trim();
+      const activePage = currentPageRef.current;
+      const targetPage = hash || 'beranda';
+      const isLeavingPlaceForm =
+        (activePage === 'tambah-tempat' || activePage === 'edit-tempat') &&
+        isPlaceFormDirtyRef.current &&
+        targetPage !== activePage;
+
+      if (isLeavingPlaceForm) {
+        // Kembalikan URL hash sementara hingga pengguna mengonfirmasi keluar
+        window.history.pushState(null, '', `#${activePage}`);
+        pendingLeaveActionRef.current = () => applyHashNavigation(hash);
+        setLeaveDialogState({
+          mode: activePage === 'edit-tempat' ? 'edit' : 'add',
+        });
+        return;
+      }
+
+      applyHashNavigation(hash);
     };
 
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [user]);
+  }, [applyHashNavigation]);
 
   // Auth guard jika user refresh langsung di rute terproteksi tanpa login
   useEffect(() => {
@@ -292,7 +366,7 @@ function AppContent() {
     if (currentPage !== 'owner-dashboard' && currentPage !== 'owner') {
       setOwnerMobileDrawerOpen(false);
     }
-  }, [currentPage, user]);
+  }, [currentPage, getActiveAuthUser]);
 
   const fetchUserNotifications = useCallback(() => {
     if (!user?.id) return;
@@ -371,7 +445,7 @@ function AppContent() {
   };
 
   // Handle navigation with authentication guards
-  const handleNavigate = (page, params = {}) => {
+  const performNavigate = (page, params = {}) => {
     if (page === 'partnership-modal') {
       setPartnershipModalOpen(true);
       return;
@@ -381,6 +455,19 @@ function AppContent() {
       setAuthNotice(params.notice);
     } else if (page !== 'login' && page !== 'register') {
       setAuthNotice('');
+    }
+
+    if (params.successNotice) {
+      setAuthSuccessNotice(params.successNotice);
+    } else if (page !== 'login') {
+      setAuthSuccessNotice('');
+    }
+
+    if (page === 'reset-password') {
+      setResetPasswordContext({
+        email: params.email || '',
+        returnTo: params.returnTo || 'login',
+      });
     }
 
     const activeUser = getActiveAuthUser(params.user);
@@ -468,19 +555,26 @@ function AppContent() {
     }
 
     if (page === 'explore') {
-      // Hanya timpa exploreParams jika diberikan query atau kategori eksplisit baru dari luar
-      if (params.category !== undefined || params.query !== undefined) {
-        const nextParams = {
-          category: params.category || 'all',
-          query: params.query || '',
-        };
-        setExploreParams(nextParams);
+      const nextParams = {
+        category: params.category || 'all',
+        query: params.query || '',
+      };
+      setExploreParams(nextParams);
+      if (params.query === undefined) {
         try {
-          localStorage.setItem('pnongki_explore_params', JSON.stringify(nextParams));
+          const saved = sessionStorage.getItem(EXPLORE_STATE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.searchQuery) {
+              parsed.searchQuery = '';
+              sessionStorage.setItem(EXPLORE_STATE_KEY, JSON.stringify(parsed));
+            }
+          }
         } catch {}
       }
       setOpenExploreMap(Boolean(params.openMap));
     } else {
+      setExploreParams({ category: 'all', query: '' });
       setOpenExploreMap(false);
     }
     if (params.place) {
@@ -519,6 +613,32 @@ function AppContent() {
     if (!params.scrollToRewards && !isReturningToExplore) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const handleNavigate = (page, params = {}) => {
+    if (page === 'partnership-modal') {
+      setPartnershipModalOpen(true);
+      return;
+    }
+
+    const activePage = currentPageRef.current;
+    const isReplacingTambahMode =
+      activePage === 'tambah-tempat' &&
+      page === 'tambah-tempat' &&
+      (params.mode || 'normal') !== tambahTempatMode;
+    const isReplacingEditTarget =
+      activePage === 'edit-tempat' &&
+      page === 'edit-tempat' &&
+      String(params.place?.id || '') !== String(editPlaceContext?.place?.id || '');
+    const isLeavingCurrentForm =
+      page !== activePage || isReplacingTambahMode || isReplacingEditTarget;
+
+    if (isLeavingCurrentForm) {
+      requestLeavePlaceForm(() => performNavigate(page, params));
+      return;
+    }
+
+    performNavigate(page, params);
   };
 
   const handleDetailBack = useCallback(() => {
@@ -588,7 +708,7 @@ function AppContent() {
       }
     } catch (err) {
       console.error('Gagal menambahkan tempat:', err);
-      alert('Gagal menyimpan tempat ke database. Periksa koneksi internet Anda!');
+      alert('Gagal menyimpan tempat. Periksa koneksi internet Anda lalu coba lagi.');
     }
   };
 
@@ -633,21 +753,24 @@ function AppContent() {
 
   // Handle direct place selection to open DetailPage
   const handleSelectPlace = (place) => {
-    recordRecentPlace(place);
-    setSelectedPlace(place);
-    setDetailReturnState({ tab: 'fasilitas', toast: '' });
-    if (place?.id) {
-      try {
-        localStorage.setItem('pnongki_selected_place_id', String(place.id));
-      } catch {}
-    }
-    setCurrentPage((prev) => {
-      if (prev !== 'detail') {
-        setPreviousPage(prev);
+    requestLeavePlaceForm(() => {
+      recordRecentPlace(place);
+      setSelectedPlace(place);
+      setExploreParams({ category: 'all', query: '' });
+      setDetailReturnState({ tab: 'fasilitas', toast: '' });
+      if (place?.id) {
+        try {
+          localStorage.setItem('pnongki_selected_place_id', String(place.id));
+        } catch {}
       }
-      return 'detail';
+      setCurrentPage((prev) => {
+        if (prev !== 'detail') {
+          setPreviousPage(prev);
+        }
+        return 'detail';
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Toggle favorite connected to backend & database
@@ -686,11 +809,13 @@ function AppContent() {
     api.clearFavorites().catch(() => {});
   };
 
-  const handleLogout = async () => {
-    await logout();
-    setFavorites([]);
-    setNotifications([]);
-    handleNavigate('login');
+  const handleLogout = () => {
+    requestLeavePlaceForm(async () => {
+      await logout();
+      setFavorites([]);
+      setNotifications([]);
+      performNavigate('login');
+    });
   };
 
   const handlePartnershipModalChoice = (choice) => {
@@ -698,7 +823,6 @@ function AppContent() {
     if (choice === 'already_registered') {
       handleNavigate('partnership');
     } else if (choice === 'new_place') {
-      setTambahTempatMode('partnership');
       handleNavigate('tambah-tempat', { mode: 'partnership' });
     }
   };
@@ -722,18 +846,23 @@ function AppContent() {
     } catch {}
   }, []);
 
-  const isAuthPage = currentPage === 'login' || currentPage === 'register';
+  const isAuthPage =
+    currentPage === 'login' ||
+    currentPage === 'register' ||
+    currentPage === 'reset-password';
   const isOwnerDashboardPage = currentPage === 'owner-dashboard' || currentPage === 'owner';
   const isAdminDashboardPage = currentPage === 'admin';
   const isAdminAuditPage = currentPage === 'admin-audit';
   const isEditPlacePage = currentPage === 'edit-tempat';
 
   const handleReturnFromEditPlace = (returnCtx = editPlaceContext) => {
-    clearEditPlaceContext();
-    handleNavigate(returnCtx?.returnPage || 'profile', {
-      tab:
-        returnCtx?.returnTab ||
-        (returnCtx?.returnPage === 'owner-dashboard' ? 'profil' : 'tempat-saya'),
+    requestLeavePlaceForm(() => {
+      clearEditPlaceContext();
+      performNavigate(returnCtx?.returnPage || 'profile', {
+        tab:
+          returnCtx?.returnTab ||
+          (returnCtx?.returnPage === 'owner-dashboard' ? 'profil' : 'tempat-saya'),
+      });
     });
   };
 
@@ -915,6 +1044,7 @@ function AppContent() {
               key={`create-${tambahTempatMode}`}
               onNavigate={handleNavigate}
               onAddPlace={handleAddPlace}
+              onDirtyChange={handlePlaceFormDirtyChange}
               mode={tambahTempatMode}
             />
           ) : (
@@ -960,8 +1090,10 @@ function AppContent() {
               editingPlace={editPlaceContext?.place || null}
               editReturnContext={editPlaceContext}
               onNavigate={handleNavigate}
+              onDirtyChange={handlePlaceFormDirtyChange}
               onCancelEdit={(returnCtx) => handleReturnFromEditPlace(returnCtx)}
               onEditSuccess={({ updatedPlace, returnContext, toastMessage }) => {
+                isPlaceFormDirtyRef.current = false;
                 if (updatedPlace?.id) {
                   if (String(updatedPlace.status || '').toLowerCase() === 'approved') {
                     handlePlaceUpdated(updatedPlace);
@@ -973,7 +1105,7 @@ function AppContent() {
                   loadPlaces();
                 }
                 clearEditPlaceContext();
-                handleNavigate(returnContext?.returnPage || 'profile', {
+                performNavigate(returnContext?.returnPage || 'profile', {
                   tab:
                     returnContext?.returnTab ||
                     (returnContext?.returnPage === 'owner-dashboard'
@@ -1135,6 +1267,16 @@ function AppContent() {
             initialMode={currentPage === 'register' ? 'register' : 'login'}
             onNavigate={handleNavigate}
             requiredNotice={authNotice}
+            successNotice={authSuccessNotice}
+          />
+        ) : currentPage === 'reset-password' ? (
+          <ResetPasswordPage
+            initialEmail={resetPasswordContext.email}
+            returnTo={resetPasswordContext.returnTo}
+            onNavigate={handleNavigate}
+            onResetSuccess={(message) =>
+              performNavigate('login', { successNotice: message })
+            }
           />
         ) : null}
         </Suspense>
@@ -1152,70 +1294,77 @@ function AppContent() {
         />
       )}
 
-      {/* 4. FAVORITES DRAWER */}
-      <FavoritesDrawer
-        isOpen={favoritesDrawerOpen}
-        onClose={() => setFavoritesDrawerOpen(false)}
-        favorites={favorites}
-        places={places}
-        onRemoveFavorite={handleRemoveFavorite}
-        onClearFavorites={handleClearFavorites}
-        onSelectPlace={(place) => {
-          handleSelectPlace(place);
-          setFavoritesDrawerOpen(false);
-        }}
-      />
+      <Suspense fallback={null}>
+        {favoritesDrawerOpen && (
+          <FavoritesDrawer
+            isOpen={favoritesDrawerOpen}
+            onClose={() => setFavoritesDrawerOpen(false)}
+            favorites={favorites}
+            places={places}
+            onRemoveFavorite={handleRemoveFavorite}
+            onClearFavorites={handleClearFavorites}
+            onSelectPlace={(place) => {
+              handleSelectPlace(place);
+              setFavoritesDrawerOpen(false);
+            }}
+          />
+        )}
 
-      {/* 5. NOTIFICATION DRAWER */}
-      <NotificationDrawer
-        isOpen={notificationDrawerOpen}
-        onClose={() => setNotificationDrawerOpen(false)}
-        notifications={notifications}
-        onMarkAllAsRead={handleMarkAllNotificationsRead}
-        onMarkAsRead={handleMarkNotificationAsRead}
-        onDeleteNotification={handleDeleteNotification}
-        onClearAllNotifications={handleClearAllNotifications}
-        onClearNotifications={handleMarkAllNotificationsRead}
-        onNavigate={handleNavigate}
-      />
+        {notificationDrawerOpen && (
+          <NotificationDrawer
+            isOpen={notificationDrawerOpen}
+            onClose={() => setNotificationDrawerOpen(false)}
+            notifications={notifications}
+            onMarkAllAsRead={handleMarkAllNotificationsRead}
+            onMarkAsRead={handleMarkNotificationAsRead}
+            onDeleteNotification={handleDeleteNotification}
+            onClearAllNotifications={handleClearAllNotifications}
+            onClearNotifications={handleMarkAllNotificationsRead}
+            onNavigate={handleNavigate}
+          />
+        )}
 
-      {/* 6. PLACE DETAIL MODAL */}
-      <PlaceDetailModal
-        place={selectedPlaceForModal}
-        onClose={() => setSelectedPlaceForModal(null)}
-        onInviteClick={(place) => setInviteModalPlace(place)}
-      />
+        {selectedPlaceForModal && (
+          <PlaceDetailModal
+            place={selectedPlaceForModal}
+            onClose={() => setSelectedPlaceForModal(null)}
+            onInviteClick={(place) => setInviteModalPlace(place)}
+          />
+        )}
 
-      {/* 7. AJAK NONGKRONG MODAL */}
-      <InviteModal
-        place={inviteModalPlace}
-        onClose={() => setInviteModalPlace(null)}
-      />
+        {inviteModalPlace && (
+          <InviteModal
+            place={inviteModalPlace}
+            onClose={() => setInviteModalPlace(null)}
+          />
+        )}
 
-      {/* 8. LOCATION SELECTOR MODAL */}
-      <LocationModal
-        isOpen={locationModalOpen}
-        onClose={() => setLocationModalOpen(false)}
-        userLocation={userLocation}
-        onSelectLocation={setUserLocation}
-      />
+        {locationModalOpen && (
+          <LocationModal
+            isOpen={locationModalOpen}
+            onClose={() => setLocationModalOpen(false)}
+            userLocation={userLocation}
+            onSelectLocation={setUserLocation}
+          />
+        )}
 
-      {/* 9. AUTH REQUIRED ALERT MODAL */}
-      <AuthAlertModal
-        isOpen={authAlertOpen}
-        onClose={() => setAuthAlertOpen(false)}
-        onNavigate={handleNavigate}
-      />
+        {authAlertOpen && (
+          <AuthAlertModal
+            isOpen={authAlertOpen}
+            onClose={() => setAuthAlertOpen(false)}
+            onNavigate={handleNavigate}
+          />
+        )}
 
-      {/* 10. PARTNERSHIP PROMPT MODAL */}
-      <PartnershipPromptModal
-        isOpen={partnershipModalOpen}
-        onClose={() => setPartnershipModalOpen(false)}
-        onSelectChoice={handlePartnershipModalChoice}
-      />
+        {partnershipModalOpen && (
+          <PartnershipPromptModal
+            isOpen={partnershipModalOpen}
+            onClose={() => setPartnershipModalOpen(false)}
+            onSelectChoice={handlePartnershipModalChoice}
+          />
+        )}
 
-      {currentPage === 'detail' && (
-        <>
+        {currentPage === 'detail' && detailSearchOpen && (
           <ExploreSearchModal
             isOpen={detailSearchOpen}
             onClose={() => setDetailSearchOpen(false)}
@@ -1232,7 +1381,9 @@ function AppContent() {
               handleSelectPlace(chosenPlace);
             }}
           />
+        )}
 
+        {currentPage === 'detail' && detailAiOpen && (
           <ExploreAiModal
             isOpen={detailAiOpen}
             onClose={() => setDetailAiOpen(false)}
@@ -1249,8 +1400,14 @@ function AppContent() {
               handleNavigate('explore');
             }}
           />
-        </>
-      )}
+        )}
+      </Suspense>
+
+      <ConfirmLeaveDialog
+        dialogState={leaveDialogState}
+        onStay={handleStayOnPlaceForm}
+        onLeave={handleConfirmLeavePlaceForm}
+      />
     </div>
   );
 }

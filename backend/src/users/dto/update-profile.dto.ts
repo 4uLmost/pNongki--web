@@ -71,10 +71,9 @@ export class UpdateProfileDto {
   @IsOptional()
   @Transform(({ value }) => (value === '' ? null : trimString(value)))
   @ValidateIf((_, value) => value !== null && value !== undefined)
-  @IsString({ message: 'avatarUrl harus berupa URL teks.' })
+  @IsString({ message: 'Tautan foto profil tidak valid.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message:
-      'avatarUrl harus berupa URL HTTP/HTTPS valid hasil unggah R2 (bukan Base64).',
+    message: 'Tautan foto profil tidak valid. Silakan unggah ulang foto.',
   })
   @MaxLength(2048, { message: 'avatarUrl maksimal 2048 karakter.' })
   avatarUrl?: string | null;

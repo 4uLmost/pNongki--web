@@ -2,15 +2,21 @@ import { Body, Controller, HttpCode, HttpStatus, Inject, Post, UseGuards } from 
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { Throttle } from '../common/guards/rate-limit.guard.js';
 import { AiService } from './ai.service.js';
+import { AdminAuditDto } from './dto/admin-audit.dto.js';
 import { RecommendPlacesDto } from './dto/recommend-places.dto.js';
 import { WritingAssistantDto } from './dto/writing-assistant.dto.js';
 
@@ -50,5 +56,45 @@ export class AiController {
   @ApiTooManyRequestsResponse({ description: 'Melebihi batas 15 permintaan AI per menit' })
   assistPlaceDescription(@Body() dto: WritingAssistantDto) {
     return this.aiService.assistWriting('place-description', dto);
+  }
+
+  @Post('assist/review')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Asisten AI penyusun ulasan tempat (multi-turn)',
+    description:
+      'Menyusun atau merevisi draf ulasan pengunjung (maks. 1000 karakter) selaras dengan rating dan pengalaman pengguna.',
+  })
+  @ApiOkResponse({ description: 'Draf ulasan pengunjung siap pakai beserta balasan singkat AI' })
+  @ApiBadRequestResponse({ description: 'Instruksi atau riwayat percakapan tidak valid' })
+  @ApiUnauthorizedResponse({ description: 'Wajib login terlebih dahulu' })
+  @ApiTooManyRequestsResponse({ description: 'Melebihi batas 15 permintaan AI per menit' })
+  assistReview(@Body() dto: WritingAssistantDto) {
+    return this.aiService.assistWriting('review', dto);
+  }
+
+
+  @Post('assist/admin-audit')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Asisten AI audit & moderasi pengajuan tempat/kemitraan (khusus Admin)',
+    description:
+      'Memeriksa kelengkapan data, potensi spam/testing, duplikat di database, serta menyusun draf catatan moderasi untuk Admin.',
+  })
+  @ApiOkResponse({ description: 'Hasil evaluasi audit, daftar catatan risiko, potensi duplikat, dan draf catatan' })
+  @ApiBadRequestResponse({ description: 'Payload audit tidak valid' })
+  @ApiUnauthorizedResponse({ description: 'Wajib login terlebih dahulu' })
+  @ApiForbiddenResponse({ description: 'Khusus peran Admin atau Super Admin' })
+  @ApiNotFoundResponse({ description: 'Tempat tidak ditemukan' })
+  @ApiTooManyRequestsResponse({ description: 'Melebihi batas 15 permintaan AI per menit' })
+  assistAdminAudit(@Body() dto: AdminAuditDto) {
+    return this.aiService.auditPlaceSubmission(dto);
   }
 }

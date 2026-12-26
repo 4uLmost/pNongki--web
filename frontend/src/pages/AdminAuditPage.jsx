@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import AdminAiAuditPanel from '../components/admin/AdminAiAuditPanel';
 import EmbeddedMapViewer from '../components/map/EmbeddedMapViewer';
 import { buildGoogleMapsDirectionsUrl, hasValidCoordinates } from '../components/map/mapPins';
 import {
@@ -140,6 +141,7 @@ export default function AdminAuditPage({
   const [actionError, setActionError] = useState('');
   const [failedImages, setFailedImages] = useState(() => new Set());
   const noteInputId = useId();
+  const noteInputRef = useRef(null);
 
   useEffect(() => {
     const placeId = initialPlace?.id;
@@ -944,6 +946,16 @@ export default function AdminAuditPage({
             </div>
           </div>
 
+          <AdminAiAuditPanel
+            key={`${place.id}-${auditMode}`}
+            placeId={place.id}
+            mode={auditMode}
+            onApplyNote={(note) => {
+              setModerationNote(String(note || '').slice(0, 500));
+              noteInputRef.current?.focus();
+            }}
+          />
+
           {actionError && (
             <div
               role="alert"
@@ -964,6 +976,7 @@ export default function AdminAuditPage({
               Catatan Moderasi untuk Pengaju (Opsional saat disetujui, disarankan saat menolak)
             </label>
             <textarea
+              ref={noteInputRef}
               id={noteInputId}
               rows={3}
               maxLength={500}

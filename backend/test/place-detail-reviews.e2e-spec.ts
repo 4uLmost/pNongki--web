@@ -113,7 +113,7 @@ function createStatefulPlacePrisma() {
       fullName: 'Raka Pratama',
       avatarUrl: null,
       campus: 'Institut Teknologi Bandung',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       xpPoints: 90,
       pointsBalance: 40,
       badgeId: BADGE_STARTER.id,
@@ -124,7 +124,7 @@ function createStatefulPlacePrisma() {
       fullName: 'Nadia Larasati',
       avatarUrl: 'https://cdn.pnongki.id/avatars/nadia.webp',
       campus: 'Universitas Padjadjaran',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       xpPoints: 20,
       pointsBalance: 20,
       badgeId: BADGE_STARTER.id,
@@ -409,7 +409,7 @@ describe('Place Detail, Reviews & Gamification HTTP Boundary (e2e)', () => {
       {
         sub: userAId,
         email: 'reviewer-a@pnongki.id',
-        role: UserRole.MAHASISWA,
+        role: UserRole.USER,
         type: 'access',
       },
       {

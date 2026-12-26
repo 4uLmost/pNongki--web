@@ -46,7 +46,7 @@ export class CreatePromotionDto {
   @Transform(({ value }) => trimString(value))
   @IsString({ message: 'URL gambar banner harus berupa string.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Gambar banner promosi harus berupa URL HTTP/HTTPS valid dari R2 (bukan Base64).',
+    message: 'Tautan gambar banner promosi tidak valid. Silakan unggah ulang gambar.',
   })
   @MaxLength(1000, { message: 'URL gambar banner maksimal 1000 karakter.' })
   bannerUrl!: string;
@@ -61,7 +61,7 @@ export class CreatePromotionDto {
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString({ message: 'Tautan tujuan harus berupa teks URL.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan tujuan promosi harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan tujuan promosi tidak valid.',
   })
   @MaxLength(500, { message: 'Tautan tujuan maksimal 500 karakter.' })
   targetUrl?: string | null;

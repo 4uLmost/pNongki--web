@@ -18,8 +18,25 @@ const MODE_CONFIG = {
     revisionChips: ['Buat lebih singkat', 'Buat lebih menarik', 'Tonjolkan suasana nugas'],
     requestFn: api.assistPlaceDescriptionWithAi,
   },
+  review: {
+    defaultTitle: 'Tulis Ulasan dengan AI',
+    defaultPlaceholder:
+      'Contoh: WiFi kencang, baristanya ramah, parkir agak sempit tapi kopi mantap...',
+    greetingEmpty:
+      'Tulis poin pengalamanmu (suasana, WiFi, menu, pelayanan). Aku bantu merangkainya jadi ulasan yang natural.',
+    greetingWithText:
+      'Aku sudah membaca ulasan yang kamu tulis. Sebutkan perubahan gaya bahasa atau detail yang ingin ditambahkan.',
+    starterChips: [
+      'WiFi kencang & cocok nugas lama',
+      'Menu enak & harga terjangkau',
+      'Suasana nyaman buat ngobrol',
+    ],
+    revisionChips: ['Buat lebih santai', 'Buat lebih ringkas', 'Perjelas kelebihan & catatan'],
+    requestFn: api.assistReviewWithAi,
+  },
 };
-({ onClick, label = 'Buat dengan AI', disabled = false }) {
+
+export function AiWriteTriggerButton({ onClick, label = 'Buat dengan AI', disabled = false }) {
   return (
     <button
       type="button"

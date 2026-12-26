@@ -45,7 +45,7 @@ export class CreateAdminPromotionDto {
   @Transform(({ value }) => trimString(value))
   @IsString({ message: 'URL banner harus berupa teks.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Gambar banner harus berupa URL HTTP/HTTPS valid dari R2 (bukan Base64).',
+    message: 'Tautan gambar banner tidak valid. Silakan unggah ulang gambar.',
   })
   @MaxLength(1000, { message: 'URL gambar banner maksimal 1000 karakter.' })
   bannerUrl!: string;
@@ -56,7 +56,7 @@ export class CreateAdminPromotionDto {
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString({ message: 'Tautan tujuan harus berupa teks URL.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan tujuan promosi harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan tujuan promosi tidak valid.',
   })
   @MaxLength(500, { message: 'Tautan tujuan maksimal 500 karakter.' })
   targetUrl?: string | null;
@@ -122,7 +122,7 @@ export class UpdateAdminPromotionDto {
   @Transform(({ value }) => trimString(value))
   @IsString({ message: 'URL banner harus berupa teks.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Gambar banner harus berupa URL HTTP/HTTPS valid dari R2 (bukan Base64).',
+    message: 'Tautan gambar banner tidak valid. Silakan unggah ulang gambar.',
   })
   @MaxLength(1000, { message: 'URL gambar banner maksimal 1000 karakter.' })
   bannerUrl?: string;
@@ -133,7 +133,7 @@ export class UpdateAdminPromotionDto {
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString({ message: 'Tautan tujuan harus berupa teks URL.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan tujuan promosi harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan tujuan promosi tidak valid.',
   })
   @MaxLength(500, { message: 'Tautan tujuan maksimal 500 karakter.' })
   targetUrl?: string | null;

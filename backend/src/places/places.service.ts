@@ -436,14 +436,14 @@ export class PlacesService {
   }
 
   private mapPrismaReviewToItem(row: any): PlaceReviewItem {
-    const author = row.user?.fullName || 'Mahasiswa';
-    const campus = row.user?.campus || 'Mahasiswa Pengguna pNongki!';
+    const author = row.user?.fullName || 'Pengguna';
+    const campus = row.user?.campus || 'Pengguna pNongki!';
     const initials = author
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
       .map((part: string) => part[0]?.toUpperCase() || '')
-      .join('') || 'M';
+      .join('') || 'U';
     const score = Number(row.score) || 5;
     const createdAtIso =
       row.createdAt instanceof Date
@@ -544,7 +544,7 @@ export class PlacesService {
       placeId: row.placeId,
       userId: row.userId ?? null,
       guestName: row.guestName || row.user?.fullName || 'Tamu',
-      campus: row.campus || row.user?.campus || 'Mahasiswa',
+      campus: row.campus || row.user?.campus || 'Pengguna',
       phone: row.phone || row.user?.phoneNumber || '',
       reservationDate: row.reservationDate,
       date: row.reservationDate,
@@ -1213,7 +1213,7 @@ export class PlacesService {
       if (remainingPartnerPlaceCount === 0 && remainingActiveClaimCount === 0) {
         await tx.user.update({
           where: { id: uid },
-          data: { role: UserRole.MAHASISWA },
+          data: { role: UserRole.USER },
         });
         if (actorId && uid === actorId) {
           actorRoleReverted = true;
@@ -1397,7 +1397,7 @@ export class PlacesService {
           await tx.user.updateMany({
             where: {
               id: { in: upgradeIds },
-              role: UserRole.MAHASISWA,
+              role: UserRole.USER,
             },
             data: { role: UserRole.OWNER },
           });

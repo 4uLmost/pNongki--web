@@ -4,7 +4,7 @@ import { Transform } from 'class-transformer';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class QueryAdminUsersDto {
-  @ApiPropertyOptional({ example: 'mahasiswa' })
+  @ApiPropertyOptional({ example: 'user' })
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString({ message: 'search harus berupa teks.' })

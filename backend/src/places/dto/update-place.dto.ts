@@ -118,7 +118,7 @@ export class UpdatePlaceDto {
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString({ message: 'Foto sampul harus berupa URL string.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Foto sampul harus berupa URL HTTP/HTTPS valid (bukan Base64).',
+    message: 'Tautan foto sampul tidak valid. Silakan unggah ulang foto.',
   })
   coverImageUrl?: string | null;
 
@@ -185,7 +185,7 @@ export class UpdatePlaceDto {
   @ArrayMaxSize(12, { message: 'Maksimal 12 foto buku menu.' })
   @IsUrl(HTTP_URL_OPTIONS, {
     each: true,
-    message: 'Setiap URL foto buku menu harus valid (bukan Base64).',
+    message: 'Tautan foto buku menu tidak valid. Silakan unggah ulang foto.',
   })
   menuImages?: string[];
 
@@ -198,7 +198,7 @@ export class UpdatePlaceDto {
   @ArrayMaxSize(15, { message: 'Maksimal 15 foto area tempat.' })
   @IsUrl(HTTP_URL_OPTIONS, {
     each: true,
-    message: 'Setiap URL foto area harus valid (bukan Base64).',
+    message: 'Tautan foto area tidak valid. Silakan unggah ulang foto.',
   })
   venuePhotos?: string[];
 
@@ -208,7 +208,7 @@ export class UpdatePlaceDto {
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString({ message: 'Tautan reservasi harus berupa URL string.' })
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan reservasi harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan reservasi tidak valid.',
   })
   bookingUrl?: string | null;
 
@@ -268,7 +268,7 @@ export class UpdatePlaceDto {
   @Transform(({ value }) => emptyStringToUndefined(value))
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'Tautan berkas pendukung harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan berkas pendukung tidak valid.',
   })
   proofUrl?: string;
 

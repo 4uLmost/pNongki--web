@@ -74,8 +74,7 @@ export class CreatePostDto {
     value === null ? undefined : emptyStringToUndefined(value),
   )
   @IsUrl(HTTP_URL_OPTIONS, {
-    message:
-      'imageUrl harus berupa URL HTTP/HTTPS valid hasil unggah R2 (bukan Base64).',
+    message: 'Tautan gambar tidak valid. Silakan unggah ulang foto.',
   })
   @MaxLength(2048, { message: 'imageUrl maksimal 2048 karakter.' })
   imageUrl?: string;
@@ -110,7 +109,7 @@ export class CreatePostDto {
     value === null ? undefined : emptyStringToUndefined(value),
   )
   @IsUrl(HTTP_URL_OPTIONS, {
-    message: 'contactUrl harus berupa URL HTTP/HTTPS valid.',
+    message: 'Tautan kontak tidak valid.',
   })
   @MaxLength(500, { message: 'contactUrl maksimal 500 karakter.' })
   contactUrl?: string;

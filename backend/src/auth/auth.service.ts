@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -21,6 +22,7 @@ import {
 import type { LoginDto } from './dto/login.dto.js';
 import type { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
+import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 
 const USER_WITH_BADGE_INCLUDE = {
   badge: {
@@ -76,7 +78,13 @@ export class AuthService {
 
     if (email.endsWith('@admin.pnongki') || email.includes('@admin.pnongki')) {
       throw new BadRequestException(
-        'Domain email admin tidak dapat didaftarkan melalui registrasi publik.',
+        'Email tersebut tidak dapat digunakan untuk pendaftaran.',
+      );
+    }
+
+    if (!email.endsWith('@gmail.com')) {
+      throw new BadRequestException(
+        'Gunakan alamat email @gmail.com untuk mendaftar.',
       );
     }
 
@@ -101,9 +109,9 @@ export class AuthService {
         email,
         passwordHash,
         fullName: dto.fullName.trim(),
-        role: UserRole.MAHASISWA,
+        role: UserRole.USER,
         isActive: true,
-        campus: dto.campus?.trim() || 'Institut Teknologi Bandung',
+        campus: dto.campus?.trim() || null,
         phoneNumber: dto.phoneNumber?.trim() || null,
         badgeId: starterBadge?.id ?? null,
       },
@@ -148,13 +156,13 @@ export class AuthService {
       );
     } catch {
       throw new UnauthorizedException(
-        'Refresh token tidak valid atau sudah kedaluwarsa.',
+        'Sesi Anda telah berakhir. Silakan masuk kembali.',
       );
     }
 
     if (payload.type !== 'refresh' || !payload.sub) {
       throw new UnauthorizedException(
-        'Refresh token tidak valid atau sudah kedaluwarsa.',
+        'Sesi Anda telah berakhir. Silakan masuk kembali.',
       );
     }
 
@@ -173,7 +181,7 @@ export class AuthService {
     );
     if (!tokenMatches) {
       throw new UnauthorizedException(
-        'Refresh token sudah tidak berlaku. Silakan masuk kembali.',
+        'Sesi Anda sudah tidak berlaku. Silakan masuk kembali.',
       );
     }
 
@@ -187,6 +195,42 @@ export class AuthService {
     });
 
     return { message: 'Berhasil keluar dari sesi.' };
+  }
+
+  // NOTE: Direct reset without email/OTP verification is intended for local/demo environments only.
+  // Replace with a signed single-use token sent via email before deploying publicly.
+  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    const email = dto.email.trim().toLowerCase();
+
+    if (dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException('Konfirmasi kata sandi tidak cocok.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true, isActive: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Email tidak terdaftar.');
+    }
+
+    if (!user.isActive) {
+      throw new ForbiddenException('Akun Anda sedang dinonaktifkan.');
+    }
+
+    const passwordHash = await hash(dto.newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        refreshTokenHash: null,
+      },
+    });
+
+    return {
+      message: 'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.',
+    };
   }
 
   async getMe(userId: string): Promise<AuthUserResponse> {

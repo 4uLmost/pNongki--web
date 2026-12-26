@@ -154,7 +154,7 @@ function createStatefulProfileRewardsPrisma() {
       phoneNumber: '0813-0000-0004',
       campus: 'Institut Teknologi Bandung',
       avatarUrl: null,
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       isActive: true,
       xpPoints: 180,
       pointsBalance: 160,
