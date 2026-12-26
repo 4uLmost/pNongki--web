@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS public.places (
   slug TEXT UNIQUE,
   name TEXT NOT NULL,
   category place_category NOT NULL DEFAULT 'nongkrong',
+  categories place_category[] NOT NULL DEFAULT ARRAY['nongkrong']::place_category[],
   address TEXT NOT NULL,
   city TEXT NOT NULL DEFAULT 'Bandung',
   latitude DOUBLE PRECISION NOT NULL,
@@ -233,6 +234,7 @@ CREATE TABLE IF NOT EXISTS public.business_claims (
 -- ==============================================================================
 CREATE INDEX IF NOT EXISTS idx_users_role ON public.users(role);
 CREATE INDEX IF NOT EXISTS idx_places_category ON public.places(category);
+CREATE INDEX IF NOT EXISTS idx_places_categories ON public.places USING GIN (categories);
 CREATE INDEX IF NOT EXISTS idx_places_status ON public.places(status);
 CREATE INDEX IF NOT EXISTS idx_places_added_by ON public.places(added_by);
 CREATE INDEX IF NOT EXISTS idx_places_owner_id ON public.places(owner_id);

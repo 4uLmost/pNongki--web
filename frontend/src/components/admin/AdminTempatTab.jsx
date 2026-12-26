@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 const FALLBACK_PLACE_IMG =
   'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=400&q=80';
@@ -147,9 +148,14 @@ export default function AdminTempatTab({
 
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide bg-surface-container text-primary">
-                        {place.category}
-                      </span>
+                      {getPlaceCategoryLabels(place).map((catLabel) => (
+                        <span
+                          key={catLabel}
+                          className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide bg-surface-container text-primary"
+                        >
+                          {catLabel}
+                        </span>
+                      ))}
 
                       {isPending && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">

@@ -319,19 +319,38 @@ function mapDbPlaceToUi(item) {
     item.imageUrl ||
     'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80';
 
-  const catRaw = (item.category || 'nongkrong').toLowerCase();
-  let categoryLabel = 'NONGKRONG & CHILL';
-  let categoryKey = 'nongkrong';
-  if (catRaw.includes('nugas')) {
-    categoryLabel = 'NUGAS & CO-WORKING';
-    categoryKey = 'nugas';
-  } else if (catRaw.includes('olahraga')) {
-    categoryLabel = 'OLAHRAGA & AKTIVITAS';
-    categoryKey = 'olahraga';
-  } else if (catRaw.includes('fasilitas') || catRaw.includes('publik')) {
-    categoryLabel = 'FASILITAS PUBLIK';
-    categoryKey = 'fasilitas-umum';
+  const resolveCategoryKey = (raw) => {
+    const clean = String(raw || 'nongkrong').toLowerCase();
+    if (clean.includes('nugas')) return 'nugas';
+    if (clean.includes('olahraga')) return 'olahraga';
+    if (clean.includes('fasilitas') || clean.includes('publik')) return 'fasilitas-umum';
+    return 'nongkrong';
+  };
+  const mapCategoryKeyToLabel = (key) => {
+    if (key === 'nugas') return 'NUGAS & CO-WORKING';
+    if (key === 'olahraga') return 'OLAHRAGA & AKTIVITAS';
+    if (key === 'fasilitas-umum') return 'FASILITAS PUBLIK';
+    return 'NONGKRONG & CHILL';
+  };
+
+  const rawCategories =
+    Array.isArray(item.categories) && item.categories.length > 0
+      ? item.categories
+      : [item.category || 'nongkrong'];
+  const categoryKeys = [];
+  for (const rawCat of rawCategories) {
+    if (!rawCat) continue;
+    const key = resolveCategoryKey(rawCat);
+    if (!categoryKeys.includes(key)) {
+      categoryKeys.push(key);
+    }
   }
+  if (categoryKeys.length === 0) {
+    categoryKeys.push('nongkrong');
+  }
+  const categoryKey = categoryKeys[0];
+  const categoryLabel = mapCategoryKeyToLabel(categoryKey);
+  const categoryLabels = categoryKeys.map(mapCategoryKeyToLabel);
 
   const facilitiesList =
     Array.isArray(details?.facilities) && details.facilities.length > 0
@@ -399,6 +418,9 @@ function mapDbPlaceToUi(item) {
     shortName: item.shortName || item.name || 'Spot Nongki',
     category: categoryLabel,
     categoryKey: categoryKey,
+    categories: categoryKeys,
+    categoryKeys: categoryKeys,
+    categoryLabels: categoryLabels,
     location: locString,
     city: item.city || 'Bandung',
     address: item.address || '',
@@ -760,6 +782,20 @@ export const api = {
     };
   },
 
+  async assistPlaceDescriptionWithAi({ prompt, currentText, history, context, signal } = {}) {
+    return await request('/ai/assist/place-description', {
+      method: 'POST',
+      body: JSON.stringify({
+        prompt,
+        ...(currentText ? { currentText } : {}),
+        ...(Array.isArray(history) && history.length > 0 ? { history } : {}),
+        ...(context ? { context } : {}),
+      }),
+      timeout: 20000,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
   async assistReviewWithAi({ prompt, currentText, history, context, signal } = {}) {
     return await request('/ai/assist/review', {
       method: 'POST',
@@ -806,11 +842,23 @@ export const api = {
   },
 
   async createPlace(placeData) {
-    const cleanCategory = normalizePlaceCategoryPayload(placeData.category);
+    const rawCatList =
+      Array.isArray(placeData.categories) && placeData.categories.length > 0
+        ? placeData.categories
+        : [placeData.category];
+    const cleanCategories = Array.from(
+      new Set(
+        rawCatList
+          .filter(Boolean)
+          .map((cat) => normalizePlaceCategoryPayload(cat)),
+      ),
+    );
+    const cleanCategory = cleanCategories[0] || normalizePlaceCategoryPayload(placeData.category);
 
     const payload = {
       name: String(placeData.name || '').trim(),
       category: cleanCategory,
+      categories: cleanCategories.length > 0 ? cleanCategories : [cleanCategory],
       address: String(placeData.address || '').trim(),
       city: String(placeData.city || '').trim(),
       latitude: Number(placeData.latitude),
@@ -871,7 +919,22 @@ export const api = {
 
     const payload = {};
     if (placeData.name !== undefined) payload.name = String(placeData.name || '').trim();
-    if (placeData.category !== undefined) {
+    if (placeData.categories !== undefined) {
+      const rawList = Array.isArray(placeData.categories)
+        ? placeData.categories
+        : [placeData.categories];
+      const cleanCategories = Array.from(
+        new Set(
+          rawList
+            .filter(Boolean)
+            .map((cat) => normalizePlaceCategoryPayload(cat)),
+        ),
+      );
+      if (cleanCategories.length > 0) {
+        payload.categories = cleanCategories;
+        payload.category = cleanCategories[0];
+      }
+    } else if (placeData.category !== undefined) {
       payload.category = normalizePlaceCategoryPayload(placeData.category);
     }
     if (placeData.address !== undefined) {
@@ -1505,12 +1568,17 @@ export const api = {
   },
 
   async createAdminPromotion(promotionData = {}) {
+    const isFallback = Boolean(promotionData.isFallback);
+    const cleanPlaceId = promotionData.placeId ? String(promotionData.placeId).trim() : null;
+    const cleanStart = promotionData.startDate ? String(promotionData.startDate).trim() : null;
+    const cleanEnd = promotionData.endDate ? String(promotionData.endDate).trim() : null;
     const payload = {
-      placeId: String(promotionData.placeId || '').trim(),
+      isFallback,
+      placeId: cleanPlaceId,
       title: String(promotionData.title || '').trim(),
       bannerUrl: String(promotionData.bannerUrl || '').trim(),
-      startDate: String(promotionData.startDate || '').trim(),
-      endDate: String(promotionData.endDate || '').trim(),
+      ...(cleanStart ? { startDate: cleanStart } : {}),
+      ...(cleanEnd ? { endDate: cleanEnd } : {}),
       ...(promotionData.subtitle !== undefined
         ? { subtitle: promotionData.subtitle ? String(promotionData.subtitle).trim() : null }
         : {}),
@@ -1528,6 +1596,12 @@ export const api = {
 
   async updateAdminPromotion(promoId, promotionData = {}) {
     const payload = {};
+    if (promotionData.placeId !== undefined) {
+      payload.placeId = promotionData.placeId ? String(promotionData.placeId).trim() : null;
+    }
+    if (promotionData.isFallback !== undefined) {
+      payload.isFallback = Boolean(promotionData.isFallback);
+    }
     if (promotionData.status !== undefined) payload.status = String(promotionData.status).trim().toUpperCase();
     if (promotionData.adminNotes !== undefined) {
       payload.adminNotes = promotionData.adminNotes ? String(promotionData.adminNotes).trim() : null;

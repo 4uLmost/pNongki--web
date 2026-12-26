@@ -731,8 +731,13 @@ export default function OwnerMenuTab({ currentPlace, onPlaceSaved, showToast }) 
         ref={deleteDialogRef}
         closedby="any"
         aria-labelledby="delete-menu-title"
+        onClick={(e) => {
+          if (e.target === deleteDialogRef.current) {
+            setDeleteTarget(null);
+          }
+        }}
         onClose={() => setDeleteTarget(null)}
-        className="pnongki-popup-dialog p-4 m-auto max-w-md w-full"
+        className="pnongki-popup-dialog m-auto max-w-md w-[calc(100%-2rem)] p-0 overflow-hidden rounded-3xl"
       >
         <div className="bg-surface-card rounded-3xl p-6 border border-border-hairline shadow-2xl flex flex-col gap-4">
           <div className="flex items-start justify-between gap-3">

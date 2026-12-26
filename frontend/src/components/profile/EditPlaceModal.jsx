@@ -1,4 +1,8 @@
 import React from 'react';
+import {
+  CATEGORY_OPTIONS,
+  hydrateCategoriesForForm,
+} from '../tambah-tempat/tambahTempatData';
 
 const DEFAULT_FACILITIES = [
   'WiFi Kencang',
@@ -21,6 +25,24 @@ export default function EditPlaceModal({
   availableFacilities = DEFAULT_FACILITIES,
 }) {
   if (!editingPlace) return null;
+
+  const selectedCategories = hydrateCategoriesForForm(editingPlace);
+
+  const handleToggleEditCategory = (catVal) => {
+    const isSelected = selectedCategories.includes(catVal);
+    if (isSelected && selectedCategories.length === 1) {
+      return;
+    }
+    const next = isSelected
+      ? selectedCategories.filter((c) => c !== catVal)
+      : [...selectedCategories, catVal];
+    setEditingPlace({
+      ...editingPlace,
+      categories: next,
+      categoryKeys: next,
+      category: next[0],
+    });
+  };
 
   return (
     <div
@@ -79,39 +101,58 @@ export default function EditPlaceModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold block mb-1 text-on-surface">
-                Kategori Tempat <span className="text-error">*</span>
-              </label>
-              <select
-                value={editingPlace.category}
-                onChange={(e) =>
-                  setEditingPlace({ ...editingPlace, category: e.target.value })
-                }
-                className="w-full p-2.5 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-on-surface cursor-pointer"
-              >
-                <option value="nugas">Nugas &amp; Co-working</option>
-                <option value="nongkrong">Nongkrong &amp; Chill</option>
-                <option value="olahraga">Olahraga &amp; Komunitas</option>
-                <option value="fasilitas_publik">Fasilitas Publik / Taman</option>
-              </select>
+          <div>
+            <label className="font-semibold block mb-1 text-on-surface">
+              Kategori Utama <span className="text-error">*</span>
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {CATEGORY_OPTIONS.map((opt) => {
+                const isSelected = selectedCategories.includes(opt.val);
+                return (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleToggleEditCategory(opt.val)}
+                    className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center justify-between gap-2 text-left ${
+                      isSelected
+                        ? 'bg-primary-container text-on-surface border-on-surface font-bold'
+                        : 'bg-surface-container-low text-charcoal-subtle border-border-hairline hover:bg-surface-container'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                        isSelected
+                          ? 'bg-on-surface text-white border-on-surface'
+                          : 'border-border-hairline bg-white'
+                      }`}
+                    >
+                      {isSelected && (
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                          check
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
+          </div>
 
-            <div>
-              <label className="font-semibold block mb-1 text-on-surface">
-                Rentang Harga
-              </label>
-              <input
-                type="text"
-                value={editingPlace.priceRange || ''}
-                onChange={(e) =>
-                  setEditingPlace({ ...editingPlace, priceRange: e.target.value })
-                }
-                placeholder="Contoh: Rp 20.000 - Rp 45.000"
-                className="w-full p-2.5 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-on-surface"
-              />
-            </div>
+          <div>
+            <label className="font-semibold block mb-1 text-on-surface">
+              Rentang Harga
+            </label>
+            <input
+              type="text"
+              value={editingPlace.priceRange || ''}
+              onChange={(e) =>
+                setEditingPlace({ ...editingPlace, priceRange: e.target.value })
+              }
+              placeholder="Contoh: Rp 20.000 - Rp 45.000"
+              className="w-full p-2.5 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-on-surface"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

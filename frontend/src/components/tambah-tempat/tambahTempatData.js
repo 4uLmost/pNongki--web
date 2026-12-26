@@ -255,6 +255,40 @@ export function normalizeCategoryKeyForForm(rawCategory) {
   return 'nongkrong';
 }
 
+export function hydrateCategoriesForForm(place) {
+  const rawList =
+    Array.isArray(place?.categoryKeys) && place.categoryKeys.length > 0
+      ? place.categoryKeys
+      : Array.isArray(place?.categories) && place.categories.length > 0
+        ? place.categories
+        : [place?.categoryKey || place?.category || 'nongkrong'];
+
+  const unique = [];
+  for (const entry of rawList) {
+    if (!entry) continue;
+    const normalized = normalizeCategoryKeyForForm(entry);
+    if (!unique.includes(normalized)) {
+      unique.push(normalized);
+    }
+  }
+  return unique.length > 0 ? unique : ['nongkrong'];
+}
+
+export const CATEGORY_LABEL_MAP = {
+  nongkrong: 'NONGKRONG & CHILL',
+  nugas: 'NUGAS & CO-WORKING',
+  olahraga: 'OLAHRAGA & AKTIVITAS',
+  fasilitas_publik: 'FASILITAS PUBLIK',
+};
+
+export function getPlaceCategoryLabels(place) {
+  if (Array.isArray(place?.categoryLabels) && place.categoryLabels.length > 0) {
+    return place.categoryLabels;
+  }
+  const keys = hydrateCategoriesForForm(place);
+  return keys.map((key) => CATEGORY_LABEL_MAP[key] || String(key).toUpperCase());
+}
+
 export function parseTimeRangeText(text) {
   if (!text || typeof text !== 'string') return null;
   const rangeMatch = text.match(/(\d{1,2})[:.](\d{2})\s*(?:-|–|s\/d)\s*(\d{1,2})[:.](\d{2})/i);

@@ -102,6 +102,7 @@ export interface BusinessClaimItem {
   placeCover: string | null;
   placeAddress: string | null;
   category: string;
+  categories?: string[];
   contactPerson: string;
   whatsappNumber: string;
   socialMediaLink: string | null;
@@ -676,6 +677,7 @@ export class UsersService {
               address: true,
               coverImageUrl: true,
               category: true,
+              categories: true,
               partnershipStatus: true,
               isPartner: true,
             },
@@ -695,6 +697,7 @@ export class UsersService {
           address: true,
           coverImageUrl: true,
           category: true,
+          categories: true,
           partnershipStatus: true,
           isPartner: true,
           createdAt: true,
@@ -740,6 +743,12 @@ export class UsersService {
         placeCover: place?.coverImageUrl ?? null,
         placeAddress: place?.address || place?.city || null,
         category: place?.category || 'Kafe',
+        categories:
+          Array.isArray(place?.categories) && place.categories.length > 0
+            ? place.categories.map((c) => String(c).toLowerCase())
+            : place?.category
+              ? [String(place.category).toLowerCase()]
+              : undefined,
         contactPerson: item.contactPerson,
         whatsappNumber: item.whatsappNumber,
         socialMediaLink: item.socialMediaLink ?? null,
@@ -779,6 +788,10 @@ export class UsersService {
         placeCover: p.coverImageUrl ?? null,
         placeAddress: p.address || p.city || null,
         category: p.category,
+        categories:
+          Array.isArray(p.categories) && p.categories.length > 0
+            ? p.categories.map((c) => String(c).toLowerCase())
+            : [String(p.category).toLowerCase()],
         contactPerson: 'PIC Usaha',
         whatsappNumber: '',
         socialMediaLink: null,

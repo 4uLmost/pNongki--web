@@ -40,6 +40,23 @@ export class AiController {
     return this.aiService.recommendPlaces(dto);
   }
 
+  @Post('assist/place-description')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Asisten AI penyusun deskripsi tempat (multi-turn)',
+    description:
+      'Menyusun atau merevisi draf deskripsi singkat tempat (maks. 350 karakter) berdasarkan instruksi dan konteks form.',
+  })
+  @ApiOkResponse({ description: 'Draf deskripsi tempat siap pakai beserta balasan singkat AI' })
+  @ApiBadRequestResponse({ description: 'Instruksi atau riwayat percakapan tidak valid' })
+  @ApiUnauthorizedResponse({ description: 'Wajib login terlebih dahulu' })
+  @ApiTooManyRequestsResponse({ description: 'Melebihi batas 15 permintaan AI per menit' })
+  assistPlaceDescription(@Body() dto: WritingAssistantDto) {
+    return this.aiService.assistWriting('place-description', dto);
+  }
 
   @Post('assist/review')
   @HttpCode(HttpStatus.OK)

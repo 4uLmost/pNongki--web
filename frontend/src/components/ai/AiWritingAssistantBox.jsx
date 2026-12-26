@@ -2,6 +2,22 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 
 const MODE_CONFIG = {
+  'place-description': {
+    defaultTitle: 'Buat Deskripsi dengan AI',
+    defaultPlaceholder:
+      'Contoh: Suasana tenang, banyak colokan, kopi susu enak, cocok buat nugas...',
+    greetingEmpty:
+      'Ceritakan poin utama atau suasana tempat ini. Aku akan menyusun draf deskripsi singkat yang rapi.',
+    greetingWithText:
+      'Aku sudah membaca deskripsi yang ada. Tulis bagian yang ingin dirapikan, dipersingkat, atau ditambahkan.',
+    starterChips: [
+      'Cocok buat nugas & banyak colokan',
+      'Suasana santai & kopi enak',
+      'Tempat luas buat nongkrong bareng',
+    ],
+    revisionChips: ['Buat lebih singkat', 'Buat lebih menarik', 'Tonjolkan suasana nugas'],
+    requestFn: api.assistPlaceDescriptionWithAi,
+  },
   review: {
     defaultTitle: 'Tulis Ulasan dengan AI',
     defaultPlaceholder:
@@ -46,7 +62,7 @@ export default function AiWritingAssistantBox({
   onApplyDraft,
   onClose,
 }) {
-  const config = MODE_CONFIG[mode] || MODE_CONFIG['review'];
+  const config = MODE_CONFIG[mode] || MODE_CONFIG['place-description'];
   const headingId = useId();
   const inputId = useId();
 

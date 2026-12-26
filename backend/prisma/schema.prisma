@@ -152,6 +152,7 @@ model Place {
   slug              String?           @unique
   name              String
   category          PlaceCategory     @default(NONGKRONG)
+  categories        PlaceCategory[]   @default([NONGKRONG])
   address           String
   city              String            @default("Bandung")
   latitude          Float
@@ -182,6 +183,7 @@ model Place {
   promotions     Promotion[]
 
   @@index([category])
+  @@index([categories], type: Gin)
   @@index([status])
   @@index([city])
   @@index([partnershipStatus])

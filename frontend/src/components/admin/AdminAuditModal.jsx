@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import EmbeddedMapViewer from '../map/EmbeddedMapViewer';
 import { buildGoogleMapsDirectionsUrl, hasValidCoordinates } from '../map/mapPins';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 const FALLBACK_PLACE_IMG =
   'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80';
@@ -94,9 +95,14 @@ export default function AdminAuditModal({
           <div className="px-5 sm:px-6 py-4 border-b border-border-hairline flex items-center justify-between gap-3 bg-surface-card shrink-0">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-surface-container text-primary">
-                  {previewPlace.category}
-                </span>
+                {getPlaceCategoryLabels(previewPlace).map((catLabel) => (
+                  <span
+                    key={catLabel}
+                    className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-surface-container text-primary"
+                  >
+                    {catLabel}
+                  </span>
+                ))}
                 <span
                   className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
                     previewPlace.status === 'approved'
