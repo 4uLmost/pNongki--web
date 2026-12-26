@@ -18,6 +18,7 @@ import { Throttle } from '../common/guards/rate-limit.guard.js';
 import { AiService } from './ai.service.js';
 import { AdminAuditDto } from './dto/admin-audit.dto.js';
 import { RecommendPlacesDto } from './dto/recommend-places.dto.js';
+import { WritingAssistantDto } from './dto/writing-assistant.dto.js';
 
 @ApiTags('AI')
 @Controller('ai')
@@ -38,6 +39,26 @@ export class AiController {
   recommend(@Body() dto: RecommendPlacesDto) {
     return this.aiService.recommendPlaces(dto);
   }
+
+
+  @Post('assist/review')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Asisten AI penyusun ulasan tempat (multi-turn)',
+    description:
+      'Menyusun atau merevisi draf ulasan pengunjung (maks. 1000 karakter) selaras dengan rating dan pengalaman pengguna.',
+  })
+  @ApiOkResponse({ description: 'Draf ulasan pengunjung siap pakai beserta balasan singkat AI' })
+  @ApiBadRequestResponse({ description: 'Instruksi atau riwayat percakapan tidak valid' })
+  @ApiUnauthorizedResponse({ description: 'Wajib login terlebih dahulu' })
+  @ApiTooManyRequestsResponse({ description: 'Melebihi batas 15 permintaan AI per menit' })
+  assistReview(@Body() dto: WritingAssistantDto) {
+    return this.aiService.assistWriting('review', dto);
+  }
+
 
   @Post('assist/admin-audit')
   @HttpCode(HttpStatus.OK)

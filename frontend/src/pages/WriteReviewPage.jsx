@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { api, validateImageFile } from '../lib/api';
 import { useAuth } from '../context/useAuth';
+import AiWritingAssistantBox, { AiWriteTriggerButton } from '../components/ai/AiWritingAssistantBox';
 import {
   DEFAULT_SLIDES,
   REVIEW_ASPECTS,
@@ -111,6 +112,7 @@ export default function WriteReviewPage({
   const [certTouched, setCertTouched] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAiReviewOpen, setIsAiReviewOpen] = useState(false);
   const [failedPreviewUrls, setFailedPreviewUrls] = useState(() => new Set());
 
   const userEditedRef = useRef(false);
@@ -542,49 +544,93 @@ export default function WriteReviewPage({
             </div>
 
             <div className="flex flex-col gap-2">
-              <label
-                htmlFor={textareaId}
-                className="text-sm sm:text-base font-extrabold text-on-surface"
-              >
-                Tulis ulasanmu
-              </label>
-              <textarea
-                id={textareaId}
-                rows={5}
-                required
-                minLength={3}
-                maxLength={1000}
-                value={reviewText}
-                aria-invalid={textError ? 'true' : 'false'}
-                aria-describedby={textError ? textareaErrId : undefined}
-                onBlur={() => setTextTouched(true)}
-                onChange={(e) => {
-                  userEditedRef.current = true;
-                  setReviewText(e.target.value);
-                }}
-                placeholder="Ceritakan pengalaman nugas atau nongkrong kamu di sini, mulai dari kecepatan WiFi, colokan, suasana, hingga menu favorit..."
-                className="w-full min-h-[140px] p-4 rounded-xl bg-surface-card border border-outline-variant focus:outline-none focus:border-on-surface text-sm text-on-surface placeholder:text-charcoal-subtle transition-colors resize-y"
-              />
-              <div className="flex items-center justify-between gap-3">
-                <div
-                  id={textareaErrId}
-                  role={textError ? 'alert' : undefined}
-                  className={`text-xs font-medium text-error flex items-center gap-1 ${
-                    textError ? 'visible' : 'invisible'
-                  }`}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label
+                  htmlFor={textareaId}
+                  className="text-sm sm:text-base font-extrabold text-on-surface"
                 >
-                  <span
-                    className="material-symbols-outlined text-[15px]"
-                    aria-hidden="true"
-                  >
-                    error
-                  </span>
-                  <span>{textError || 'Tulis ulasan minimal 3 karakter.'}</span>
-                </div>
-                <span className="text-xs font-medium text-charcoal-subtle tabular-nums shrink-0">
-                  {trimmedText.length}/1000 karakter
-                </span>
+                  Tulis ulasanmu
+                </label>
+                {!isAiReviewOpen && (
+                  <AiWriteTriggerButton
+                    label="Buat dengan AI"
+                    onClick={() => setIsAiReviewOpen(true)}
+                  />
+                )}
               </div>
+
+              {isAiReviewOpen ? (
+                <AiWritingAssistantBox
+                  mode="review"
+                  title="Tulis Ulasan dengan AI"
+                  currentText={reviewText}
+                  maxLength={1000}
+                  context={{
+                    placeName: resolvedPlace?.name || undefined,
+                    categories: Array.isArray(resolvedPlace?.categories)
+                      ? resolvedPlace.categories
+                      : resolvedPlace?.category
+                        ? [resolvedPlace.category]
+                        : undefined,
+                    city: resolvedPlace?.city || undefined,
+                    overallScore: Number.isFinite(score) ? score : undefined,
+                    visitWith: visitWith || undefined,
+                    aspectScores: {
+                      ...(aspectScores.facilityScore ? { facilityScore: aspectScores.facilityScore } : {}),
+                      ...(aspectScores.atmosphereScore ? { atmosphereScore: aspectScores.atmosphereScore } : {}),
+                      ...(aspectScores.valueScore ? { valueScore: aspectScores.valueScore } : {}),
+                      ...(aspectScores.serviceScore ? { serviceScore: aspectScores.serviceScore } : {}),
+                    },
+                  }}
+                  onApplyDraft={(draft) => {
+                    userEditedRef.current = true;
+                    setTextTouched(true);
+                    setReviewText(draft);
+                    setIsAiReviewOpen(false);
+                  }}
+                  onClose={() => setIsAiReviewOpen(false)}
+                />
+              ) : (
+                <>
+                  <textarea
+                    id={textareaId}
+                    rows={5}
+                    required
+                    minLength={3}
+                    maxLength={1000}
+                    value={reviewText}
+                    aria-invalid={textError ? 'true' : 'false'}
+                    aria-describedby={textError ? textareaErrId : undefined}
+                    onBlur={() => setTextTouched(true)}
+                    onChange={(e) => {
+                      userEditedRef.current = true;
+                      setReviewText(e.target.value);
+                    }}
+                    placeholder="Ceritakan pengalaman nugas atau nongkrong kamu di sini, mulai dari kecepatan WiFi, colokan, suasana, hingga menu favorit..."
+                    className="w-full min-h-[140px] p-4 rounded-xl bg-surface-card border border-outline-variant focus:outline-none focus:border-on-surface text-sm text-on-surface placeholder:text-charcoal-subtle transition-colors resize-y"
+                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <div
+                      id={textareaErrId}
+                      role={textError ? 'alert' : undefined}
+                      className={`text-xs font-medium text-error flex items-center gap-1 ${
+                        textError ? 'visible' : 'invisible'
+                      }`}
+                    >
+                      <span
+                        className="material-symbols-outlined text-[15px]"
+                        aria-hidden="true"
+                      >
+                        error
+                      </span>
+                      <span>{textError || 'Tulis ulasan minimal 3 karakter.'}</span>
+                    </div>
+                    <span className="text-xs font-medium text-charcoal-subtle tabular-nums shrink-0">
+                      {trimmedText.length}/1000 karakter
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="flex flex-col gap-2.5">
