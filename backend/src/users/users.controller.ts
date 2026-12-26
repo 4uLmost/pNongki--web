@@ -177,10 +177,10 @@ export class UsersController {
 
   @Post('business-claim')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.MAHASISWA, UserRole.OWNER)
+  @Roles(UserRole.USER, UserRole.OWNER)
   @ApiOperation({
     summary:
-      'Ajukan klaim kepemilikan bisnis (MAHASISWA/OWNER) + notifikasi konfirmasi',
+      'Ajukan klaim kepemilikan bisnis (USER/OWNER) + notifikasi konfirmasi',
   })
   @ApiCreatedResponse({
     description: 'Pengajuan klaim bisnis tercatat dengan status PENDING',
@@ -220,7 +220,7 @@ export class UsersController {
 
   @Post('revert-owner-if-no-partners')
   @ApiOperation({
-    summary: 'Sinkronkan ulang peran OWNER ke MAHASISWA jika tidak ada mitra aktif',
+    summary: 'Sinkronkan ulang peran OWNER ke USER jika tidak ada mitra aktif',
   })
   @ApiOkResponse({ description: 'Status peran terkini pengguna' })
   async revertOwnerIfNoPartners(

@@ -19,7 +19,8 @@ const MODE_CONFIG = {
     requestFn: api.assistReviewWithAi,
   },
 };
-({ onClick, label = 'Buat dengan AI', disabled = false }) {
+
+export function AiWriteTriggerButton({ onClick, label = 'Buat dengan AI', disabled = false }) {
   return (
     <button
       type="button"

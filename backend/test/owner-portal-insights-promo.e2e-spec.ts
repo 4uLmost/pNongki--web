@@ -63,7 +63,7 @@ function createStatefulOwnerInsightPromoPrisma() {
       avatarUrl: null,
       campus: 'UNPAD',
       phoneNumber: '081344445555',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
       xpPoints: 100,
       pointsBalance: 100,
       badgeId: null,
@@ -167,7 +167,7 @@ function createStatefulOwnerInsightPromoPrisma() {
       fullName: 'Mahasiswa Pengulas',
       avatarUrl: null,
       campus: 'ITB',
-      role: UserRole.MAHASISWA,
+      role: UserRole.USER,
     },
   });
 
@@ -410,7 +410,7 @@ describe('Portal Owner: Review Reply, Promotions & AI Review Insight (e2e)', () 
     mahasiswaToken = await signUserToken(
       state.ids.mahasiswaId,
       'mhs@pnongki.id',
-      UserRole.MAHASISWA,
+      UserRole.USER,
     );
     adminToken = await signUserToken(
       state.ids.adminId,

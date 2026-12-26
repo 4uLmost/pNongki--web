@@ -5,10 +5,6 @@ export default function ProfileSettingsView({
   email = '',
   name,
   setName,
-  campus,
-  setCampus,
-  phone,
-  setPhone,
   avatarUrl,
   onAvatarChange,
   userInitials = 'P',
@@ -81,7 +77,7 @@ export default function ProfileSettingsView({
           Pengaturan Profil Akun
         </h1>
         <p className="text-xs text-charcoal-subtle mt-1">
-          Perbarui foto profil, nama, asal kampus, dan kontak Anda di pNongki!.
+          Perbarui foto profil dan nama lengkap Anda di pNongki!.
         </p>
       </div>
 
@@ -179,37 +175,6 @@ export default function ProfileSettingsView({
             maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full min-h-11 px-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-on-surface"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="profile-settings-campus" className="font-semibold block mb-1 text-on-surface">
-            Asal Kampus / Instansi
-          </label>
-          <input
-            id="profile-settings-campus"
-            type="text"
-            minLength={2}
-            maxLength={120}
-            value={campus}
-            onChange={(e) => setCampus(e.target.value)}
-            placeholder="Contoh: Institut Teknologi Bandung"
-            className="w-full min-h-11 px-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-on-surface"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="profile-settings-phone" className="font-semibold block mb-1 text-on-surface">
-            Nomor Telepon / WhatsApp (Opsional)
-          </label>
-          <input
-            id="profile-settings-phone"
-            type="tel"
-            maxLength={30}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="0812xxxxxxxx"
             className="w-full min-h-11 px-3 rounded-xl bg-surface-container-low border border-border-hairline text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-on-surface"
           />
         </div>
