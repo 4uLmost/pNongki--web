@@ -40,11 +40,13 @@ export default function ExplorePage({
 
   const [searchQuery, setSearchQuery] = useState(() => {
     if (initialQuery) return initialQuery;
+    if (hasExplicitPropFilter) return '';
     if (savedState && savedState.searchQuery !== undefined) return savedState.searchQuery;
     return '';
   });
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(() => {
     if (initialQuery) return initialQuery;
+    if (hasExplicitPropFilter) return '';
     if (savedState && savedState.searchQuery !== undefined) return savedState.searchQuery;
     return '';
   });
