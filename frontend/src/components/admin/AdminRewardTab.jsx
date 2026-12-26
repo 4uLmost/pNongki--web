@@ -122,17 +122,12 @@ export default function AdminRewardTab({
   const handleUploadRewardImage = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const validation = validateImageFile(file);
-    if (!validation.valid) {
-      setFormError(validation.error);
-      e.target.value = '';
-      return;
-    }
 
     setIsUploadingImg(true);
     setFormError('');
     try {
-      const uploaded = await api.uploadImage(file, 'rewards');
+      validateImageFile(file);
+      const uploaded = await api.uploadImage(file, { folder: 'rewards' });
       setFormState((prev) => ({ ...prev, imageUrl: uploaded.url }));
       showToast?.('Foto reward berhasil diunggah ke Cloudflare R2.');
     } catch (err) {
@@ -758,14 +753,6 @@ export default function AdminRewardTab({
                     </span>
                     <span>{isUploadingImg ? 'Mengunggah ke R2...' : 'Unggah Foto ke Cloudflare R2'}</span>
                   </button>
-                  <input
-                    type="url"
-                    aria-label="URL Gambar Reward"
-                    placeholder="Atau tempel URL CDN https://..."
-                    value={formState.imageUrl}
-                    onChange={(e) => setFormState((p) => ({ ...p, imageUrl: e.target.value }))}
-                    className="w-full min-h-11 px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs"
-                  />
                 </div>
               </div>
             </div>
