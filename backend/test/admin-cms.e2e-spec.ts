@@ -639,6 +639,9 @@ function createStatefulAdminCmsPrisma(defaultPasswordHash: string) {
       findMany: async (args?: any) => {
         let list = [...promotions];
         const w = args?.where || {};
+        if (typeof w.isFallback === 'boolean') {
+          list = list.filter((pr) => Boolean(pr.isFallback) === w.isFallback);
+        }
         if (w.status) {
           list = list.filter((pr) => pr.status === w.status);
         }
@@ -677,6 +680,8 @@ function createStatefulAdminCmsPrisma(defaultPasswordHash: string) {
       create: async (args: any) => {
         const created = {
           id: randomUUID(),
+          isFallback: false,
+          placeId: null,
           createdAt: new Date(),
           updatedAt: new Date(),
           ...args.data,
@@ -1011,6 +1016,27 @@ describe('Admin CMS & Moderation Part 2 HTTP Boundary (e2e)', () => {
       .expect(200);
     expect(beforePublic.body).toHaveLength(0);
 
+    // Fallback banner without placeId or dates appears when no promo is active
+    const fallbackCreate = await request(app.getHttpServer())
+      .post('/api/places/admin/promotions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        isFallback: true,
+        title: 'Spot Pilihan pNongki Bandung',
+        subtitle: 'Rekomendasi utama saat tidak ada promo aktif',
+        bannerUrl: 'https://cdn.pnongki.id/promotions/fallback-hero.webp',
+        status: 'APPROVED',
+      })
+      .expect(201);
+    expect(fallbackCreate.body.isFallback).toBe(true);
+    expect(fallbackCreate.body.placeId).toBeNull();
+
+    const fallbackPublic = await request(app.getHttpServer())
+      .get('/api/places/promotions/active')
+      .expect(200);
+    expect(fallbackPublic.body).toHaveLength(1);
+    expect(fallbackPublic.body[0].id).toBe(fallbackCreate.body.id);
+
     const approveRes = await request(app.getHttpServer())
       .patch(`/api/places/admin/promotions/${prismaFixture.ids.pendingPromoId}`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1021,6 +1047,7 @@ describe('Admin CMS & Moderation Part 2 HTTP Boundary (e2e)', () => {
       .expect(200);
     expect(approveRes.body.status).toBe('APPROVED');
 
+    // Once a promo is active, only active promos are returned (not fallback)
     const afterPublic = await request(app.getHttpServer())
       .get('/api/places/promotions/active')
       .expect(200);
@@ -1054,6 +1081,11 @@ describe('Admin CMS & Moderation Part 2 HTTP Boundary (e2e)', () => {
 
     await request(app.getHttpServer())
       .delete(`/api/places/admin/promotions/${cmsCreate.body.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .delete(`/api/places/admin/promotions/${fallbackCreate.body.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
   });

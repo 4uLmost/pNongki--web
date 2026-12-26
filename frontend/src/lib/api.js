@@ -570,6 +570,7 @@ function mapPromotionToUi(row) {
     targetUrl: row.targetUrl || '',
     startDate: row.startDate || null,
     endDate: row.endDate || null,
+    isFallback: Boolean(row.isFallback),
     status: String(row.status || 'PENDING').toUpperCase(),
     adminNotes: row.adminNotes || '',
     createdAt: row.createdAt || null,

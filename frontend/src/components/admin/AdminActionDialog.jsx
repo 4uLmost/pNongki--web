@@ -42,20 +42,30 @@ export default function AdminActionDialog({
       ref={dialogRef}
       closedby="any"
       aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!isBusy) onClose?.();
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current && !isBusy) {
+          onClose?.();
+        }
+      }}
       onClose={() => onClose?.()}
-      className="pnongki-popup-dialog m-auto max-w-md w-[calc(100%-2rem)] rounded-3xl bg-surface-card border border-border-hairline shadow-2xl text-on-surface p-6"
+      className="pnongki-popup-dialog m-auto max-w-md w-[calc(100%-2rem)] rounded-3xl bg-surface-card border border-border-hairline shadow-2xl text-on-surface p-0 overflow-hidden"
     >
       {dialogState && (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <h1 id={titleId} className="text-base sm:text-lg font-extrabold text-on-surface leading-snug">
+            <h2 id={titleId} className="text-base sm:text-lg font-extrabold text-on-surface leading-snug">
               {dialogState.title}
-            </h1>
+            </h2>
             <button
               type="button"
               onClick={onClose}
+              disabled={isBusy}
               aria-label="Tutup dialog konfirmasi"
-              className="min-w-11 min-h-11 -mr-2 -mt-2 rounded-xl hover:bg-surface-container text-charcoal-subtle hover:text-on-surface flex items-center justify-center shrink-0"
+              className="min-w-11 min-h-11 -mr-2 -mt-2 rounded-xl hover:bg-surface-container text-charcoal-subtle hover:text-on-surface flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 close
