@@ -22,10 +22,10 @@ Platform direktori dan komunitas untuk menemukan tempat nongkrong, nugas/coworki
 - **Eksplorasi Spot & Peta Interaktif**: Pencarian kata kunci, filter **multi-kategori** (`NONGKRONG`, `NUGAS`, `OLAHRAGA`, `FASILITAS_PUBLIK`), fasilitas, rating minimum, status buka/24 jam, perhitungan jarak dari koordinat pengguna, paginasi, peta interaktif berbasis **Leaflet**, bilah pencarian hero yang menempel (*sticky*) saat scroll, serta bilah pencarian Explore yang otomatis bersembunyi saat scroll ke bawah dengan sinkronisasi state filter/pencarian.
 - **Rekomendasi, Asisten Penulisan & Audit AI**: Berbasis **Google Gemini** (`@google/genai`) dengan validasi anti-halusinasi terhadap data tempat `APPROVED`, caching, dan fallback deterministik saat API AI tidak tersedia:
   - Rekomendasi spot (`POST /api/ai/recommend`) dan ringkasan insight ulasan (`POST /api/places/:id/ai-insight`).
-  - Asisten penulisan multi-turn untuk deskripsi tempat (`POST /api/ai/assist/place-description`) dan ulasan pengunjung (`POST /api/ai/assist/review`).
+  - Asisten penulisan multi-turn untuk deskripsi tempat (`POST /api/ai/assist/place-description`), ulasan pengunjung (`POST /api/ai/assist/review`), dan utas komunitas feeds (`POST /api/ai/assist/thread`).
   - Asisten audit & moderasi khusus Admin (`POST /api/ai/assist/admin-audit`) untuk memeriksa kelengkapan data, potensi spam/testing, duplikat di database, dan menyusun draf catatan moderasi.
-- **Autentikasi JWT, Reset Password & RBAC (4 Role)**: Registrasi, login, rotasi *refresh token*, reset password (`POST /api/auth/reset-password` & `ResetPasswordPage.jsx`), logout, dan proteksi endpoint berbasis role (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`) dengan password hashing `bcryptjs`.
-- **Komunitas Feeds & Ajak Nongkrong**: Utas diskusi dan ajakan nongkrong (kapasitas slot, waktu, status tutup), fitur *like*, dan komentar bersarang.
+- **Autentikasi JWT, Reset Password & RBAC (4 Role)**: Registrasi, login, rotasi *refresh token*, reset password (`POST /api/auth/reset-password`, `ResetPasswordPage.jsx`, serta tautan langsung di pengaturan profil), logout, dan proteksi endpoint berbasis role (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`) dengan password hashing `bcryptjs`.
+- **Komunitas Feeds & Ajak Nongkrong**: Utas diskusi dengan asisten penulisan AI (`POST /api/ai/assist/thread`) dan form utas yang disederhanakan, ajakan nongkrong (kapasitas slot, waktu, status tutup), fitur *like*, dan komentar bersarang.
 - **Ulasan Multi-Aspek, Favorit & Gamifikasi**: Rating tempat beserta sub-rating (`facility_score`, `atmosphere_score`, `value_score`, `service_score`), asisten penulisan ulasan AI, balasan pemilik (*owner reply*), daftar favorit, notifikasi, XP & 4 tier badge (`Warga Baru`, `Hobi Nugas`, `Sepuh Kopi`, `Master Nongki`), serta penukaran poin ke voucer/merchandise.
 - **Unggah Media ke Cloudflare R2**: Endpoint `POST /api/upload` menggunakan `multer` `memoryStorage()` (batas **2 MB**, format JPG/JPEG/PNG/WEBP) dan penyimpanan S3-compatible ke Cloudflare R2.
 - **Kontribusi, Portal Mitra & Dashboard Admin**:
@@ -180,7 +180,7 @@ npm run dev:frontend
 | `/api/rewards/*` | Daftar reward, daftar badge XP, klaim reward, dan manajemen admin |
 | `/api/users/*` | Profil, aktivitas, favorit, notifikasi, klaim bisnis, manajemen role/status user & tim admin |
 | `POST /api/upload` | Unggah gambar multipart ke Cloudflare R2 (JPG/JPEG/PNG/WEBP, maks 2 MB) |
-| `/api/ai/*` | Rekomendasi spot (`POST /recommend`), asisten penulisan deskripsi (`POST /assist/place-description`), asisten ulasan (`POST /assist/review`), dan audit moderasi khusus Admin (`POST /assist/admin-audit`) |
+| `/api/ai/*` | Rekomendasi spot (`POST /recommend`), asisten penulisan deskripsi (`POST /assist/place-description`), asisten ulasan (`POST /assist/review`), asisten utas feeds (`POST /assist/thread`), dan audit moderasi khusus Admin (`POST /assist/admin-audit`) |
 | `GET /api/docs` | Antarmuka dokumentasi interaktif Swagger / OpenAPI (`GET /api/docs-json` untuk skema JSON) |
 
 ---
