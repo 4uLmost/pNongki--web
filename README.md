@@ -19,17 +19,20 @@ Platform direktori dan komunitas untuk menemukan tempat nongkrong, nugas/coworki
 
 ## Fitur Utama pNongki! v2
 
-- **Eksplorasi Spot & Peta Interaktif**: Pencarian kata kunci, filter kategori (`NONGKRONG`, `NUGAS`, `OLAHRAGA`, `FASILITAS_PUBLIK`), fasilitas, rating minimum, status buka/24 jam, perhitungan jarak dari koordinat pengguna, paginasi, serta peta interaktif berbasis **Leaflet**.
-- **Rekomendasi Spot & Insight Ulasan AI**: Endpoint `POST /api/ai/recommend` dan `POST /api/places/:id/ai-insight` berbasis **Google Gemini** (`@google/genai`) dengan validasi anti-halusinasi terhadap data tempat `APPROVED`, caching, dan fallback deterministik saat API AI tidak tersedia.
-- **Autentikasi JWT & RBAC (4 Role)**: Registrasi, login, rotasi *refresh token*, logout, dan proteksi endpoint berbasis role (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`) dengan password hashing `bcryptjs`.
+- **Eksplorasi Spot & Peta Interaktif**: Pencarian kata kunci, filter **multi-kategori** (`NONGKRONG`, `NUGAS`, `OLAHRAGA`, `FASILITAS_PUBLIK`), fasilitas, rating minimum, status buka/24 jam, perhitungan jarak dari koordinat pengguna, paginasi, peta interaktif berbasis **Leaflet**, bilah pencarian hero yang menempel (*sticky*) saat scroll, serta bilah pencarian Explore yang otomatis bersembunyi saat scroll ke bawah dengan sinkronisasi state filter/pencarian.
+- **Rekomendasi, Asisten Penulisan & Audit AI**: Berbasis **Google Gemini** (`@google/genai`) dengan validasi anti-halusinasi terhadap data tempat `APPROVED`, caching, dan fallback deterministik saat API AI tidak tersedia:
+  - Rekomendasi spot (`POST /api/ai/recommend`) dan ringkasan insight ulasan (`POST /api/places/:id/ai-insight`).
+  - Asisten penulisan multi-turn untuk deskripsi tempat (`POST /api/ai/assist/place-description`) dan ulasan pengunjung (`POST /api/ai/assist/review`).
+  - Asisten audit & moderasi khusus Admin (`POST /api/ai/assist/admin-audit`) untuk memeriksa kelengkapan data, potensi spam/testing, duplikat di database, dan menyusun draf catatan moderasi.
+- **Autentikasi JWT, Reset Password & RBAC (4 Role)**: Registrasi, login, rotasi *refresh token*, reset password (`POST /api/auth/reset-password` & `ResetPasswordPage.jsx`), logout, dan proteksi endpoint berbasis role (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`) dengan password hashing `bcryptjs`.
 - **Komunitas Feeds & Ajak Nongkrong**: Utas diskusi dan ajakan nongkrong (kapasitas slot, waktu, status tutup), fitur *like*, dan komentar bersarang.
-- **Ulasan Multi-Aspek, Favorit & Gamifikasi**: Rating tempat beserta sub-rating (`facility_score`, `atmosphere_score`, `value_score`, `service_score`) dan balasan pemilik (*owner reply*), daftar favorit, notifikasi, XP & 4 tier badge (`Warga Baru`, `Hobi Nugas`, `Sepuh Kopi`, `Master Nongki`), serta penukaran poin ke voucer/merchandise.
+- **Ulasan Multi-Aspek, Favorit & Gamifikasi**: Rating tempat beserta sub-rating (`facility_score`, `atmosphere_score`, `value_score`, `service_score`), asisten penulisan ulasan AI, balasan pemilik (*owner reply*), daftar favorit, notifikasi, XP & 4 tier badge (`Warga Baru`, `Hobi Nugas`, `Sepuh Kopi`, `Master Nongki`), serta penukaran poin ke voucer/merchandise.
 - **Unggah Media ke Cloudflare R2**: Endpoint `POST /api/upload` menggunakan `multer` `memoryStorage()` (batas **2 MB**, format JPG/JPEG/PNG/WEBP) dan penyimpanan S3-compatible ke Cloudflare R2.
 - **Kontribusi, Portal Mitra & Dashboard Admin**:
-  - Wizard 4 langkah pengajuan tempat baru (`TambahTempatPage.jsx`) dengan *map picker* interaktif.
+  - Wizard 4 langkah pengajuan tempat baru (`TambahTempatPage.jsx`) dengan *map picker* interaktif, pilihan multi-kategori, asisten AI deskripsi, dan dialog konfirmasi saat meninggalkan form (`ConfirmLeaveDialog.jsx`).
   - Wizard 3 langkah klaim kemitraan bisnis (`PartnershipPage.jsx`).
-  - Portal Owner (`OwnerDashboardPage.jsx`): kelola profil tempat, menu, promosi banner, reservasi masuk, dan insight ulasan AI.
-  - Dashboard Admin & Super Admin (`AdminDashboardPage.jsx`, `AdminAuditPage.jsx`): kurasi tempat, klaim kemitraan, promosi, katalog/klaim reward, badge, moderasi ulasan, serta manajemen pengguna & tim admin.
+  - Portal Owner (`OwnerDashboardPage.jsx`): kelola profil tempat, multi-kategori, menu, promosi banner, reservasi masuk, perbaikan dialog hapus menu/reservasi, dan insight ulasan AI.
+  - Dashboard Admin & Super Admin (`AdminDashboardPage.jsx`, `AdminAuditPage.jsx`): halaman audit **alur 4 tahap** dengan panel audit AI (`AdminAiAuditPanel.jsx`), **banner promosi cadangan (*fallback*)** dengan rotasi promo beranda otomatis, validasi unggah gambar reward & perbaikan dialog aksi admin, klaim kemitraan, badge, moderasi ulasan, serta manajemen pengguna & tim admin.
 
 ---
 
@@ -62,10 +65,10 @@ PNongki/
 ├── frontend/                       # SPA React 19 + Vite 8 + Tailwind CSS v4
 │   ├── public/                     # Aset logo, favicon, dan robots.txt
 │   ├── src/
-│   │   ├── components/             # admin, auth, detail, explore, feed, landing, map, owner, partnership, profile, tambah-tempat
+│   │   ├── components/             # admin, ai, auth, detail, explore, feed, landing, map, owner, partnership, profile, tambah-tempat
 │   │   ├── context/                # AuthContext & useAuth (JWT session)
 │   │   ├── lib/                    # api.js (centralized REST client)
-│   │   ├── pages/                  # 12 halaman: Landing, Explore, Detail, Feed, Auth, Profile,
+│   │   ├── pages/                  # 13 halaman: Landing, Explore, Detail, Feed, Auth, ResetPassword, Profile,
 │   │   │                           # TambahTempat, WriteReview, Partnership, OwnerDashboard, AdminDashboard, AdminAudit
 │   │   ├── App.jsx
 │   │   ├── index.css
@@ -77,12 +80,12 @@ PNongki/
 │
 ├── backend/                        # REST API NestJS 12 + TypeScript 6 + Prisma 6
 │   ├── prisma/
-│   │   ├── migrations/             # 5 migrasi SQL (init, RLS lockdown, subratings, facility_score, role USER)
+│   │   ├── migrations/             # 7 migrasi SQL (init, RLS lockdown, subratings, facility_score, role USER, multi-kategori, banner fallback)
 │   │   ├── schema.prisma           # Skema 12+ model PostgreSQL (enum, relasi, index)
 │   │   └── seed.ts                 # Seeder: 4 badges, 4 rewards, 4 akun demo, 20 tempat
 │   ├── src/
-│   │   ├── ai/                     # Rekomendasi tempat & insight ulasan (Gemini + fallback)
-│   │   ├── auth/                   # Register, login, refresh rotation, logout, JWT guard & decorators
+│   │   ├── ai/                     # Rekomendasi tempat, insight ulasan, asisten penulisan & audit AI admin (Gemini + fallback)
+│   │   ├── auth/                   # Register, login, refresh rotation, reset password, logout, JWT guard & decorators
 │   │   ├── common/                 # AllExceptionsFilter, InputSanitizationPipe, RateLimitGuard (ESM)
 │   │   ├── feeds/                  # Utas komunitas, ajakan nongkrong, like, komentar (/api/posts)
 │   │   ├── gamification/           # Perhitungan XP, poin, dan naik level badge
@@ -171,13 +174,13 @@ npm run dev:frontend
 | Prefix | Fungsi Utama |
 | --- | --- |
 | `GET /api/health` | Status kesehatan layanan backend |
-| `/api/auth/*` | Registrasi, login, refresh token, logout, dan profil token aktif (`/me`) |
-| `/api/places/*` | Katalog spot, detail, tambah/hapus tempat, reservasi, ulasan, promosi aktif, insight AI, serta kurasi admin |
+| `/api/auth/*` | Registrasi, login, refresh token, reset password, logout, dan profil token aktif (`/me`) |
+| `/api/places/*` | Katalog spot, detail, tambah/hapus tempat, reservasi, ulasan, promosi aktif (termasuk fallback banner), insight AI, serta kurasi admin |
 | `/api/posts/*` | Forum komunitas Feeds, ajakan nongkrong, toggle like, dan komentar |
 | `/api/rewards/*` | Daftar reward, daftar badge XP, klaim reward, dan manajemen admin |
 | `/api/users/*` | Profil, aktivitas, favorit, notifikasi, klaim bisnis, manajemen role/status user & tim admin |
 | `POST /api/upload` | Unggah gambar multipart ke Cloudflare R2 (JPG/JPEG/PNG/WEBP, maks 2 MB) |
-| `POST /api/ai/recommend` | Rekomendasi spot berbasis prompt bahasa alami (Gemini AI + fallback) |
+| `/api/ai/*` | Rekomendasi spot (`POST /recommend`), asisten penulisan deskripsi (`POST /assist/place-description`), asisten ulasan (`POST /assist/review`), dan audit moderasi khusus Admin (`POST /assist/admin-audit`) |
 | `GET /api/docs` | Antarmuka dokumentasi interaktif Swagger / OpenAPI (`GET /api/docs-json` untuk skema JSON) |
 
 ---
@@ -185,7 +188,7 @@ npm run dev:frontend
 ## Keamanan, Performa & Pengujian
 
 ### Keamanan
-- **Helmet** (HTTP security headers), **CORS whitelist** dari `FRONTEND_URL` (dipisahkan koma), **rate limiting** via `RateLimitGuard` native ESM (`100 req/menit` global, `10 req/menit` pada `/api/auth/register`, `/api/auth/login`, dan `/api/ai/recommend`).
+- **Helmet** (HTTP security headers), **CORS whitelist** dari `FRONTEND_URL` (dipisahkan koma), **rate limiting** via `RateLimitGuard` native ESM (`100 req/menit` global, `10 req/menit` pada `/api/auth/register`, `/api/auth/login`, dan `/api/ai/recommend`, serta `15 req/menit` pada `/api/ai/assist/*`).
 - Batas payload JSON/URL-encoded **2 MB** (`413 Payload Too Large` jika melebihi batas).
 - Validasi ketat DTO (`whitelist: true`, `forbidNonWhitelisted: true`) dan sanitasi HTML/script melalui `InputSanitizationPipe`.
 - Penanganan exception seragam (`AllExceptionsFilter`) termasuk pemetaan kode error Prisma (`P2002` → `409`, `P2025` → `404`, `P2003` → `400`).
@@ -220,7 +223,7 @@ npm run build
 
 ### Produksi Aktif: Vercel (Frontend) + Render (Backend)
 - **Frontend (`pnongki` di Vercel)**: `Root Directory: frontend`, konfigurasi [`frontend/vercel.json`](./frontend/vercel.json), env var `VITE_BACKEND_API_URL=https://pnongki-web.onrender.com/api`.
-- **Backend (`pnongki-web` di Render)**: Web Service Node.js (`plan: free`), `Root Directory: backend`, branch `pnongkiv2`, `healthCheckPath: /api/health`, `FRONTEND_URL=https://pnongki.vercel.app`, entrypoint standalone Express pada `backend/src/main.ts` (`app.listen(process.env.PORT)` saat `VERCEL` tidak diset). Referensi konfigurasi juga tersedia di [`render.yaml`](./render.yaml).
+- **Backend (`pnongki-web` di Render)**: Web Service Node.js (`plan: free`), `Root Directory: backend`, branch `pnongkiv2`, `healthCheckPath: /api/health`, `FRONTEND_URL=https://pnongki.vercel.app`, entrypoint standalone Express pada `backend/src/main.ts` (`app.listen(process.env.PORT)` saat `VERCEL` tidak diset). Pastikan `Start Command` menjalankan `npx prisma migrate deploy && npm run start:prod` dengan `DIRECT_URL` (port `5432`) terkonfigurasi agar migrasi skema terbaru (termasuk `categories[]` dan banner *fallback*) otomatis diterapkan saat deploy. Referensi konfigurasi juga tersedia di [`render.yaml`](./render.yaml).
 
 ### Cadangan (*Paused*): Vercel Functions (`pnongki-api`)
 - Project `pnongki-api` di Vercel saat ini berstatus *paused* sebagai cadangan. Entrypoint dual-mode di `backend/src/main.ts` (`export default handler` cached) dan [`backend/vercel.json`](./backend/vercel.json) (`sin1`) tetap dipertahankan bila sewaktu-waktu perlu diaktifkan kembali.
