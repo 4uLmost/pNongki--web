@@ -333,8 +333,13 @@ export default function OwnerReservationTab({
         ref={cancelDialogRef}
         closedby="any"
         aria-labelledby="cancel-reservation-title"
+        onClick={(e) => {
+          if (e.target === cancelDialogRef.current) {
+            setConfirmCancelTarget(null);
+          }
+        }}
         onClose={() => setConfirmCancelTarget(null)}
-        className="pnongki-popup-dialog p-4 m-auto max-w-md w-full"
+        className="pnongki-popup-dialog m-auto max-w-md w-[calc(100%-2rem)] p-0 overflow-hidden rounded-3xl"
       >
         <div className="bg-surface-card rounded-3xl p-6 border border-border-hairline shadow-2xl flex flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
