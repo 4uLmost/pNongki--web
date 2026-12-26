@@ -76,6 +76,23 @@ export class AiController {
     return this.aiService.assistWriting('review', dto);
   }
 
+  @Post('assist/thread')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Asisten AI penyusun utas komunitas feeds (multi-turn)',
+    description:
+      'Menyusun atau merevisi draf utas komunitas (maks. 2000 karakter) untuk halaman feeds.',
+  })
+  @ApiOkResponse({ description: 'Draf utas komunitas siap pakai beserta balasan singkat AI' })
+  @ApiBadRequestResponse({ description: 'Instruksi atau riwayat percakapan tidak valid' })
+  @ApiUnauthorizedResponse({ description: 'Wajib login terlebih dahulu' })
+  @ApiTooManyRequestsResponse({ description: 'Melebihi batas 15 permintaan AI per menit' })
+  assistThread(@Body() dto: WritingAssistantDto) {
+    return this.aiService.assistWriting('thread', dto);
+  }
 
   @Post('assist/admin-audit')
   @HttpCode(HttpStatus.OK)

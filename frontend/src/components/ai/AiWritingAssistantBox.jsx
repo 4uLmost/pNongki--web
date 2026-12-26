@@ -34,6 +34,22 @@ const MODE_CONFIG = {
     revisionChips: ['Buat lebih santai', 'Buat lebih ringkas', 'Perjelas kelebihan & catatan'],
     requestFn: api.assistReviewWithAi,
   },
+  thread: {
+    defaultTitle: 'Tulis Utas dengan AI',
+    defaultPlaceholder:
+      'Contoh: Minta rekomendasi kafe buka sampai malam yang adem di daerah Dago...',
+    greetingEmpty:
+      'Ceritakan topik atau cerita yang ingin dibagikan di feed. Aku bantu menyusun utas yang enak dibaca dan mengundang diskusi.',
+    greetingWithText:
+      'Aku sudah membaca draf utasmu. Tulis arahan revisi supaya bahasanya makin pas dengan gaya komunitas.',
+    starterChips: [
+      'Ajak diskusi spot nugas favorit',
+      'Cerita pengalaman nongkrong seru',
+      'Tanya rekomendasi kafe buka malam',
+    ],
+    revisionChips: ['Buat lebih santai & akrab', 'Tambahkan pertanyaan di akhir', 'Buat lebih ringkas'],
+    requestFn: api.assistThreadWithAi,
+  },
 };
 
 export function AiWriteTriggerButton({ onClick, label = 'Buat dengan AI', disabled = false }) {

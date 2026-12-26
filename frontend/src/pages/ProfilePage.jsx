@@ -30,6 +30,7 @@ export default function ProfilePage({
   onToggleFavorite,
   places = [],
   initialTab,
+  initialModal = null,
   returnToast = '',
   onConsumeReturnToast = null,
   scrollToRewards = false,
@@ -75,7 +76,7 @@ export default function ProfilePage({
   );
 
   const [activeTab, setActiveTab] = useState(initialTab || 'tempat-saya');
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(() => initialModal === 'settings');
   const [mobileSection, setMobileSection] = useState(() =>
     scrollToRewards && initialTab ? initialTab : null,
   );
@@ -680,6 +681,12 @@ export default function ProfilePage({
             isSaving={isSavingProfile}
             onSubmit={handleSaveProfile}
             onCancel={() => setIsSettingsOpen(false)}
+            onResetPassword={() =>
+              onNavigate?.('reset-password', {
+                email: userProfile.email || currentUser?.email || '',
+                returnTo: 'profile',
+              })
+            }
           />
         ) : showMobileSubPage ? (
           renderTabContent()
