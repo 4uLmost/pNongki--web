@@ -1,5 +1,5 @@
 import type { PublicPlaceItem } from '../places/places.service.js';
-import { matchesFacilities } from '../places/places.utils.js';
+import { calculateHaversineKm, matchesFacilities } from '../places/places.utils.js';
 
 export const AI_CACHE_TTL_MS = 300_000;
 export const AI_INSIGHT_COOLDOWN_MS = 60_000;
@@ -446,5 +446,507 @@ export function buildFallbackReviewInsight(
     strengths: strengths.slice(0, 4),
     weaknesses: weaknesses.slice(0, 4),
     actionItems,
+  };
+}
+
+export function truncateAtBoundary(text: string, maxLength: number): string {
+  const clean = text.trim();
+  if (clean.length <= maxLength) {
+    return clean;
+  }
+  const sliced = clean.slice(0, maxLength);
+  const lastPeriod = sliced.lastIndexOf('.');
+  if (lastPeriod >= Math.floor(maxLength * 0.65)) {
+    return sliced.slice(0, lastPeriod + 1).trim();
+  }
+  const lastSpace = sliced.lastIndexOf(' ');
+  if (lastSpace >= Math.floor(maxLength * 0.65)) {
+    return `${sliced.slice(0, lastSpace).trim().replace(/[,;:-]+$/, '')}.`;
+  }
+  return sliced.trim();
+}
+
+export type AdminAuditMode = 'place' | 'partnership';
+export type AuditRecommendation = 'APPROVE' | 'REVIEW_MANUAL' | 'REJECT';
+export type AuditFlagSeverity = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface AuditFlag {
+  code: string;
+  severity: AuditFlagSeverity;
+  message: string;
+}
+
+export interface AuditDuplicateCandidate {
+  placeId: string;
+  name: string;
+  city: string;
+  status: string;
+  distanceKm: number | null;
+  reason: string;
+}
+
+export interface AuditPlaceInput {
+  id: string;
+  name: string;
+  categories: string[];
+  address: string;
+  city: string;
+  latitude: number;
+  longitude: number;
+  priceRange: string;
+  openStatus: string;
+  description: string;
+  openingHours: unknown;
+  facilities: string[];
+  recommendedMenu: string;
+  menusCount: number;
+  menuImagesCount: number;
+  hasCoverImage: boolean;
+  venuePhotosCount: number;
+  contactPhone: string | null;
+  instagram: string | null;
+  bookingUrl: string | null;
+  status: string;
+  partnershipStatus: string;
+  latestClaim: {
+    businessName: string;
+    contactPerson: string;
+    whatsappNumber: string;
+    socialMediaLink: string | null;
+    adminNotes: string | null;
+    status: string;
+  } | null;
+}
+
+export interface AuditComparisonCandidate {
+  id: string;
+  name: string;
+  city: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  status: string;
+}
+
+export interface StructuredAdminAuditPayload {
+  recommendation: AuditRecommendation;
+  qualityScore: number;
+  summary: string;
+  flags: AuditFlag[];
+  strengths: string[];
+  suggestedNote: string;
+  duplicates: AuditDuplicateCandidate[];
+}
+
+const SUSPICIOUS_AUDIT_PATTERNS: Array<{ regex: RegExp; label: string }> = [
+  { regex: /\b(test|testing\d*|dummy|sample|asdf|qwerty|lorem ipsum)\b/i, label: 'indikasi teks percobaan atau placeholder' },
+  { regex: /\b(slot\s*gacor|judi\s*online|togel|pinjol\s*ilegal|maxwin)\b/i, label: 'indikasi konten spam atau promosi terlarang' },
+  { regex: /(.)\1{5,}/, label: 'pola karakter berulang tidak wajar' },
+];
+
+function hasValidAuditCoords(lat: number, lng: number): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return false;
+  return !(lat === 0 && lng === 0);
+}
+
+function normalizePlaceNameForMatch(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripEmDash(text: string): string {
+  return text.replace(/\s*—\s*/g, ', ').replace(/\s{2,}/g, ' ').trim();
+}
+
+export function findPotentialDuplicatePlaces(
+  target: Pick<AuditPlaceInput, 'id' | 'name' | 'city' | 'latitude' | 'longitude'>,
+  candidates: AuditComparisonCandidate[],
+  limit = 5,
+): AuditDuplicateCandidate[] {
+  const targetNorm = normalizePlaceNameForMatch(target.name);
+  const targetTokens = new Set(targetNorm.split(' ').filter((t) => t.length >= 2));
+  const targetCity = target.city.trim().toLowerCase();
+  const targetHasCoords = hasValidAuditCoords(target.latitude, target.longitude);
+
+  const matches: Array<{ score: number; item: AuditDuplicateCandidate }> = [];
+
+  for (const other of candidates) {
+    if (!other || other.id === target.id) continue;
+    const otherNorm = normalizePlaceNameForMatch(other.name);
+    const sameCity = other.city.trim().toLowerCase() === targetCity;
+    const bothCoordsValid =
+      targetHasCoords && hasValidAuditCoords(other.latitude, other.longitude);
+    const distanceKm = bothCoordsValid
+      ? Number(
+          calculateHaversineKm(
+            target.latitude,
+            target.longitude,
+            other.latitude,
+            other.longitude,
+          ).toFixed(2),
+        )
+      : null;
+
+    let nameReason = '';
+    let score = 0;
+
+    if (targetNorm && targetNorm === otherNorm) {
+      nameReason = 'Nama tempat identik';
+      score += 60;
+    } else if (
+      sameCity &&
+      targetNorm.length >= 5 &&
+      otherNorm.length >= 5 &&
+      (targetNorm.includes(otherNorm) || otherNorm.includes(targetNorm))
+    ) {
+      nameReason = 'Nama tempat sangat mirip';
+      score += 40;
+    } else if (sameCity && targetTokens.size >= 2) {
+      const otherTokens = otherNorm.split(' ').filter((t) => t.length >= 2);
+      const overlap = otherTokens.filter((t) => targetTokens.has(t)).length;
+      const ratio = otherTokens.length > 0 ? overlap / Math.max(targetTokens.size, otherTokens.length) : 0;
+      if (ratio >= 0.75) {
+        nameReason = 'Sebagian besar kata nama sama';
+        score += 35;
+      }
+    }
+
+    let distanceReason = '';
+    if (distanceKm !== null && distanceKm <= 0.1) {
+      distanceReason = `Berjarak ${Math.round(distanceKm * 1000)} m dari koordinat ini`;
+      score += 55;
+    } else if (distanceKm !== null && distanceKm <= 0.25) {
+      distanceReason = `Berjarak ${Math.round(distanceKm * 1000)} m (sangat dekat)`;
+      score += 30;
+    }
+
+    if (score === 0) continue;
+
+    const reason = [nameReason, distanceReason].filter(Boolean).join(' dan ');
+    matches.push({
+      score,
+      item: {
+        placeId: other.id,
+        name: other.name,
+        city: other.city,
+        status: String(other.status || '').toLowerCase(),
+        distanceKm,
+        reason,
+      },
+    });
+  }
+
+  return matches
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((m) => m.item);
+}
+
+function normalizeAuditRecommendation(raw: unknown): AuditRecommendation {
+  const clean = String(raw || '').trim().toUpperCase();
+  if (clean === 'APPROVE') return 'APPROVE';
+  if (clean === 'REJECT') return 'REJECT';
+  return 'REVIEW_MANUAL';
+}
+
+function normalizeAuditFlagSeverity(raw: unknown): AuditFlagSeverity {
+  const clean = String(raw || '').trim().toUpperCase();
+  if (clean === 'HIGH') return 'HIGH';
+  if (clean === 'LOW') return 'LOW';
+  return 'MEDIUM';
+}
+
+export function normalizeAdminAuditPayload(
+  raw: Record<string, unknown> | null | undefined,
+  duplicates: AuditDuplicateCandidate[] = [],
+): StructuredAdminAuditPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const summary =
+    typeof raw.summary === 'string' ? stripEmDash(raw.summary).slice(0, 360) : '';
+  if (summary.length < 10) return null;
+
+  const rawScore = Number(raw.qualityScore);
+  const qualityScore = Number.isFinite(rawScore)
+    ? Math.min(100, Math.max(0, Math.round(rawScore)))
+    : 50;
+
+  const rawFlags = Array.isArray(raw.flags) ? raw.flags : [];
+  const flags: AuditFlag[] = [];
+  const seenCodes = new Set<string>();
+  for (const entry of rawFlags) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const message =
+      typeof rec.message === 'string' ? stripEmDash(rec.message).slice(0, 200) : '';
+    if (!message) continue;
+    const rawCode =
+      typeof rec.code === 'string' && rec.code.trim()
+        ? rec.code.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_').slice(0, 32)
+        : `FLAG_${flags.length + 1}`;
+    const uniqueKey = `${rawCode}:${message.toLowerCase()}`;
+    if (seenCodes.has(uniqueKey)) continue;
+    seenCodes.add(uniqueKey);
+    flags.push({
+      code: rawCode,
+      severity: normalizeAuditFlagSeverity(rec.severity),
+      message,
+    });
+    if (flags.length >= 6) break;
+  }
+
+  const strengths = normalizeInsightList(raw.strengths, 5).map(stripEmDash);
+  const rawNote =
+    typeof raw.suggestedNote === 'string' ? stripEmDash(raw.suggestedNote) : '';
+
+  return {
+    recommendation: normalizeAuditRecommendation(raw.recommendation),
+    qualityScore,
+    summary,
+    flags,
+    strengths,
+    suggestedNote: truncateAtBoundary(rawNote, 500),
+    duplicates,
+  };
+}
+
+export function buildAdminAuditSystemInstruction(mode: AdminAuditMode): string {
+  const focus =
+    mode === 'partnership'
+      ? 'Fokus utama adalah audit pengajuan KEMITRAAN / KLAIM BISNIS (verifikasi kelengkapan data PIC, kontak WhatsApp, bukti usaha/tautan sosial media, kesesuaian dengan tempat terdaftar, serta potensi duplikat).'
+      : 'Fokus utama adalah audit pengajuan TEMPAT BARU (kelengkapan identitas, alamat, koordinat, jam operasional, fasilitas, foto, deskripsi, deteksi teks spam/testing, serta potensi duplikat).';
+
+  return (
+    'Kamu adalah asisten kurasi dan moderasi untuk tim Admin pNongki! di Indonesia. ' +
+    `${focus} ` +
+    'Nilai HANYA berdasarkan data JSON pengajuan dan daftar potentialDuplicates dari database. ' +
+    'Jangan mengarang bukti, dokumen, atau temuan yang tidak ada di data. ' +
+    'Jangan gunakan karakter em dash (—). ' +
+    'Pilih recommendation: APPROVE (data lengkap, kredibel, tanpa risiko berarti), REVIEW_MANUAL (ada kekurangan minor, potensi duplikat, atau perlu verifikasi manual), atau REJECT (spam, data palsu/testing, atau tidak layak tayang). ' +
+    'Hitung qualityScore (0-100) berdasarkan kelengkapan dan kewajaran data. ' +
+    'Tulis summary ringkas (1-2 kalimat), flags (risiko atau kekurangan spesifik, severity HIGH/MEDIUM/LOW), strengths (poin data yang sudah baik), dan suggestedNote (maks. 450 karakter, bahasa sopan untuk notifikasi pengaju).'
+  );
+}
+
+export function buildFallbackAdminAudit(
+  input: AuditPlaceInput,
+  mode: AdminAuditMode,
+  duplicates: AuditDuplicateCandidate[] = [],
+): StructuredAdminAuditPayload {
+  let score = 0;
+  const flags: AuditFlag[] = [];
+  const strengths: string[] = [];
+
+  const cleanName = input.name.trim();
+  const cleanAddress = input.address.trim();
+  const cleanDesc = input.description.trim();
+  const totalPhotos = (input.hasCoverImage ? 1 : 0) + input.venuePhotosCount;
+
+  if (cleanName.length >= 3) {
+    score += 10;
+  } else {
+    flags.push({
+      code: 'SHORT_NAME',
+      severity: 'HIGH',
+      message: 'Nama tempat terlalu pendek atau belum jelas.',
+    });
+  }
+
+  if (input.categories.length > 0) {
+    score += 10;
+    strengths.push(`Kategori sudah dipilih (${input.categories.join(', ')}).`);
+  } else {
+    flags.push({
+      code: 'MISSING_CATEGORY',
+      severity: 'MEDIUM',
+      message: 'Belum ada kategori utama yang dipilih.',
+    });
+  }
+
+  if (cleanAddress.length >= 10 && input.city.trim().length > 0) {
+    score += 10;
+    strengths.push('Alamat lengkap dan kota terisi.');
+  } else {
+    flags.push({
+      code: 'SHORT_ADDRESS',
+      severity: 'MEDIUM',
+      message: 'Alamat masih terlalu singkat untuk diverifikasi.',
+    });
+  }
+
+  if (hasValidAuditCoords(input.latitude, input.longitude)) {
+    score += 15;
+    strengths.push('Titik koordinat peta tersedia.');
+  } else {
+    flags.push({
+      code: 'MISSING_COORDS',
+      severity: 'HIGH',
+      message: 'Koordinat lokasi belum valid atau masih kosong.',
+    });
+  }
+
+  if (cleanDesc.length >= 30) {
+    score += 10;
+    strengths.push('Deskripsi suasana tempat cukup informatif.');
+  } else {
+    flags.push({
+      code: 'SHORT_DESCRIPTION',
+      severity: 'LOW',
+      message: 'Deskripsi masih singkat; pertimbangkan meminta detail suasana.',
+    });
+  }
+
+  const hasHours =
+    input.openStatus.trim().length > 0 ||
+    (input.openingHours !== null &&
+      input.openingHours !== undefined &&
+      Object.keys(input.openingHours as Record<string, unknown>).length > 0);
+  if (hasHours) {
+    score += 10;
+  } else {
+    flags.push({
+      code: 'MISSING_HOURS',
+      severity: 'LOW',
+      message: 'Jam operasional belum tercantum.',
+    });
+  }
+
+  if (input.facilities.length > 0) {
+    score += 10;
+    strengths.push(`${input.facilities.length} fasilitas terdaftar.`);
+  } else {
+    flags.push({
+      code: 'MISSING_FACILITIES',
+      severity: 'LOW',
+      message: 'Daftar fasilitas masih kosong.',
+    });
+  }
+
+  if (totalPhotos > 0) {
+    score += 15;
+    strengths.push(`${totalPhotos} foto tempat dilampirkan.`);
+  } else {
+    flags.push({
+      code: 'MISSING_PHOTO',
+      severity: 'HIGH',
+      message: 'Belum ada foto sampul atau foto suasana tempat.',
+    });
+  }
+
+  if (
+    input.menusCount > 0 ||
+    input.menuImagesCount > 0 ||
+    input.recommendedMenu.trim().length > 0
+  ) {
+    score += 5;
+  }
+
+  if (
+    (input.contactPhone && input.contactPhone.trim()) ||
+    (input.instagram && input.instagram.trim())
+  ) {
+    score += 5;
+  }
+
+  const combinedText = [cleanName, cleanDesc, cleanAddress].join(' ');
+  const suspiciousMatch = SUSPICIOUS_AUDIT_PATTERNS.find((p) =>
+    p.regex.test(combinedText),
+  );
+  if (suspiciousMatch) {
+    flags.push({
+      code: 'SUSPICIOUS_TEXT',
+      severity: 'HIGH',
+      message: `Ditemukan ${suspiciousMatch.label} pada teks pengajuan.`,
+    });
+  }
+
+  if (duplicates.length > 0) {
+    const closest = duplicates[0];
+    const isStrongDup =
+      (closest.distanceKm !== null && closest.distanceKm <= 0.1) ||
+      closest.reason.toLowerCase().includes('identik');
+    flags.push({
+      code: 'POTENTIAL_DUPLICATE',
+      severity: isStrongDup ? 'HIGH' : 'MEDIUM',
+      message: `Potensi duplikat dengan "${closest.name}" (${closest.reason}).`,
+    });
+  }
+
+  if (mode === 'partnership') {
+    if (!input.latestClaim) {
+      flags.push({
+        code: 'MISSING_CLAIM',
+        severity: 'HIGH',
+        message: 'Tidak ditemukan berkas klaim kemitraan untuk diverifikasi.',
+      });
+      score = Math.max(0, score - 20);
+    } else {
+      if (
+        !input.latestClaim.contactPerson.trim() ||
+        !input.latestClaim.whatsappNumber.trim()
+      ) {
+        flags.push({
+          code: 'MISSING_PIC_CONTACT',
+          severity: 'HIGH',
+          message: 'Nama PIC atau nomor WhatsApp pada klaim belum lengkap.',
+        });
+      }
+      const hasProofLink =
+        Boolean(input.latestClaim.socialMediaLink?.trim()) ||
+        /https?:\/\//i.test(input.latestClaim.adminNotes || '');
+      if (!hasProofLink) {
+        flags.push({
+          code: 'MISSING_PROOF',
+          severity: 'MEDIUM',
+          message: 'Belum ada tautan sosial media atau berkas bukti kepemilikan.',
+        });
+      } else {
+        strengths.push('Tautan atau berkas bukti kemitraan tersedia.');
+      }
+    }
+  }
+
+  const qualityScore = Math.min(100, Math.max(0, Math.round(score)));
+  const hasHigh = flags.some((f) => f.severity === 'HIGH');
+  const hasMedium = flags.some((f) => f.severity === 'MEDIUM');
+
+  let recommendation: AuditRecommendation = 'APPROVE';
+  if (suspiciousMatch) {
+    recommendation = 'REJECT';
+  } else if (hasHigh || hasMedium || qualityScore < 75) {
+    recommendation = 'REVIEW_MANUAL';
+  }
+
+  const summary =
+    recommendation === 'APPROVE'
+      ? `Data "${cleanName}" lengkap (skor ${qualityScore}/100) tanpa indikasi duplikat atau teks mencurigakan.`
+      : recommendation === 'REJECT'
+        ? `Pengajuan "${cleanName}" terdeteksi memiliki indikasi spam atau data percobaan (skor ${qualityScore}/100). Disarankan ditolak.`
+        : `Pengajuan "${cleanName}" memperoleh skor kelengkapan ${qualityScore}/100 dan perlu pemeriksaan manual pada ${flags.length} catatan.`;
+
+  const suggestedNote =
+    recommendation === 'APPROVE'
+      ? mode === 'partnership'
+        ? 'Berkas kemitraan dan data tempat sudah lengkap. Pengajuan diterima dan status mitra diaktifkan.'
+        : 'Data tempat, lokasi, dan foto sudah lengkap serta sesuai ketentuan. Tempat telah disetujui dan tayang di pNongki!.'
+      : recommendation === 'REJECT'
+        ? 'Pengajuan belum dapat disetujui karena mengandung teks percobaan atau informasi yang tidak sesuai. Silakan ajukan ulang dengan data asli yang lengkap.'
+        : `Mohon lengkapi atau perjelas beberapa hal berikut sebelum pengajuan disetujui: ${flags
+            .slice(0, 2)
+            .map((f) => f.message.replace(/\.$/, ''))
+            .join('; ')}.`;
+
+  return {
+    recommendation,
+    qualityScore,
+    summary,
+    flags: flags.slice(0, 6),
+    strengths: strengths.slice(0, 5),
+    suggestedNote: truncateAtBoundary(suggestedNote, 500),
+    duplicates,
   };
 }

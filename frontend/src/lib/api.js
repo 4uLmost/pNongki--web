@@ -760,6 +760,15 @@ export const api = {
     };
   },
 
+  async assistAdminAuditWithAi({ placeId, mode = 'place', signal } = {}) {
+    return await request('/ai/assist/admin-audit', {
+      method: 'POST',
+      body: JSON.stringify({ placeId, mode }),
+      timeout: 20000,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
   async getPlaceById(id, { lat, lng, signal } = {}) {
     const params = new URLSearchParams();
     if (

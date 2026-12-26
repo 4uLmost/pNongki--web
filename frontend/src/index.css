@@ -347,3 +347,31 @@ dialog::backdrop {
     margin-bottom: 0.2rem;
   }
 }
+
+/* Native <progress> styling for admin audit completeness score */
+progress.audit-score-meter {
+  --progress-bar-radius: 9999px;
+  --progress-bar-track: #e8e8e4;
+  appearance: none;
+  border: 0 solid;
+  height: 8px;
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-track);
+  overflow: clip;
+}
+
+progress.audit-score-meter::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.audit-score-meter::-webkit-progress-value {
+  background: var(--progress-bar-fill, #4e9a51);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
+}
+
+progress.audit-score-meter::-moz-progress-bar {
+  background: var(--progress-bar-fill, #4e9a51);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
+}
