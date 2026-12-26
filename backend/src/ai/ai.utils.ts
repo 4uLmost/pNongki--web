@@ -448,3 +448,163 @@ export function buildFallbackReviewInsight(
     actionItems,
   };
 }
+
+export type WritingAssistMode = 'place-description' | 'review' | 'thread';
+
+export const WRITING_ASSIST_LIMITS: Record<WritingAssistMode, number> = {
+  'place-description': 350,
+  review: 1000,
+  thread: 2000,
+};
+
+export interface WritingAssistContext {
+  placeName?: string;
+  categories?: string[];
+  city?: string;
+  district?: string;
+  priceRange?: string;
+  address?: string;
+  overallScore?: number;
+  visitWith?: string;
+  aspectScores?: {
+    facilityScore?: number;
+    atmosphereScore?: number;
+    valueScore?: number;
+    serviceScore?: number;
+  };
+}
+
+export interface WritingAssistPayload {
+  reply: string;
+  draft: string;
+}
+
+export function truncateAtBoundary(text: string, maxLength: number): string {
+  const clean = text.trim();
+  if (clean.length <= maxLength) {
+    return clean;
+  }
+  const sliced = clean.slice(0, maxLength);
+  const lastPeriod = sliced.lastIndexOf('.');
+  if (lastPeriod >= Math.floor(maxLength * 0.65)) {
+    return sliced.slice(0, lastPeriod + 1).trim();
+  }
+  const lastSpace = sliced.lastIndexOf(' ');
+  if (lastSpace >= Math.floor(maxLength * 0.65)) {
+    return `${sliced.slice(0, lastSpace).trim().replace(/[,;:-]+$/, '')}.`;
+  }
+  return sliced.trim();
+}
+
+export function normalizeWritingAssistPayload(
+  raw: { reply?: unknown; draft?: unknown } | null | undefined,
+  mode: WritingAssistMode,
+): WritingAssistPayload | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+
+  const maxLength = WRITING_ASSIST_LIMITS[mode];
+  const rawDraft = typeof raw.draft === 'string' ? raw.draft : '';
+  const cleanedDraft = rawDraft
+    .replace(/^["'`“”]+|["'`“”]+$/g, '')
+    .replace(/^(?:draf|draft|hasil|berikut(?:\s+draf(?:nya)?)?)\s*:\s*/i, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (cleanedDraft.length < 10) {
+    return null;
+  }
+
+  const draft = truncateAtBoundary(cleanedDraft, maxLength);
+  const rawReply = typeof raw.reply === 'string' ? raw.reply.trim() : '';
+  const defaultReply =
+    mode === 'place-description'
+      ? 'Ini draf deskripsi tempat berdasarkan poin yang kamu berikan. Kamu bisa langsung pakai atau minta revisi lagi.'
+      : mode === 'review'
+        ? 'Ini draf ulasan yang siap kamu pakai atau sesuaikan lagi.'
+        : 'Ini draf utas komunitas yang sudah disusun. Kamu bisa revisi gaya bahasanya kapan saja.';
+
+  return {
+    reply: truncateAtBoundary(rawReply || defaultReply, 220),
+    draft,
+  };
+}
+
+export function buildWritingAssistSystemInstruction(mode: WritingAssistMode): string {
+  const maxLength = WRITING_ASSIST_LIMITS[mode];
+  const baseRules =
+    'Kamu adalah asisten penulis kreatif berbahasa Indonesia yang natural, jujur, dan ringkas untuk platform pNongki!. ' +
+    'Gunakan konteks form dan riwayat percakapan (jika ada) untuk menyusun atau merevisi draf sesuai instruksi terbaru pengguna. ' +
+    'Jangan mengarang fakta spesifik seperti alamat, jam buka, atau harga jika tidak disebutkan oleh pengguna atau konteks. ' +
+    'Outputkan field `draft` sebagai teks bersih siap tempel TANPA tanda kutip pembungkus, TANPA markdown bintang/heading, dan TANPA kalimat pengantar seperti "Berikut drafnya:". ' +
+    `Panjang \`draft\` WAJIB maksimal ${maxLength} karakter. ` +
+    'Outputkan field `reply` sebagai 1 kalimat pendek yang ramah menjelaskan hasil draf atau revisi yang dilakukan.';
+
+  if (mode === 'place-description') {
+    return (
+      `${baseRules} ` +
+      'Fokus tugas: menulis DESKRIPSI SINGKAT & SUASANA TEMPAT untuk katalog pNongki! (1 paragraf padat, informatif, menarik, maksimal 350 karakter).'
+    );
+  }
+
+  if (mode === 'review') {
+    return (
+      `${baseRules} ` +
+      'Fokus tugas: menulis ULASAN PENGUNJUNG dengan sudut pandang orang pertama ("aku"/"saya") yang terasa autentik, jujur, dan selaras dengan rating yang diberikan pengguna (1 sampai 2 paragraf singkat, maksimal 1000 karakter).'
+    );
+  }
+
+  return (
+    `${baseRules} ` +
+    'Fokus tugas: menulis UTAS DISKUSI / CERITA KOMUNITAS untuk feed pNongki! yang hangat, komunikatif, enak dibaca di feed sosial, dan boleh ditutup dengan ajakan diskusi ringan atau pertanyaan (maksimal 2000 karakter).'
+  );
+}
+
+export function buildFallbackWritingDraft(
+  mode: WritingAssistMode,
+  prompt: string,
+  context?: WritingAssistContext,
+  currentText?: string,
+): WritingAssistPayload {
+  const maxLength = WRITING_ASSIST_LIMITS[mode];
+  const cleanPrompt = prompt.trim().replace(/[.?!]+$/, '');
+  const placeName = context?.placeName?.trim();
+  const locationParts = [context?.district?.trim(), context?.city?.trim()].filter(Boolean);
+  const locationLabel = locationParts.length > 0 ? ` di ${locationParts.join(', ')}` : '';
+  const categories = Array.isArray(context?.categories)
+    ? context.categories.map((c) => c.trim()).filter(Boolean)
+    : [];
+  const categoryLabel = categories.length > 0 ? ` untuk ${categories.join(', ').toLowerCase()}` : '';
+  const priceLabel = context?.priceRange?.trim()
+    ? ` Kisaran harga ${context.priceRange.trim()}.`
+    : '';
+  const previousBase = currentText?.trim();
+
+  let draft = '';
+  if (mode === 'place-description') {
+    const subject = placeName || 'Tempat ini';
+    draft = `${subject}${locationLabel} jadi pilihan nyaman${categoryLabel}. ${cleanPrompt.charAt(0).toUpperCase()}${cleanPrompt.slice(1)}.${priceLabel}`;
+  } else if (mode === 'review') {
+    const target = placeName ? `ke ${placeName}` : 'ke tempat ini';
+    const scoreText =
+      typeof context?.overallScore === 'number' && Number.isFinite(context.overallScore)
+        ? ` Secara keseluruhan aku kasih nilai ${context.overallScore}/5.`
+        : '';
+    const visitText = context?.visitWith?.trim()
+      ? ` Datang ${context.visitWith.trim().toLowerCase()},`
+      : '';
+    draft = `Pengalaman mampir ${target} cukup berkesan.${visitText} ${cleanPrompt.charAt(0).toUpperCase()}${cleanPrompt.slice(1)}.${scoreText}`;
+  } else {
+    draft = previousBase
+      ? `${previousBase}\n\n${cleanPrompt.charAt(0).toUpperCase()}${cleanPrompt.slice(1)}. Ada yang punya pengalaman atau rekomendasi serupa?`
+      : `${cleanPrompt.charAt(0).toUpperCase()}${cleanPrompt.slice(1)}. Buat kamu yang sering nongkrong atau nugas, gimana menurut kalian? Share ceritamu di kolom komentar ya!`;
+  }
+
+  return {
+    reply:
+      'Ini draf cepat yang disusun dari poinmu. Kamu bisa langsung pakai atau tambahkan detail lagi.',
+    draft: truncateAtBoundary(draft, maxLength),
+  };
+}
