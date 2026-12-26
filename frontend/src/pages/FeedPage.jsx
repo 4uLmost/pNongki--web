@@ -61,7 +61,7 @@ export default function FeedPage({
 
   const currentUserId = currentUser?.id || null;
   const currentUserName = currentUser?.name || currentUser?.fullName || currentUser?.full_name || 'Kamu';
-  const currentUserCampus = currentUser?.campus || 'Mahasiswa pNongki!';
+  const currentUserCampus = currentUser?.campus || '';
   const normalizedRole = String(currentUser?.roleCode || currentUser?.role || '').toUpperCase();
   const isAdminUser = normalizedRole === 'ADMIN' || normalizedRole === 'SUPER_ADMIN';
   const currentUserRole =
@@ -69,7 +69,7 @@ export default function FeedPage({
       ? 'Owner Kafe'
       : isAdminUser
         ? 'Admin'
-        : 'Mahasiswa';
+        : 'User';
   const currentUserInitials = (currentUserName || 'PN')
     .split(' ')
     .filter(Boolean)
@@ -338,7 +338,7 @@ export default function FeedPage({
       setPosts([]);
       setFeedError(
         err?.message ||
-          'Gagal memuat linimasa Feeds dari server database. Pastikan jaringan internet aktif.',
+          'Gagal memuat linimasa Feeds. Periksa koneksi internet Anda lalu coba lagi.',
       );
     } finally {
       setIsLoading(false);
@@ -362,7 +362,7 @@ export default function FeedPage({
     try {
       const uploaded = await api.uploadImage(file, { folder: 'feeds' });
       if (!uploaded?.url) {
-        throw new Error('URL foto dari Cloudflare R2 tidak tersedia.');
+        throw new Error('Gagal mengunggah foto. Silakan coba lagi.');
       }
       if (uploadedImagePreview) {
         releaseObjectUrl(uploadedImagePreview);
@@ -370,10 +370,10 @@ export default function FeedPage({
       const previewUrl = trackObjectUrl(file);
       setUploadedImagePreview(previewUrl);
       setUploadedImageUrl(uploaded.url);
-      showToast('Foto berhasil diunggah ke Cloudflare R2.');
+      showToast('Foto berhasil diunggah.');
     } catch (err) {
       setImageUploadError(
-        err?.message || 'Gagal mengunggah foto ke Cloudflare R2.',
+        err?.message || 'Gagal mengunggah foto. Silakan coba lagi.',
       );
     } finally {
       setIsUploadingImage(false);

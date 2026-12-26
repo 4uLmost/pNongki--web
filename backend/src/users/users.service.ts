@@ -102,6 +102,7 @@ export interface BusinessClaimItem {
   placeCover: string | null;
   placeAddress: string | null;
   category: string;
+  categories?: string[];
   contactPerson: string;
   whatsappNumber: string;
   socialMediaLink: string | null;
@@ -213,7 +214,7 @@ export class UsersService {
       email: user.email,
       phone: user.phoneNumber ?? '',
       phoneNumber: user.phoneNumber ?? null,
-      campus: user.campus,
+      campus: user.campus ?? '',
       role: user.role.toLowerCase(),
       roleCode: user.role,
       isActive: user.isActive,
@@ -676,6 +677,7 @@ export class UsersService {
               address: true,
               coverImageUrl: true,
               category: true,
+              categories: true,
               partnershipStatus: true,
               isPartner: true,
             },
@@ -695,6 +697,7 @@ export class UsersService {
           address: true,
           coverImageUrl: true,
           category: true,
+          categories: true,
           partnershipStatus: true,
           isPartner: true,
           createdAt: true,
@@ -740,6 +743,12 @@ export class UsersService {
         placeCover: place?.coverImageUrl ?? null,
         placeAddress: place?.address || place?.city || null,
         category: place?.category || 'Kafe',
+        categories:
+          Array.isArray(place?.categories) && place.categories.length > 0
+            ? place.categories.map((c) => String(c).toLowerCase())
+            : place?.category
+              ? [String(place.category).toLowerCase()]
+              : undefined,
         contactPerson: item.contactPerson,
         whatsappNumber: item.whatsappNumber,
         socialMediaLink: item.socialMediaLink ?? null,
@@ -779,6 +788,10 @@ export class UsersService {
         placeCover: p.coverImageUrl ?? null,
         placeAddress: p.address || p.city || null,
         category: p.category,
+        categories:
+          Array.isArray(p.categories) && p.categories.length > 0
+            ? p.categories.map((c) => String(c).toLowerCase())
+            : [String(p.category).toLowerCase()],
         contactPerson: 'PIC Usaha',
         whatsappNumber: '',
         socialMediaLink: null,
@@ -885,7 +898,7 @@ export class UsersService {
     });
 
     if (!user) {
-      return { role: 'mahasiswa', reverted: false };
+      return { role: 'user', reverted: false };
     }
 
     if (user.role !== UserRole.OWNER) {
@@ -914,9 +927,9 @@ export class UsersService {
     if (partnerPlaceCount === 0 && activeClaimCount === 0) {
       await this.prisma.user.update({
         where: { id: userId },
-        data: { role: UserRole.MAHASISWA },
+        data: { role: UserRole.USER },
       });
-      return { role: 'mahasiswa', reverted: true };
+      return { role: 'user', reverted: true };
     }
 
     return { role: 'owner', reverted: false };
@@ -952,7 +965,7 @@ export class UsersService {
     email: string;
     fullName: string;
     role: UserRole;
-    campus: string;
+    campus: string | null;
     phoneNumber: string | null;
     isActive: boolean;
     xpPoints: number;
@@ -971,7 +984,7 @@ export class UsersService {
       full_name: row.fullName,
       role: row.role.toLowerCase(),
       roleCode: row.role,
-      campus: row.campus,
+      campus: row.campus ?? '',
       phoneNumber: row.phoneNumber ?? null,
       isActive: row.isActive,
       xpPoints: row.xpPoints,
@@ -1024,7 +1037,7 @@ export class UsersService {
     ]);
 
     const roleCounts: Record<string, number> = {
-      MAHASISWA: 0,
+      USER: 0,
       OWNER: 0,
       ADMIN: 0,
       SUPER_ADMIN: 0,

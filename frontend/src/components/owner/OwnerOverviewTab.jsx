@@ -1,4 +1,5 @@
 import React from 'react';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 const STATUS_BADGES = {
   CONFIRMED: {
@@ -42,7 +43,7 @@ export default function OwnerOverviewTab({
             <div className="p-3.5 rounded-2xl bg-surface-container-low border border-border-hairline">
               <span className="text-charcoal-subtle block font-semibold mb-1">Kategori Tempat</span>
               <span className="font-bold text-on-surface text-sm">
-                {currentPlace?.category || '-'}
+                {getPlaceCategoryLabels(currentPlace).join(' · ') || '-'}
               </span>
             </div>
 
@@ -71,7 +72,7 @@ export default function OwnerOverviewTab({
             </div>
 
             <div className="p-3.5 rounded-2xl bg-surface-container-low border border-border-hairline">
-              <span className="text-charcoal-subtle block font-semibold mb-1">Koordinat &amp; Galeri R2</span>
+              <span className="text-charcoal-subtle block font-semibold mb-1">Koordinat &amp; Galeri Foto</span>
               <span className="font-bold text-on-surface tabular-nums block">
                 {Number.isFinite(Number(currentPlace?.latitude)) &&
                 Number.isFinite(Number(currentPlace?.longitude))

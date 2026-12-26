@@ -63,7 +63,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         return {
           statusCode: HttpStatus.BAD_REQUEST,
           error: 'Bad Request',
-          message: 'Referensi relasi data tidak valid.',
+          message: 'Data terkait tidak ditemukan atau tidak valid.',
         };
       }
     }
@@ -72,7 +72,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return {
         statusCode: HttpStatus.BAD_REQUEST,
         error: 'Bad Request',
-        message: 'Parameter query basis data tidak valid.',
+        message: 'Data yang dikirim tidak valid. Silakan periksa kembali.',
       };
     }
 
@@ -110,14 +110,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
         return {
           statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
           error: HTTP_ERROR_LABELS[413],
-          message: 'Ukuran payload JSON melebihi batas maksimal 2 MB.',
+          message: 'Ukuran data terlalu besar (maksimal 2 MB).',
         };
       }
       if (expressErr.type === 'entity.parse.failed') {
         return {
           statusCode: HttpStatus.BAD_REQUEST,
           error: HTTP_ERROR_LABELS[400],
-          message: 'Format JSON tidak valid.',
+          message: 'Format data tidak valid.',
         };
       }
     }
@@ -128,7 +128,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       error: 'Internal Server Error',
-      message: 'Terjadi kesalahan internal pada server.',
+      message: 'Terjadi kendala sementara. Silakan coba lagi beberapa saat lagi.',
     };
   }
 }

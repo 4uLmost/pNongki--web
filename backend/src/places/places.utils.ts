@@ -102,6 +102,30 @@ export function mapCategoryToPrismaEnum(
   }
 }
 
+export function resolvePlaceCategories(
+  rawCategories: readonly (PlaceCategory | string)[] | null | undefined,
+  fallbackCategory: PlaceCategory | string | null | undefined,
+): PlaceCategory[] {
+  const result: PlaceCategory[] = [];
+  const pushUnique = (raw: PlaceCategory | string | null | undefined) => {
+    if (!raw) return;
+    const mapped = mapCategoryToPrismaEnum(normalizeCategoryFilter(String(raw)));
+    if (mapped && !result.includes(mapped)) {
+      result.push(mapped);
+    }
+  };
+
+  if (Array.isArray(rawCategories)) {
+    for (const item of rawCategories) {
+      pushUnique(item);
+    }
+  }
+  if (result.length === 0) {
+    pushUnique(fallbackCategory);
+  }
+  return result.length > 0 ? result : [PlaceCategory.NONGKRONG];
+}
+
 export function isPlace24Hours(openStatus?: string | null): boolean {
   const text = (openStatus || '').toLowerCase();
   return (

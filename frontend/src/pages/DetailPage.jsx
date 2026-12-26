@@ -200,10 +200,10 @@ export default function DetailPage({
         tag: 'Foto Ulasan',
         desc: rev.reviewText || rev.text || '',
         reviewMeta: {
-          author: rev.author || 'Mahasiswa',
-          initials: rev.initials || 'M',
+          author: rev.author || 'Pengguna',
+          initials: rev.initials || 'U',
           avatarUrl: rev.avatarUrl || null,
-          campus: rev.campus || rev.role || 'Mahasiswa Pengguna pNongki',
+          campus: rev.campus || rev.role || 'Pengguna pNongki!',
           score: Number(rev.score ?? rev.rating) || 5,
           text: rev.reviewText || rev.text || '',
           createdAt: rev.createdAt || null,
@@ -338,7 +338,7 @@ export default function DetailPage({
           setDetailPlace(null);
           return;
         }
-        setDetailError(err?.message || 'Gagal memuat detail tempat dari server.');
+        setDetailError(err?.message || 'Gagal memuat detail tempat. Silakan coba lagi.');
       })
       .finally(() => {
         if (isMounted) setDetailLoading(false);

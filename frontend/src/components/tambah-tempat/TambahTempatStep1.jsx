@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CATEGORY_OPTIONS,
   PRICE_RANGE_OPTIONS,
@@ -7,6 +7,7 @@ import {
 } from './tambahTempatData';
 import SearchableSelect from './SearchableSelect';
 import InteractiveMapPicker from '../map/InteractiveMapPicker';
+import AiWritingAssistantBox, { AiWriteTriggerButton } from '../ai/AiWritingAssistantBox';
 
 export default function TambahTempatStep1({
   name,
@@ -44,6 +45,13 @@ export default function TambahTempatStep1({
   setFieldErrors,
   showToast,
 }) {
+  const [isAiDescOpen, setIsAiDescOpen] = useState(false);
+
+  const aiPriceLabel =
+    priceRange === 'custom'
+      ? resolvePriceRangeLabel('custom', customPriceMin, customPriceMax)
+      : PRICE_RANGE_OPTIONS.find((opt) => opt.value === priceRange)?.label || '';
+
   return (
     <div className="bg-white rounded-3xl p-6 md:p-8 border border-[#E8E8E4] shadow-[0_4px_24px_rgba(0,0,0,0.03)] flex flex-col gap-6">
       <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E4]">
@@ -324,19 +332,51 @@ export default function TambahTempatStep1({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-bold text-[#242424] flex items-center justify-between" htmlFor="place-description">
-          <span>Deskripsi Singkat &amp; Suasana Tempat (Opsional)</span>
-          <span className="text-[11px] text-[#6E6E6B] font-normal">{description.length}/350</span>
-        </label>
-        <textarea
-          id="place-description"
-          rows={3}
-          maxLength={350}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Ceritakan suasana, keunggulan kopi/makanan, tipe pengunjung (cocok nugas/santai/meeting), atau hal unik yang wajib dicoba..."
-          className="w-full rounded-xl px-4 py-3 text-xs resize-none transition-all border border-[#E8E8E4] bg-white text-[#242424] focus:outline-none focus:border-[#242424] focus:ring-1 focus:ring-[#242424]"
-        />
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <label className="text-xs font-bold text-[#242424] flex items-center gap-2" htmlFor="place-description">
+            <span>Deskripsi Singkat &amp; Suasana Tempat (Opsional)</span>
+            <span className="text-[11px] text-[#6E6E6B] font-normal tabular-nums">{description.length}/350</span>
+          </label>
+          {!isAiDescOpen && (
+            <AiWriteTriggerButton
+              label="Buat dengan AI"
+              onClick={() => setIsAiDescOpen(true)}
+            />
+          )}
+        </div>
+
+        {isAiDescOpen ? (
+          <AiWritingAssistantBox
+            mode="place-description"
+            title="Buat Deskripsi Tempat dengan AI"
+            currentText={description}
+            maxLength={350}
+            context={{
+              placeName: name || undefined,
+              categories: categories.length > 0 ? categories : undefined,
+              city: city || undefined,
+              district: district || undefined,
+              priceRange: aiPriceLabel || undefined,
+              address: address || undefined,
+            }}
+            onApplyDraft={(draft) => {
+              setDescription(draft);
+              setIsAiDescOpen(false);
+              showToast?.('Draf deskripsi AI berhasil diterapkan.');
+            }}
+            onClose={() => setIsAiDescOpen(false)}
+          />
+        ) : (
+          <textarea
+            id="place-description"
+            rows={3}
+            maxLength={350}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Ceritakan suasana, keunggulan kopi/makanan, tipe pengunjung (cocok nugas/santai/meeting), atau hal unik yang wajib dicoba..."
+            className="w-full rounded-xl px-4 py-3 text-xs resize-none transition-all border border-[#E8E8E4] bg-white text-[#242424] focus:outline-none focus:border-[#242424] focus:ring-1 focus:ring-[#242424]"
+          />
+        )}
       </div>
 
       <div ref={mapSectionRef}>

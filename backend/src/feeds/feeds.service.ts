@@ -199,7 +199,7 @@ type RawUser = {
   fullName: string;
   avatarUrl: string | null;
   role: UserRole;
-  campus: string;
+  campus: string | null;
   badge: RawBadge | null;
 };
 
@@ -282,7 +282,7 @@ function mapRoleLabel(role: UserRole): string {
     case UserRole.SUPER_ADMIN:
       return 'Admin';
     default:
-      return 'Mahasiswa';
+      return 'User';
   }
 }
 
@@ -372,7 +372,7 @@ function mapPostItem(post: RawPost, viewerUserId?: string): PostItem {
       level: post.user.badge?.name ?? 'Warga Baru',
       role: mapRoleLabel(post.user.role),
       initials: getInitials(post.user.fullName),
-      campus: post.user.campus || 'Institut Teknologi Bandung',
+      campus: post.user.campus || '',
       badge: mapBadgeDisplay(post.user.badge),
       isMe,
     },

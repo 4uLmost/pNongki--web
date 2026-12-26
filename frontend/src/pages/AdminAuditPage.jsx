@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import AdminAiAuditPanel from '../components/admin/AdminAiAuditPanel';
 import EmbeddedMapViewer from '../components/map/EmbeddedMapViewer';
 import { buildGoogleMapsDirectionsUrl, hasValidCoordinates } from '../components/map/mapPins';
 import {
@@ -6,7 +7,7 @@ import {
   DAYS_OF_WEEK,
   FACILITY_OPTIONS,
   STEP_TITLES,
-  normalizeCategoryKeyForForm,
+  hydrateCategoriesForForm,
   hydrateCityAndDistrictForForm,
   hydrateFacilitiesForForm,
   hydrateOpeningHoursForForm,
@@ -146,6 +147,7 @@ export default function AdminAuditPage({
   const [actionError, setActionError] = useState('');
   const [failedImages, setFailedImages] = useState(() => new Set());
   const noteInputId = useId();
+  const noteInputRef = useRef(null);
 
   useEffect(() => {
     const placeId = initialPlace?.id;
@@ -254,7 +256,7 @@ export default function AdminAuditPage({
 
   const placeBadge = resolveStatusBadge(place.status, 'place');
   const partnerBadge = resolveStatusBadge(place.partnership_status, 'partnership');
-  const selectedCategoryKeys = [normalizeCategoryKeyForForm(place?.category || place?.categoryKey)];
+  const selectedCategoryKeys = hydrateCategoriesForForm(place);
   const locationInfo = hydrateCityAndDistrictForForm(place);
   const hoursInfo = hydrateOpeningHoursForForm(place);
   const facilitiesInfo = hydrateFacilitiesForForm(place);
@@ -1196,6 +1198,16 @@ export default function AdminAuditPage({
                 </div>
               </div>
 
+              <AdminAiAuditPanel
+                key={`${place.id}-${auditMode}`}
+                placeId={place.id}
+                mode={auditMode}
+                onApplyNote={(note) => {
+                  setModerationNote(String(note || '').slice(0, 500));
+                  noteInputRef.current?.focus();
+                }}
+              />
+
               {actionError && (
                 <div
                   role="alert"
@@ -1216,6 +1228,7 @@ export default function AdminAuditPage({
                   Catatan Moderasi untuk Pengaju (Opsional saat disetujui, disarankan saat menolak)
                 </label>
                 <textarea
+                  ref={noteInputRef}
                   id={noteInputId}
                   rows={3}
                   maxLength={500}

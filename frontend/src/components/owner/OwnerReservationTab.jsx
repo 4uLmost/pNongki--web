@@ -70,7 +70,7 @@ export default function OwnerReservationTab({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 id={headingId} className="font-bold text-base sm:text-lg text-on-surface">
-            Daftar Reservasi Meja Mahasiswa
+            Daftar Reservasi Meja
           </h2>
           <p className="text-xs text-charcoal-subtle mt-0.5">
             Kelola status reservasi meja untuk {currentPlace?.name || 'tempat Anda'} secara permanen.
@@ -234,7 +234,7 @@ export default function OwnerReservationTab({
                         {res.guestName}
                       </span>
                       <span className="text-[11px] text-charcoal-subtle block">
-                        {res.campus || 'Mahasiswa'} {res.bookingCode ? `(${res.bookingCode})` : ''}
+                        {res.campus || 'Pengguna'} {res.bookingCode ? `(${res.bookingCode})` : ''}
                       </span>
                       {waNumber ? (
                         <a
@@ -333,8 +333,13 @@ export default function OwnerReservationTab({
         ref={cancelDialogRef}
         closedby="any"
         aria-labelledby="cancel-reservation-title"
+        onClick={(e) => {
+          if (e.target === cancelDialogRef.current) {
+            setConfirmCancelTarget(null);
+          }
+        }}
         onClose={() => setConfirmCancelTarget(null)}
-        className="pnongki-popup-dialog p-4 m-auto max-w-md w-full"
+        className="pnongki-popup-dialog m-auto max-w-md w-[calc(100%-2rem)] p-0 overflow-hidden rounded-3xl"
       >
         <div className="bg-surface-card rounded-3xl p-6 border border-border-hairline shadow-2xl flex flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
@@ -359,7 +364,7 @@ export default function OwnerReservationTab({
             <strong className="text-on-surface">
               {confirmCancelTarget?.reservationDate || confirmCancelTarget?.date}
             </strong>{' '}
-            akan diubah statusnya menjadi Dibatalkan di database.
+            akan diubah statusnya menjadi Dibatalkan.
           </p>
           <div className="flex items-center justify-end gap-2 pt-2">
             <button

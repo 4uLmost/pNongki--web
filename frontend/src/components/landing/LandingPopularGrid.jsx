@@ -72,7 +72,7 @@ export default function LandingPopularGrid({
             <p className="text-sm font-semibold text-on-surface">Belum ada rekomendasi tempat</p>
           </div>
         ) : (
-          popularPlaces.map((place) => {
+          popularPlaces.map((place, index) => {
             const isFav = Array.isArray(favorites) && favorites.includes(place.id);
             return (
               <article
@@ -85,7 +85,10 @@ export default function LandingPopularGrid({
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     alt={place.name || 'Foto Tempat'}
                     src={place.imageUrl || place.image || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80'}
-                    loading="lazy"
+                    width={640}
+                    height={400}
+                    loading={index < 2 ? 'eager' : 'lazy'}
+                    fetchPriority={index === 0 ? 'high' : 'auto'}
                     decoding="async"
                   />
                   <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-surface-card/95 text-on-surface text-[11px] font-bold shadow-2xs">
@@ -94,7 +97,7 @@ export default function LandingPopularGrid({
                   <button
                     aria-label={isFav ? `Hapus ${place.name} dari favorit` : `Simpan ${place.name} ke favorit`}
                     onClick={(e) => onToggleFavorite(place.id, e)}
-                    className={`absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-card/90 backdrop-blur flex items-center justify-center transition-colors shadow-2xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    className={`absolute top-2 right-2 w-11 h-11 rounded-full bg-surface-card/90 backdrop-blur flex items-center justify-center transition-colors shadow-2xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                       isFav ? 'text-error' : 'text-on-surface hover:text-error'
                     }`}
                     type="button"

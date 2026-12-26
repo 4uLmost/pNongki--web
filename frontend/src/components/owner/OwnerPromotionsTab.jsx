@@ -97,7 +97,7 @@ export default function OwnerPromotionsTab({
     }
 
     if (!String(state.bannerUrl || '').trim()) {
-      nextErrors.bannerUrl = 'Unggah gambar banner promosi ke Cloudflare R2 terlebih dahulu.';
+      nextErrors.bannerUrl = 'Unggah gambar banner promosi terlebih dahulu.';
     }
 
     const cleanTargetUrl = String(state.targetUrl || '').trim();
@@ -161,7 +161,7 @@ export default function OwnerPromotionsTab({
       }
       setFormState((prev) => ({ ...prev, bannerUrl: cleanUrl }));
       setErrors((prev) => ({ ...prev, bannerUrl: undefined }));
-      showToast('Gambar banner berhasil diunggah ke Cloudflare R2.');
+      showToast('Gambar banner berhasil diunggah.');
     } catch (err) {
       const msg = err?.message || 'Gagal mengunggah gambar banner.';
       setErrors((prev) => ({ ...prev, bannerUrl: msg }));
@@ -224,7 +224,7 @@ export default function OwnerPromotionsTab({
         <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <span className="text-xs font-bold text-on-surface">
-              Gambar Banner Lanskap (R2 CDN) <span aria-hidden="true">*</span>
+              Gambar Banner Lanskap <span aria-hidden="true">*</span>
             </span>
 
             {formState.bannerUrl ? (
@@ -238,7 +238,7 @@ export default function OwnerPromotionsTab({
                 />
                 <div className="p-3 bg-surface-card border-t border-border-hairline flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-charcoal-subtle truncate max-w-full sm:max-w-md">
-                    Tersimpan di R2 CDN
+                    Gambar siap digunakan
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -279,7 +279,7 @@ export default function OwnerPromotionsTab({
                   {isUploadingBanner ? 'progress_activity' : 'add_photo_alternate'}
                 </span>
                 <span className="text-xs font-bold text-on-surface">
-                  {isUploadingBanner ? 'Mengunggah ke Cloudflare R2...' : 'Pilih & Unggah Gambar Banner'}
+                  {isUploadingBanner ? 'Mengunggah gambar...' : 'Pilih & Unggah Gambar Banner'}
                 </span>
                 <span className="text-[11px] text-charcoal-subtle">
                   Format JPG, PNG, atau WEBP maksimal 2 MB (disarankan rasio lanskap 16:6).

@@ -1,4 +1,5 @@
 import React from 'react';
+import { getPlaceCategoryLabels } from '../tambah-tempat/tambahTempatData';
 
 const FALLBACK_PLACE_IMAGE =
   'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80';
@@ -113,7 +114,7 @@ export default function OwnerEditPlacesTab({
 
                 <div>
                   <span className="text-[11px] font-bold text-charcoal-subtle block">
-                    {place?.category || 'Tempat Nongkrong'}
+                    {getPlaceCategoryLabels(place).join(' · ') || 'Tempat Nongkrong'}
                   </span>
                   <h2 className="text-base sm:text-lg font-extrabold text-on-surface tracking-tight mt-0.5 line-clamp-1">
                     {place?.name || 'Tempat Kelolaan'}

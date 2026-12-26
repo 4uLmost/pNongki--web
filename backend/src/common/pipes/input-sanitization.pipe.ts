@@ -5,6 +5,7 @@ const SENSITIVE_KEYS = new Set([
   'passwordHash',
   'currentPassword',
   'newPassword',
+  'confirmPassword',
   'refreshToken',
   'token',
 ]);
