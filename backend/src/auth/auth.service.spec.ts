@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -219,5 +220,67 @@ describe('AuthService', () => {
     await expect(
       service.refresh({ refreshToken: loginResult.refreshToken }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('rejects resetPassword when confirmation mismatches, email missing, or account inactive', async () => {
+    const prisma = {
+      user: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ id: 'u-inactive', isActive: false }),
+      },
+    } as unknown as PrismaService;
+    const service = new AuthService(prisma, jwtService, configService);
+
+    await expect(
+      service.resetPassword({
+        email: 'user@gmail.com',
+        newPassword: 'PasswordBaru123!',
+        confirmPassword: 'PasswordBeda123!',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      service.resetPassword({
+        email: 'tidakada@gmail.com',
+        newPassword: 'PasswordBaru123!',
+        confirmPassword: 'PasswordBaru123!',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    await expect(
+      service.resetPassword({
+        email: 'nonaktif@gmail.com',
+        newPassword: 'PasswordBaru123!',
+        confirmPassword: 'PasswordBaru123!',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('hashes new password and clears refreshTokenHash on resetPassword', async () => {
+    let savedPasswordHash = '';
+    let savedRefreshTokenHash: string | null | undefined;
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'u-1', isActive: true }),
+        update: vi.fn().mockImplementation(async ({ data }) => {
+          savedPasswordHash = data.passwordHash;
+          savedRefreshTokenHash = data.refreshTokenHash;
+          return { id: 'u-1' };
+        }),
+      },
+    } as unknown as PrismaService;
+    const service = new AuthService(prisma, jwtService, configService);
+
+    const res = await service.resetPassword({
+      email: 'USER@GMAIL.COM',
+      newPassword: 'PasswordBaru123!',
+      confirmPassword: 'PasswordBaru123!',
+    });
+
+    expect(res.message).toContain('Kata sandi berhasil diperbarui');
+    expect(await compare('PasswordBaru123!', savedPasswordHash)).toBe(true);
+    expect(savedRefreshTokenHash).toBeNull();
   });
 });

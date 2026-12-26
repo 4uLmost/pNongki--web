@@ -6,14 +6,14 @@ Platform direktori dan komunitas untuk menemukan tempat nongkrong, nugas/coworki
 
 ## Tautan Produksi (Live Deployment)
 
-| Layanan | URL | Platform / Region |
+| Layanan | URL | Platform |
 | --- | --- | --- |
 | **Frontend Web App** | https://pnongki.vercel.app | Vercel (`vite`) |
-| **Backend REST API** | https://pnongki-api.vercel.app/api | Vercel Functions (`nestjs`, Singapore `sin1`) |
-| **Health Check** | https://pnongki-api.vercel.app/api/health | Vercel Functions (`sin1`) |
-| **Dokumentasi API (Swagger / OpenAPI)** | https://pnongki-api.vercel.app/api/docs | Swagger UI (OpenAPI JSON: `/api/docs-json`) |
+| **Backend REST API** | https://pnongki-web.onrender.com/api | Render Web Service (`nestjs`) |
+| **Health Check** | https://pnongki-web.onrender.com/api/health | Render Web Service |
+| **Dokumentasi API (Swagger / OpenAPI)** | https://pnongki-web.onrender.com/api/docs | Swagger UI (OpenAPI JSON: `/api/docs-json`) |
 
-> Catatan: Konfigurasi **Render Blueprint** tetap disediakan pada [`render.yaml`](./render.yaml) sebagai opsi migrasi atau deployment cadangan backend ke Render (region Singapore).
+> Catatan: Backend berjalan pada **Render Web Service (Free Tier)** — jika tidak aktif lebih dari ~15 menit, permintaan pertama dapat mengalami *cold start* singkat (~30–50 detik). Project backend lama di Vercel (`pnongki-api`, [`backend/vercel.json`](./backend/vercel.json)) saat ini berstatus *paused* sebagai cadangan.
 
 ---
 
@@ -38,7 +38,7 @@ Platform direktori dan komunitas untuk menemukan tempat nongkrong, nugas/coworki
 ```mermaid
 flowchart LR
     User["Pengguna (USER / OWNER / ADMIN / SUPER_ADMIN)"] --> FE["Frontend React 19 + Vite 8\n(pnongki.vercel.app)"]
-    FE -- "HTTPS REST /api/* + Bearer JWT" --> BE["Backend NestJS 12 API\n(pnongki-api.vercel.app · sin1)"]
+    FE -- "HTTPS REST /api/* + Bearer JWT" --> BE["Backend NestJS 12 API\n(pnongki-web.onrender.com · Render)"]
     BE -- "Prisma ORM 6 (PgBouncer 6543)" --> DB["Supabase PostgreSQL\n(ap-southeast-1)"]
     BE -- "S3 API (maks 2 MB)" --> R2["Cloudflare R2\n(Object Storage)"]
     BE -- "@google/genai" --> AI["Google Gemini AI"]
@@ -51,7 +51,7 @@ flowchart LR
 | **Database & ORM** | PostgreSQL (Supabase Singapore), Prisma ORM 6 (`binaryTargets: ["native", "rhel-openssl-3.0.x"]`) |
 | **Storage & AI** | Cloudflare R2 (`@aws-sdk/client-s3`), Google Gemini (`@google/genai`) |
 | **Testing & Quality** | Vitest 4 (unit & E2E Supertest), Oxlint, Prettier |
-| **Deployment** | Vercel (Frontend Vite & Backend NestJS Functions di `sin1`), opsi cadangan Render (`render.yaml`) |
+| **Deployment** | Vercel (Frontend Vite) & Render Web Service (Backend NestJS); cadangan Vercel Functions (`backend/vercel.json`) |
 
 ---
 
@@ -98,9 +98,9 @@ PNongki/
 │   ├── test/                       # 13 suite pengujian E2E (Vitest + Supertest)
 │   ├── .env.example
 │   ├── package.json
-│   └── vercel.json                 # Pin region fungsi serverless ke Singapore (sin1)
+│   └── vercel.json                 # Konfigurasi cadangan Vercel Functions (region sin1)
 │
-├── render.yaml                     # Konfigurasi Render Blueprint (opsional/cadangan)
+├── render.yaml                     # Referensi konfigurasi Render Blueprint
 └── package.json                    # Workspace scripts (dev:frontend, dev:backend, build:*)
 ```
 
@@ -218,10 +218,10 @@ npm run build
 
 ## Deployment
 
-### Produksi Aktif: Vercel (Frontend + Backend)
-- **Frontend (`pnongki`)**: `Root Directory: frontend`, konfigurasi [`frontend/vercel.json`](./frontend/vercel.json), env var `VITE_BACKEND_API_URL=https://pnongki-api.vercel.app/api`.
-- **Backend (`pnongki-api`)**: `Root Directory: backend`, framework `nestjs`, konfigurasi [`backend/vercel.json`](./backend/vercel.json) (region `sin1`), `installCommand: npm install --include=dev`, entrypoint dual-mode di `backend/src/main.ts` (`export default handler` cached untuk Vercel Functions).
-- **Penting**: Jangan menambahkan `NODE_ENV=production` sebagai env var build-time di Vercel karena dapat memangkas `devDependencies` (`prisma`, `@nestjs/cli`, `typescript`) saat `npm install`. Vercel menyuntikkan `NODE_ENV=production` otomatis saat runtime.
+### Produksi Aktif: Vercel (Frontend) + Render (Backend)
+- **Frontend (`pnongki` di Vercel)**: `Root Directory: frontend`, konfigurasi [`frontend/vercel.json`](./frontend/vercel.json), env var `VITE_BACKEND_API_URL=https://pnongki-web.onrender.com/api`.
+- **Backend (`pnongki-web` di Render)**: Web Service Node.js (`plan: free`), `Root Directory: backend`, branch `pnongkiv2`, `healthCheckPath: /api/health`, `FRONTEND_URL=https://pnongki.vercel.app`, entrypoint standalone Express pada `backend/src/main.ts` (`app.listen(process.env.PORT)` saat `VERCEL` tidak diset). Referensi konfigurasi juga tersedia di [`render.yaml`](./render.yaml).
 
-### Opsi Cadangan: Render (`render.yaml`)
-Berkas [`render.yaml`](./render.yaml) tetap siap digunakan jika ingin memindahkan backend ke Render Web Service (region Singapore, `plan: free`, `healthCheckPath: /api/health`).
+### Cadangan (*Paused*): Vercel Functions (`pnongki-api`)
+- Project `pnongki-api` di Vercel saat ini berstatus *paused* sebagai cadangan. Entrypoint dual-mode di `backend/src/main.ts` (`export default handler` cached) dan [`backend/vercel.json`](./backend/vercel.json) (`sin1`) tetap dipertahankan bila sewaktu-waktu perlu diaktifkan kembali.
+- **Penting (khusus Vercel Functions)**: Jika mengaktifkan kembali backend di Vercel, jangan menambahkan `NODE_ENV=production` sebagai env var build-time di Vercel karena dapat memangkas `devDependencies` (`prisma`, `@nestjs/cli`, `typescript`) saat `npm install`. Vercel menyuntikkan `NODE_ENV=production` otomatis saat runtime.

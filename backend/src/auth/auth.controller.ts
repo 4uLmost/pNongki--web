@@ -20,6 +20,7 @@ import { CurrentUser } from './decorators/current-user.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
 @ApiTags('Auth')
@@ -67,6 +68,21 @@ export class AuthController {
   })
   refresh(@Body() dto: RefreshTokenDto) {
     return this.authService.refresh(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @ApiOperation({ summary: 'Reset kata sandi berdasarkan alamat email (mode lokal/demo)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Kata sandi berhasil diperbarui dan sesi lama dicabut.',
+  })
+  @ApiResponse({ status: 400, description: 'Data reset kata sandi tidak valid.' })
+  @ApiResponse({ status: 403, description: 'Akun dinonaktifkan.' })
+  @ApiResponse({ status: 404, description: 'Email tidak terdaftar.' })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @Post('logout')

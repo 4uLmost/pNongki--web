@@ -17,7 +17,7 @@ const ALLOWED_IMAGE_EXTENSION_PATTERN = /\.(jpe?g|png|webp)$/i;
 const ACCESS_TOKEN_KEY = 'pnongki_access_token';
 const REFRESH_TOKEN_KEY = 'pnongki_refresh_token';
 const AUTH_USER_KEY = 'pnongki_auth_user';
-const AUTH_PUBLIC_ENDPOINTS = new Set(['/auth/login', '/auth/register', '/auth/refresh']);
+const AUTH_PUBLIC_ENDPOINTS = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/reset-password']);
 
 const authListeners = new Set();
 let activeRefreshPromise = null;
@@ -600,6 +600,14 @@ export const api = {
     });
   },
 
+  async resetPassword({ email, newPassword, confirmPassword }) {
+    return await request('/auth/reset-password', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email, newPassword, confirmPassword }),
+    });
+  },
+
   async getMe() {
     return await request('/auth/me');
   },
@@ -750,6 +758,15 @@ export const api = {
         totalCandidates: recommendations.length,
       },
     };
+  },
+
+  async assistAdminAuditWithAi({ placeId, mode = 'place', signal } = {}) {
+    return await request('/ai/assist/admin-audit', {
+      method: 'POST',
+      body: JSON.stringify({ placeId, mode }),
+      timeout: 20000,
+      ...(signal ? { signal } : {}),
+    });
   },
 
   async getPlaceById(id, { lat, lng, signal } = {}) {

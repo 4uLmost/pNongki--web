@@ -5,7 +5,12 @@ import AuthAlerts from '../components/auth/AuthAlerts';
 import AuthLoginForm from '../components/auth/AuthLoginForm';
 import AuthRegisterForm from '../components/auth/AuthRegisterForm';
 
-export default function AuthPage({ initialMode = 'login', onNavigate, requiredNotice = '' }) {
+export default function AuthPage({
+  initialMode = 'login',
+  onNavigate,
+  requiredNotice = '',
+  successNotice = '',
+}) {
   const { login, register } = useAuth();
 
   const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login');
@@ -14,6 +19,7 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [hideSuccessNotice, setHideSuccessNotice] = useState(false);
 
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -33,12 +39,14 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
     setMode(nextMode);
     setErrorMessage('');
     setSuccessMessage('');
+    setHideSuccessNotice(true);
   };
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
+    setHideSuccessNotice(true);
     setIsLoading(true);
 
     try {
@@ -72,6 +80,7 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
+    setHideSuccessNotice(true);
 
     const cleanRegEmail = regEmail.trim().toLowerCase();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -137,7 +146,7 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
               <AuthAlerts
                 requiredNotice={requiredNotice}
                 errorMessage={errorMessage}
-                successMessage={successMessage}
+                successMessage={successMessage || (!hideSuccessNotice ? successNotice : '')}
               />
 
               <div
@@ -185,6 +194,12 @@ export default function AuthPage({ initialMode = 'login', onNavigate, requiredNo
                   setRememberMe={setRememberMe}
                   isLoading={isLoading}
                   handleLoginSubmit={handleLoginSubmit}
+                  onForgotPassword={(typedEmail) =>
+                    onNavigate?.('reset-password', {
+                      email: String(typedEmail || '').trim(),
+                      returnTo: 'login',
+                    })
+                  }
                 />
               ) : (
                 <AuthRegisterForm

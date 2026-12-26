@@ -34,6 +34,7 @@ export default function TambahTempatPage({
   editReturnContext = null,
   onEditSuccess = null,
   onCancelEdit = null,
+  onDirtyChange = null,
 }) {
   const { user, updateUserData } = useAuth();
   const cleanEmail = (user?.email || '').toLowerCase();
@@ -179,6 +180,131 @@ export default function TambahTempatPage({
 
   const isAnyUploadPending =
     isUploadingPhoto || Boolean(uploadingMenuItemId) || isUploadingMenuBook;
+
+  const initialSnapshotRef = useRef(null);
+  const currentFormSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        name,
+        categories: [...categories].sort(),
+        priceRange,
+        customPriceMin,
+        customPriceMax,
+        city,
+        district,
+        address,
+        description,
+        latitude,
+        longitude,
+        is24Hours,
+        hoursMode,
+        weekdayOpen,
+        weekdayClose,
+        weekendOpen,
+        weekendClose,
+        dailyHours,
+        facilities: [...facilities].sort(),
+        customFacilityInput,
+        customFacilities,
+        uploadedPhotos: uploadedPhotos.map((p) => ({
+          url: p.url || '',
+          category: p.category || '',
+          isCover: Boolean(p.isCover),
+        })),
+        menuRecommendations: menuRecommendations.map((m) => ({
+          name: m.name || '',
+          price: m.price || '',
+          priceRaw: m.priceRaw || '',
+          category: m.category || '',
+          image: m.image || '',
+        })),
+        uploadedMenuBookPhotos: uploadedMenuBookPhotos.map((p) => p.url || ''),
+        contactPhone,
+        instagram,
+        bookingUrl,
+        requestPartnership,
+        picName,
+        picRole,
+        picEmail,
+        legalDocNumber,
+        proofUrl,
+        partnershipServices: [...partnershipServices].sort(),
+        partnershipNotes,
+        agreementChecked,
+      }),
+    [
+      name,
+      categories,
+      priceRange,
+      customPriceMin,
+      customPriceMax,
+      city,
+      district,
+      address,
+      description,
+      latitude,
+      longitude,
+      is24Hours,
+      hoursMode,
+      weekdayOpen,
+      weekdayClose,
+      weekendOpen,
+      weekendClose,
+      dailyHours,
+      facilities,
+      customFacilityInput,
+      customFacilities,
+      uploadedPhotos,
+      menuRecommendations,
+      uploadedMenuBookPhotos,
+      contactPhone,
+      instagram,
+      bookingUrl,
+      requestPartnership,
+      picName,
+      picRole,
+      picEmail,
+      legalDocNumber,
+      proofUrl,
+      partnershipServices,
+      partnershipNotes,
+      agreementChecked,
+    ],
+  );
+
+  useEffect(() => {
+    if (initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = currentFormSnapshot;
+    }
+
+    const dirty =
+      !isMissingEditTarget &&
+      !successModalOpen &&
+      (isAnyUploadPending || currentFormSnapshot !== initialSnapshotRef.current);
+
+    onDirtyChange?.(dirty);
+
+    if (!dirty) return undefined;
+
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [
+    currentFormSnapshot,
+    isAnyUploadPending,
+    isMissingEditTarget,
+    successModalOpen,
+    onDirtyChange,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   useEffect(() => {
     const trackedUrls = objectUrlsRef.current;
@@ -864,6 +990,7 @@ export default function TambahTempatPage({
         const successToast = isOwnerOrAdminEditing
           ? `Perubahan profil "${updated?.name || name.trim()}" berhasil disimpan.`
           : `Perubahan "${updated?.name || name.trim()}" disimpan dan menunggu review ulang Admin.`;
+        onDirtyChange?.(false);
         onEditSuccess?.({
           updatedPlace: updated,
           returnContext: editReturnContext,
@@ -1284,9 +1411,7 @@ export default function TambahTempatPage({
                       }
                       return;
                     }
-                    if (window.confirm('Batalkan pengisian form tambah tempat?')) {
-                      if (onNavigate) onNavigate('explore');
-                    }
+                    if (onNavigate) onNavigate('explore');
                   }}
                   className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-[#6E6E6B] hover:text-[#242424] transition-colors cursor-pointer"
                 >
